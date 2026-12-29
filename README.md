@@ -282,7 +282,7 @@
 
 ### iOS 安装
 
-从[官网](https://myplayergo.whitebr1ck.com/#download)或 [Releases](https://github.com/WhiteBr1ck/MyPlayerGO/releases) 下载 `MyPlayerGO-<版本>-ios-arm64-unsigned.ipa`，需要 iOS 26 或更高版本。安装包未签名，请用自己的 Apple ID 通过侧载工具签名安装；免费 Apple ID 签名 7 天后要重新签一次。
+从[官网](https://myplayergo.whitebr1ck.com/#download)下载 `MyPlayerGO-<版本>-ios-arm64-unsigned.ipa`，需要 iOS 26 或更高版本。iOS 不是每个版本都更新，官网提供的始终是最近的 iOS 版本；在 [Releases](https://github.com/WhiteBr1ck/MyPlayerGO/releases) 里要找带 IPA 的那一版。安装包未签名，请用自己的 Apple ID 通过侧载工具签名安装；免费 Apple ID 签名 7 天后要重新签一次。
 
 ### 在线更新
 
@@ -298,11 +298,12 @@
 
 | 想做什么 | 文档 |
 | --- | --- |
-| 开始使用 | [安装](https://myplayergo.whitebr1ck.com/docs/install)、[首次设置](https://myplayergo.whitebr1ck.com/docs/setup)、[界面](https://myplayergo.whitebr1ck.com/docs/interface) |
-| 添加影片 | [本地文件](https://myplayergo.whitebr1ck.com/docs/local)、[NAS 与网络共享](https://myplayergo.whitebr1ck.com/docs/network)、[Jellyfin / Emby / Plex](https://myplayergo.whitebr1ck.com/docs/media-servers)、[网盘](https://myplayergo.whitebr1ck.com/docs/drives)、[电视直播](https://myplayergo.whitebr1ck.com/docs/iptv) |
-| 整理片库 | [海报墙与刮削](https://myplayergo.whitebr1ck.com/docs/library)、[搜索](https://myplayergo.whitebr1ck.com/docs/search)、[播放记录](https://myplayergo.whitebr1ck.com/docs/history)、[观影票根](https://myplayergo.whitebr1ck.com/docs/tickets) |
-| 播放 | [快捷键](https://myplayergo.whitebr1ck.com/docs/shortcuts)、[HDR 与杜比视界](https://myplayergo.whitebr1ck.com/docs/hdr)、[字幕](https://myplayergo.whitebr1ck.com/docs/subtitles)、[音频](https://myplayergo.whitebr1ck.com/docs/audio)、[弹幕](https://myplayergo.whitebr1ck.com/docs/danmaku)、[蓝光菜单](https://myplayergo.whitebr1ck.com/docs/bluray)、[播放列表](https://myplayergo.whitebr1ck.com/docs/playlist) |
-| 扩展与同步 | [扩展插件](https://myplayergo.whitebr1ck.com/docs/extensions)、[离线下载](https://myplayergo.whitebr1ck.com/docs/downloads)、[云同步](https://myplayergo.whitebr1ck.com/docs/sync)、[AI 接入](https://myplayergo.whitebr1ck.com/docs/ai) |
+| 开始使用 | [安装](https://myplayergo.whitebr1ck.com/docs/install)、[首次设置](https://myplayergo.whitebr1ck.com/docs/setup)、[界面](https://myplayergo.whitebr1ck.com/docs/interface)、[更新](https://myplayergo.whitebr1ck.com/docs/update) |
+| 添加影片 | [本地文件](https://myplayergo.whitebr1ck.com/docs/local)、[NAS 与网络共享](https://myplayergo.whitebr1ck.com/docs/network)、[媒体服务器](https://myplayergo.whitebr1ck.com/docs/media-servers)、[网盘](https://myplayergo.whitebr1ck.com/docs/drives)、[电视直播](https://myplayergo.whitebr1ck.com/docs/iptv) |
+| 整理片库 | [海报墙与刮削](https://myplayergo.whitebr1ck.com/docs/library)、[搜索](https://myplayergo.whitebr1ck.com/docs/search)、[播放记录](https://myplayergo.whitebr1ck.com/docs/history)、[观影票根](https://myplayergo.whitebr1ck.com/docs/tickets)、[日历](https://myplayergo.whitebr1ck.com/docs/calendar) |
+| 播放 | [播放器](https://myplayergo.whitebr1ck.com/docs/player)、[快捷键](https://myplayergo.whitebr1ck.com/docs/shortcuts)、[HDR 与杜比视界](https://myplayergo.whitebr1ck.com/docs/hdr)、[字幕](https://myplayergo.whitebr1ck.com/docs/subtitles)、[音频](https://myplayergo.whitebr1ck.com/docs/audio)、[弹幕](https://myplayergo.whitebr1ck.com/docs/danmaku)、[蓝光菜单](https://myplayergo.whitebr1ck.com/docs/bluray)、[播放列表](https://myplayergo.whitebr1ck.com/docs/playlist) |
+| 扩展与同步 | [扩展插件](https://myplayergo.whitebr1ck.com/docs/extensions)、[插件](https://myplayergo.whitebr1ck.com/docs/plugins)、[离线下载](https://myplayergo.whitebr1ck.com/docs/downloads)、[云同步](https://myplayergo.whitebr1ck.com/docs/sync)、[Trakt 与 Bangumi](https://myplayergo.whitebr1ck.com/docs/trakt)、[AI 接入](https://myplayergo.whitebr1ck.com/docs/ai) |
+| 开发 | [插件开发](https://myplayergo.whitebr1ck.com/docs/plugin-dev)、[刮削源接口](https://myplayergo.whitebr1ck.com/docs/scrape-source) |
 | 查询 | [设置与默认值](https://myplayergo.whitebr1ck.com/docs/settings)、[数据目录](https://myplayergo.whitebr1ck.com/docs/data)、[常见问题](https://myplayergo.whitebr1ck.com/docs/faq) |
 
 ---

@@ -286,7 +286,7 @@ Download from the [website](https://myplayergo.whitebr1ck.com/en/#download) or [
 
 ### iOS
 
-Download `MyPlayerGO-<version>-ios-arm64-unsigned.ipa` from the [website](https://myplayergo.whitebr1ck.com/#download) or [Releases](https://github.com/WhiteBr1ck/MyPlayerGO/releases). It needs iOS 26 or later. The package is unsigned: sign and install it with your own Apple ID and a sideloading tool, and again every 7 days with a free Apple ID.
+Download `MyPlayerGO-<version>-ios-arm64-unsigned.ipa` from the [website](https://myplayergo.whitebr1ck.com/en/#download). It needs iOS 26 or later. Not every release has an iOS version: the website always offers the newest one; on [Releases](https://github.com/WhiteBr1ck/MyPlayerGO/releases), look for the one with an IPA. The package is unsigned: sign and install it with your own Apple ID and a sideloading tool, and again every 7 days with a free Apple ID.
 
 ### Updates
 
@@ -302,11 +302,12 @@ The full guides are in the **[documentation](https://myplayergo.whitebr1ck.com/e
 
 | Topic | Pages |
 | --- | --- |
-| Getting started | [Install](https://myplayergo.whitebr1ck.com/en/docs/install), [First launch](https://myplayergo.whitebr1ck.com/en/docs/first-launch), [Setup](https://myplayergo.whitebr1ck.com/en/docs/setup), [Interface](https://myplayergo.whitebr1ck.com/en/docs/interface) |
-| Adding media | [Local files](https://myplayergo.whitebr1ck.com/en/docs/local), [NAS and network shares](https://myplayergo.whitebr1ck.com/en/docs/network), [Jellyfin / Emby / Plex](https://myplayergo.whitebr1ck.com/en/docs/media-servers), [Cloud drives](https://myplayergo.whitebr1ck.com/en/docs/drives), [Live TV](https://myplayergo.whitebr1ck.com/en/docs/iptv) |
-| Library | [Poster wall and scraping](https://myplayergo.whitebr1ck.com/en/docs/library), [Search](https://myplayergo.whitebr1ck.com/en/docs/search), [History](https://myplayergo.whitebr1ck.com/en/docs/history), [Cinema tickets](https://myplayergo.whitebr1ck.com/en/docs/tickets) |
-| Playback | [Shortcuts](https://myplayergo.whitebr1ck.com/en/docs/shortcuts), [HDR and Dolby Vision](https://myplayergo.whitebr1ck.com/en/docs/hdr), [Subtitles](https://myplayergo.whitebr1ck.com/en/docs/subtitles), [Audio](https://myplayergo.whitebr1ck.com/en/docs/audio), [Danmaku](https://myplayergo.whitebr1ck.com/en/docs/danmaku), [Blu-ray menus](https://myplayergo.whitebr1ck.com/en/docs/bluray), [Playlist](https://myplayergo.whitebr1ck.com/en/docs/playlist) |
-| Extensions and sync | [Extensions](https://myplayergo.whitebr1ck.com/en/docs/extensions), [Offline downloads](https://myplayergo.whitebr1ck.com/en/docs/downloads), [Cloud sync](https://myplayergo.whitebr1ck.com/en/docs/sync), [AI integration](https://myplayergo.whitebr1ck.com/en/docs/ai) |
+| Getting started | [Install](https://myplayergo.whitebr1ck.com/en/docs/install), [First launch](https://myplayergo.whitebr1ck.com/en/docs/first-launch), [Setup](https://myplayergo.whitebr1ck.com/en/docs/setup), [Interface](https://myplayergo.whitebr1ck.com/en/docs/interface), [Updates](https://myplayergo.whitebr1ck.com/en/docs/update) |
+| Adding media | [Local files](https://myplayergo.whitebr1ck.com/en/docs/local), [NAS and network shares](https://myplayergo.whitebr1ck.com/en/docs/network), [Media servers](https://myplayergo.whitebr1ck.com/en/docs/media-servers), [Cloud drives](https://myplayergo.whitebr1ck.com/en/docs/drives), [Live TV](https://myplayergo.whitebr1ck.com/en/docs/iptv) |
+| Library | [Poster wall and scraping](https://myplayergo.whitebr1ck.com/en/docs/library), [Search](https://myplayergo.whitebr1ck.com/en/docs/search), [History](https://myplayergo.whitebr1ck.com/en/docs/history), [Cinema tickets](https://myplayergo.whitebr1ck.com/en/docs/tickets), [Calendar](https://myplayergo.whitebr1ck.com/en/docs/calendar) |
+| Playback | [Player](https://myplayergo.whitebr1ck.com/en/docs/player), [Shortcuts](https://myplayergo.whitebr1ck.com/en/docs/shortcuts), [HDR and Dolby Vision](https://myplayergo.whitebr1ck.com/en/docs/hdr), [Subtitles](https://myplayergo.whitebr1ck.com/en/docs/subtitles), [Audio](https://myplayergo.whitebr1ck.com/en/docs/audio), [Danmaku](https://myplayergo.whitebr1ck.com/en/docs/danmaku), [Blu-ray menus](https://myplayergo.whitebr1ck.com/en/docs/bluray), [Playlist](https://myplayergo.whitebr1ck.com/en/docs/playlist) |
+| Extensions and sync | [Extensions](https://myplayergo.whitebr1ck.com/en/docs/extensions), [Plugins](https://myplayergo.whitebr1ck.com/en/docs/plugins), [Offline downloads](https://myplayergo.whitebr1ck.com/en/docs/downloads), [Cloud sync](https://myplayergo.whitebr1ck.com/en/docs/sync), [Trakt and Bangumi](https://myplayergo.whitebr1ck.com/en/docs/trakt), [AI integration](https://myplayergo.whitebr1ck.com/en/docs/ai) |
+| Development | [Plugin development](https://myplayergo.whitebr1ck.com/en/docs/plugin-dev), [Scraping source interface](https://myplayergo.whitebr1ck.com/en/docs/scrape-source) |
 | Reference | [Settings and defaults](https://myplayergo.whitebr1ck.com/en/docs/settings), [Data directories](https://myplayergo.whitebr1ck.com/en/docs/data), [FAQ](https://myplayergo.whitebr1ck.com/en/docs/faq) |
 
 ---
