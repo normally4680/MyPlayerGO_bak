@@ -15,19 +15,19 @@ import (
 // the settings in ResetKept.
 var resetScopes = map[string][]string{
 	"appearance": {"theme", "accent", "themePack", "themeAccentOff", "windowMaterial", "motion", "blurOff", "playerGlass"},
-	"general":    {"language", "homeStyle", "homeWrap", "sidebarMain", "sidebarHide", "welcomeRecentOff", "hoverPreview", "closeToTray", "standaloneOnOpen", "windowFrameMode", "updateCheckOff", "updateCheckDays", "updateDownloadOff", "extAutoUpdateOff"},
+	"general":    {"language", "homeStyle", "homeWrap", "sidebarMain", "sidebarHide", "welcomeRecentOff", "calendarHide", "hoverPreview", "closeToTray", "standaloneOnOpen", "windowFrameMode", "updateCheckOff", "updateCheckDays", "updateDownloadOff", "extAutoUpdateOff"},
 	"playback": {
 		"audioLangs", "subLangs", "autoLoadExternalSub", "subChoiceOff", "preferredAudioLang", "preferredSubLang",
-		"seekForwardSec", "seekBackSec", "seekShortSec", "seekLongSec", "keyframeSeek",
+		"seekForwardSec", "seekBackSec", "holdSpeed", "seekShortSec", "seekLongSec", "keyframeSeek",
 		"skipAutoIntro", "skipAutoOutro", "skipNext",
 		"hwdecMode", "rememberProgress", "hideHdrSplash", "ticketPromptOff", "multiInstance", "endAction", "autoNext", "musicEnd", "musicShuffle", "musicRepeat", "musicStyle", "lyricsOff", "lyricsOnlineOff", "pictureDisplayOff", "scrubPreview", "showNetSpeed", "fullscreenHideChrome",
-		"subFindOff", "danmakuOff", "danmaku", "audioLeveling", "playerVolume", "audioDevice", "audioDeviceName", "audioPassthrough", "audioChannels", "rememberSpeed", "playerSpeed",
+		"subFindOff", "danmakuOff", "danmaku", "audioLeveling", "playerVolume", "audioDevice", "audioDeviceName", "audioPassthrough", "audioExclusive", "audioChannels", "rememberSpeed", "playerSpeed",
 		"screenshotButton", "screenshotMode", "screenshotFolder", "screenshotCopy", "screenshotFormat",
 	},
 	"fonts": {"fallbackFont"},
 	"library": {
 		"frameThumbs", "cacheSizeMb", "prefetchThreads", "proxyMode",
-		"scrapeEnabled", "scrapeAuto", "scrapeNfoOnline", "showScrapedTitle", "blurAdult", "scrapeProviders", "scrapeLanguage", "scrapeRegion", "tmdbApiUrl", "tmdbImageUrl", "bangumiApiUrl", "bangumiImageUrl", "scraperSource", "writeNfo",
+		"scrapeEnabled", "scrapeAuto", "scrapeNfoOnline", "showScrapedTitle", "blurAdult", "scrapeProviders", "scrapeLanguage", "scrapeRegion", "tmdbApiUrl", "tmdbImageUrl", "bangumiApiUrl", "bangumiImageUrl", "scraperSource", "writeNfo", "saveNfo",
 		"searchIndexOff", "searchExclude", "searchOnlineOff", "searchHistoryOff",
 		"downloadDir", "downloadConcurrency", "downloadLimitMBps", "downloadKeepWhilePlaying", "downloadDeleteWatched",
 	},

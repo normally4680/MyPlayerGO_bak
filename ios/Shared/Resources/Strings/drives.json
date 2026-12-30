@@ -1,0 +1,14 @@
+{
+"drives.byPhone": ["手机号登录", "Phone Number", "手機號碼登入"],
+"drives.scanIPhone": ["用 iPhone 扫码登录", "Scan with Your iPhone", "用 iPhone 掃描登入"],
+"drives.scanPhone": ["用手机扫码登录", "Scan with Your Phone", "用手機掃描登入"],
+"drives.scanOrWeChat": ["用 123 云盘 App 或微信扫码登录", "Scan with the 123 Pan App or WeChat", "用 123 雲盤 App 或微信掃描登入"],
+"drives.names.thunder": ["迅雷云盘", "Xunlei Drive", "迅雷雲盤"],
+"drives.names.pikpak": ["PikPak", "PikPak", "PikPak"],
+"drives.apps.thunder": ["迅雷", "Xunlei", "迅雷"],
+"drives.apps.pikpak": ["PikPak", "PikPak", "PikPak"],
+"drives.saveCode": ["存到相册", "Save to Photos", "儲存到照片"],
+"drives.codeSaved": ["已存到相册", "Saved to Photos", "已儲存到照片"],
+"drives.forTV": ["登录到 {name}", "Sign In on {name}", "登入到 {name}"],
+"drives.tvDone": ["{name} 已登录", "{name} Is Signed In", "{name} 已登入"]
+}

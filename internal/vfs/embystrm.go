@@ -3,6 +3,7 @@ package vfs
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -80,8 +81,12 @@ type mbPlaySource struct {
 }
 
 // mbPlay is what a server knows a playback by, beside the item: the version
-// and, when it was asked how to play it, the session it gave.
-type mbPlay struct{ source, session string }
+// and, when it was asked how to play it, the session it gave. asked: only the
+// reports asked for that one, and the next playback gets another.
+type mbPlay struct {
+	source, session string
+	asked           bool
+}
 
 var mbPlays sync.Map // server and item -> mbPlay
 
@@ -116,6 +121,32 @@ func NotePlaying(srv store.MountServer, itemID, stream string) {
 		return
 	}
 	mbPlays.Store(k, mbPlay{source: source})
+}
+
+// embyPlay is what Emby knows this playback by, with a session in any case:
+// 4.9.5 refuses every report without one (HTTP 400), and only playing a .strm
+// asks for it before.
+func embyPlay(srv store.MountServer, s mbSession, itemID string, state PlayState) mbPlay {
+	k := mbPlayKey(srv, itemID)
+	var p mbPlay
+	if v, ok := mbPlays.Load(k); ok {
+		p = v.(mbPlay)
+	}
+	if state == PlayStopped || p.session != "" && !(p.asked && state == PlayStarted) {
+		return p
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	sources, session, err := mbPlaybackInfo(ctx, srv, s, itemID, p.source)
+	if err != nil || session == "" {
+		session = strings.ToLower(rand.Text()) // of our own: what counts is that there is one
+	}
+	if p.source == "" && len(sources) > 0 {
+		p.source = sources[0].ID
+	}
+	p.session, p.asked = session, true
+	mbPlays.Store(k, p)
+	return p
 }
 
 // mbPlaybackInfo asks the server how to play a version, as a player that

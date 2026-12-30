@@ -32,7 +32,9 @@ type ServerSub struct {
 	item, source string
 }
 
-const serverSubMax = 64 << 20
+// ServerSubMax is the largest subtitle file taken from a server. One with its
+// fonts inside, as anime has them, comes to 100 MB and more.
+const ServerSubMax = 256 << 20
 
 // serverSubExt is the kind of file for a codec's name; "" for one that
 // can't be had as a file (VobSub needs two).
@@ -208,11 +210,11 @@ func readSub(ctx context.Context, srv store.MountServer, addr string) ([]byte, e
 	if resp.StatusCode >= 400 {
 		return nil, httpStatusErr(resp.StatusCode, srv.Protocol)
 	}
-	b, err := io.ReadAll(io.LimitReader(resp.Body, serverSubMax+1))
+	b, err := io.ReadAll(io.LimitReader(resp.Body, ServerSubMax+1))
 	if err != nil {
 		return nil, err
 	}
-	if len(b) == 0 || len(b) > serverSubMax {
+	if len(b) == 0 || len(b) > ServerSubMax {
 		return nil, fmt.Errorf("subtitle of %d bytes", len(b))
 	}
 	return b, nil

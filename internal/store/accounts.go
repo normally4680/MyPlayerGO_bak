@@ -48,7 +48,7 @@ var settingScopes = map[string]Scope{
 	"theme": ScopeAccount, "accent": ScopeAccount, "motion": ScopeAccount, "language": ScopeAccount,
 	"homeStyle": ScopeAccount, "homeWrap": ScopeAccount, "sidebarMain": ScopeAccount, "sidebarHide": ScopeAccount, "welcomeRecentOff": ScopeAccount, "speechLang": ScopeAccount, "speechTranslate": ScopeAccount, "hiddenTips": ScopeAccount, "windowFrameMode": ScopeAccount,
 	// How the window is drawn and what a slow GPU can afford: this PC's.
-	"windowMaterial": ScopeMachine, "blurOff": ScopeMachine, "playerGlass": ScopeMachine, "hoverPreview": ScopeMachine, "blurAdult": ScopeMachine,
+	"windowMaterial": ScopeMachine, "blurOff": ScopeMachine, "playerGlass": ScopeMachine, "hoverPreview": ScopeMachine, "blurAdult": ScopeMachine, "holdSpeed": ScopeMachine, "calendarHide": ScopeMachine,
 	// The plugins are this PC's, and so are their themes.
 	"themePack": ScopeMachine, "themeAccentOff": ScopeMachine,
 	// Playback preferences.
@@ -70,7 +70,7 @@ var settingScopes = map[string]Scope{
 	"fileAssociation": ScopeMachine, "standaloneOnOpen": ScopeMachine, "hwdecMode": ScopeMachine,
 	"cacheSizeMb": ScopeMachine, "prefetchThreads": ScopeMachine, "fallbackFont": ScopeMachine, "javaHomePath": ScopeMachine,
 	"screenshotFolder": ScopeMachine, "screenshotFormat": ScopeMachine, "closeToTray": ScopeMachine, "multiInstance": ScopeMachine, "tmdbKey": ScopeMachine,
-	"assrtKey": ScopeMachine, "openSubKey": ScopeMachine, "playerVolume": ScopeMachine, "audioDevice": ScopeMachine, "audioDeviceName": ScopeMachine, "audioPassthrough": ScopeMachine, "audioChannels": ScopeMachine, "rememberSpeed": ScopeMachine, "playerSpeed": ScopeMachine,
+	"assrtKey": ScopeMachine, "openSubKey": ScopeMachine, "playerVolume": ScopeMachine, "audioDevice": ScopeMachine, "audioDeviceName": ScopeMachine, "audioPassthrough": ScopeMachine, "audioExclusive": ScopeMachine, "audioChannels": ScopeMachine, "rememberSpeed": ScopeMachine, "playerSpeed": ScopeMachine,
 	"tmdbApiUrl": ScopeMachine, "tmdbImageUrl": ScopeMachine, "bangumiApiUrl": ScopeMachine, "bangumiImageUrl": ScopeMachine, // this PC's network
 	"proxyMode": ScopeMachine, "proxyUrl": ScopeMachine,
 	"danmakuServer":  ScopeMachine, // its address holds a token
@@ -80,6 +80,8 @@ var settingScopes = map[string]Scope{
 	"updateCheckOff": ScopeMachine, "updateCheckDays": ScopeMachine, "updateDownloadOff": ScopeMachine, "extAutoUpdateOff": ScopeMachine,
 	"downloadDir": ScopeMachine, "downloadConcurrency": ScopeMachine, "downloadLimitMBps": ScopeMachine,
 	"downloadKeepWhilePlaying": ScopeMachine, "downloadDeleteWatched": ScopeMachine,
+	// It writes into shared folders: no other PC starts that by a sync.
+	"saveNfo": ScopeMachine,
 	// Whether this PC shows accounts at all (on once one is created), and
 	// whether it has been through the first-launch 引导.
 	"accountEnabled": ScopeMachine, "onboarding": ScopeMachine,

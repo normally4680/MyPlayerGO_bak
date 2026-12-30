@@ -53,7 +53,7 @@ export function refreshCalendar() {
   desktopBridge.calendarRefresh().then(put).catch((e) => put({ ...state, loading: false, error: errorMessage(e) }));
 }
 
-const ART_AGAIN = 4000;
+const ART_AGAIN = 4000; // longer each time
 
 /** The big pictures of a few shows, as they come: one that is slow is left out
  * of the answer and asked for again. */
@@ -77,7 +77,7 @@ export function useCalendarArt(ids: number[]): Map<number, CalendarArt | null> {
         late.forEach((id) => arts.delete(id));
         if (!here) return;
         tick((n) => n + 1);
-        if (late.length && round < 5) again = window.setTimeout(() => setRound((n) => n + 1), ART_AGAIN);
+        if (late.length && round < 8) again = window.setTimeout(() => setRound((n) => n + 1), ART_AGAIN * (round + 1));
       });
     return () => {
       here = false;

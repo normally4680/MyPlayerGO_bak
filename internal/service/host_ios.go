@@ -63,6 +63,7 @@ var (
 // HostInit connects the services to the Swift player.
 func (a *AppAPI) HostInit() {
 	a.SetMainWindow(&mygo.Window{Name: "main"})
+	a.hostDrivesInit()
 	a.mpv.HostReady()
 	if _, on := hostSubGateways.LoadOrStore(a.gateway, true); !on {
 		a.gateway.HandleFunc("/host/sub/", a.serveHostSub)
@@ -292,6 +293,11 @@ func (a *AppAPI) servedSubtitles(srv store.MountServer, req mpv.PlayRequest) []s
 	return out
 }
 
+// hostSubMax is less than on a PC (vfs.ServerSubMax): with the fonts in it a
+// script takes seven times its size while it is read, and the system ends an
+// app that takes 2 GB (PlaybackProofTests.testLargeSubtitle: 128 MB took 1 GB).
+const hostSubMax = 128 << 20
+
 func (a *AppAPI) serveHostSub(w http.ResponseWriter, r *http.Request) {
 	srv, ok := a.serverByID(strings.TrimPrefix(r.URL.Path, "/host/sub/"))
 	if !ok || !vfs.IsMediaServer(srv.Protocol) {
@@ -305,7 +311,7 @@ func (a *AppAPI) serveHostSub(w http.ResponseWriter, r *http.Request) {
 	}
 	defer b.Close()
 	w.Header().Set("Content-Type", "application/octet-stream")
-	_, _ = io.Copy(w, io.LimitReader(b, 64<<20))
+	_, _ = io.Copy(w, io.LimitReader(b, hostSubMax))
 }
 
 // localSideSubs are the subtitles next to a film on this device.
@@ -346,6 +352,10 @@ func (a *AppAPI) HostMetaBlocked(keys []string) []string {
 	}
 	return out
 }
+
+// HostMetaFirst has a file matched before the others that wait, and says
+// whether it still waits: its page is open.
+func (a *AppAPI) HostMetaFirst(key string) bool { return a.meta().sc.First(key) }
 
 // HostSetQueue says whether something comes before and after what plays. The
 // queue is the app's own; the list here only has its places, so that skipping

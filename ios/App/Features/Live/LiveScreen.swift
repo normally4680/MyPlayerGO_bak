@@ -22,9 +22,7 @@ final class LivePage {
 
     func play(_ c: API.ChannelView) {
         Haptics.tap()
-        // It plays already: back to the picture.
-        if session.channelId == c.id, session.problem == nil { session.isPresented = true; return }
-        session.playChannel(c.asChannel, group: store.playGroup)
+        session.watch(c)
     }
 }
 
@@ -195,5 +193,13 @@ struct LiveSheet: View {
         case .sources: SheetPage(L("live.playlists")) { LiveSourceList() }
         case .groups: GroupSheet(page: page)
         }
+    }
+}
+
+extension LiveStore {
+    /// To the page, once the shell shows its tab: it comes with the first playlist.
+    func show() async {
+        for _ in 0..<40 where !Router.shared.isShown(.live) { try? await Task.sleep(for: .milliseconds(25)) }
+        Router.shared.go(.live)
     }
 }

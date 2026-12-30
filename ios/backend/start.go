@@ -19,6 +19,7 @@ import (
 	"github.com/egoist/mygo/netproxy"
 
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/buildinfo"
+	"github.com/WhiteBr1ck/MyPlayerGO/internal/clouddrive"
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/fonts"
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/i18n"
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/mpv"
@@ -120,6 +121,9 @@ func start(c startConfig) error {
 	a := service.NewAppAPI(st, fi, gw, mpv.NewController(c.DataDir, st, fi), false)
 	// After it: it names the device, too, but not as an iPhone or an iPad.
 	vfs.SetMediaBrowserDevice(deviceName(c.Device), deviceID(c.DataDir))
+	if strings.HasPrefix(c.Device, "Apple TV") {
+		clouddrive.SignInAs = "qandroid" // beside a phone's
+	}
 	a.HostInit()
 	a.ResetServerStatus()
 	service.StartDownloads(a)

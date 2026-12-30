@@ -328,7 +328,7 @@ func mbToMedia(srv store.MountServer, gatewayBase string, s mbSession, it mbItem
 	m.Title = it.Name
 	if it.Type == "Episode" && it.SeriesName != "" {
 		m.Kind = "series"
-		m.EpisodeLabel = fmt.Sprintf("S%02dE%02d", it.ParentIndex, it.IndexNumber)
+		m.EpisodeLabel = episodeLabel(it.ParentIndex, it.IndexNumber, it.Path, it.Name)
 		m.OriginalTitle = it.SeriesName
 	} else if it.OriginalTitle != "" {
 		m.OriginalTitle = it.OriginalTitle
@@ -616,14 +616,17 @@ func ReportPlayback(srv store.MountServer, itemID string, positionSec float64, s
 			"CanSeek":       true,
 			"PlayMethod":    "DirectStream",
 		}
-		if v, ok := mbPlays.Load(mbPlayKey(srv, itemID)); ok {
-			p := v.(mbPlay)
-			if p.source != "" {
-				body["MediaSourceId"] = p.source
-			}
-			if p.session != "" {
-				body["PlaySessionId"] = p.session
-			}
+		var p mbPlay
+		if srv.Protocol == "Emby" {
+			p = embyPlay(srv, s, itemID, state)
+		} else if v, ok := mbPlays.Load(mbPlayKey(srv, itemID)); ok {
+			p = v.(mbPlay)
+		}
+		if p.source != "" {
+			body["MediaSourceId"] = p.source
+		}
+		if p.session != "" {
+			body["PlaySessionId"] = p.session
 		}
 		switch state {
 		case PlayStopped:

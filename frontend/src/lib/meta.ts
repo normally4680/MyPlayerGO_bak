@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useReducer, useState } from 'react';
 import { desktopBridge, isMyGoDesktop, notWindows, onDesktopEvent } from './bridge';
 import { shouldAsk } from './metaMiss';
-import type { ItemDetail, MediaItem, MetaView, ScrapeStatus } from '../types/app';
+import type { ItemDetail, MediaItem, MetaView, NfoStatus, ScrapeStatus } from '../types/app';
 
 /*
  * Scraped matches (TMDB) of files on the user's own shares, kept here for
@@ -281,6 +281,21 @@ export function useScrapeStatus(): ScrapeStatus {
     return () => {
       scrapeListeners.delete(setS);
     };
+  }, []);
+  return s;
+}
+
+/** How far the films' own files are (存到影片旁), null until it is known. */
+export function useNfoStatus(): NfoStatus | null {
+  const [s, setS] = useState<NfoStatus | null>(null);
+  useEffect(() => {
+    if (!isMyGoDesktop()) return undefined;
+    const off = onDesktopEvent<NfoStatus>('myplayergo:nfo', setS);
+    void desktopBridge
+      .nfoStatus()
+      .then((now) => setS((s) => s ?? now))
+      .catch(() => {});
+    return off;
   }, []);
   return s;
 }

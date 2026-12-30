@@ -16,6 +16,8 @@ import (
 type memFS struct {
 	files map[string]string
 	lists atomic.Int64
+	// refuse, when set, is asked before each change (beside_test.go).
+	refuse func(op, path string) error
 }
 
 type memFolder struct {

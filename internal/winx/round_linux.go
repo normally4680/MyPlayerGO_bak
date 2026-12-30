@@ -155,13 +155,9 @@ func RoundWindow(gtkWindow uintptr, name string, restored, opaque bool) {
 		// On X11 mygo remembers the size with the shadow, and GTK takes it
 		// for the page's: the window would grow each time.
 		var w, h int32
-		var win, in [4]int32
 		g.defaultSize(gtkWindow, &w, &h)
-		g.prefW(gtkWindow, &win[0], &win[1])
-		g.prefH(gtkWindow, &win[2], &win[3])
-		g.prefW(page, &in[0], &in[1])
-		g.prefH(page, &in[2], &in[3])
-		if w, h = w-(win[1]-in[1]), h-(win[3]-in[3]); w > 0 && h > 0 {
+		fw, fh := FrameRoom(gtkWindow)
+		if w, h = w-fw, h-fh; w > 0 && h > 0 {
 			g.setDefaultSize(gtkWindow, w, h)
 		}
 	}
@@ -170,6 +166,22 @@ func RoundWindow(gtkWindow uintptr, name string, restored, opaque bool) {
 	gdkCalls.connect(gtkWindow, "configure-event", g.onState, 0, 0, 1)
 	gdkCalls.connect(gtkWindow, "size-allocate", g.onSize, 0, 0, 1 /* after */)
 	gdkCalls.connect(gtkWindow, "destroy", g.onDestroy, 0, 0, 0)
+}
+
+// FrameRoom is how much wider and taller than its page a window is that
+// RoundWindow was called for, shown or not. UI thread.
+func FrameRoom(gtkWindow uintptr) (w, h int32) {
+	if _, ok := frames.Load(gtkWindow); !ok {
+		return 0, 0
+	}
+	g := &roundCalls
+	page := g.child(gtkWindow)
+	var win, in [4]int32
+	g.prefW(gtkWindow, &win[0], &win[1])
+	g.prefH(gtkWindow, &win[2], &win[3])
+	g.prefW(page, &in[0], &in[1])
+	g.prefH(page, &in[2], &in[3])
+	return win[1] - in[1], win[3] - in[3]
 }
 
 // square reports a window whose corners are not round now. UI thread.

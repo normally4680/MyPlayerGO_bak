@@ -7,8 +7,9 @@ struct WelcomeScreen: View {
     @Environment(PlayerSession.self) private var session
     @Environment(\.zoomSpace) private var zoom
     @Environment(\.accent) private var accent
-    @State private var picks: Pick?
-    private enum Pick { case film, folder }
+    @State private var picks = false
+    /// Apart from `picks`: that is false again before the picker hands over what was picked.
+    @State private var picksFolder = false
 
     private var played: [API.HistoryEntry] { Array(model.history.sorted { $0.playedAt > $1.playedAt }.prefix(20)) }
 
@@ -17,11 +18,9 @@ struct WelcomeScreen: View {
             .ignoresSafeArea()
             .navigationTitle(L("shell.home")).toolbarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) } }
-            .fileImporter(isPresented: Binding { picks != nil } set: { if !$0 { picks = nil } }, allowedContentTypes: picks == .folder ? [.folder] : [.movie, .audio, .data]) { r in
-                let folder = picks == .folder
-                picks = nil
+            .fileImporter(isPresented: $picks, allowedContentTypes: picksFolder ? [.folder] : [.movie, .audio, .data]) { r in
                 guard case .success(let url) = r else { return }
-                guard folder else { router.open(url: url); return }
+                guard picksFolder else { router.open(url: url); return }
                 Task {
                     do {
                         let s = try DeviceFolders.shared.add(url)
@@ -45,8 +44,8 @@ struct WelcomeScreen: View {
         case "hello": hello
         case "begin":
             HStack(spacing: 10) {
-                begin(.fileVideo, L("sources.openFile")) { picks = .film }
-                begin(.folderPlus, L("welcome.folder")) { picks = .folder }
+                begin(.fileVideo, L("sources.openFile")) { picksFolder = false; picks = true }
+                begin(.folderPlus, L("welcome.folder")) { picksFolder = true; picks = true }.accessibilityIdentifier("welcome.folder")
                 begin(.server, L("welcome.server")) { router.sheet = .addServer }
             }
         case "servers":

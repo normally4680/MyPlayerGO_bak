@@ -342,7 +342,7 @@ func MediaServerDetail(srv store.MountServer, gatewayBase, itemID string) (ItemD
 		}
 		d.ExternalLinks = externalLinks(it.ExternalUrls, it.ProviderIds, it.Type)
 		if it.Type == "Episode" {
-			d.EpisodeLabel = fmt.Sprintf("S%02dE%02d", it.ParentIndex, it.IndexNumber)
+			d.EpisodeLabel = episodeLabel(it.ParentIndex, it.IndexNumber, mbSourcePath(it.MediaSources), it.Name)
 		}
 		if it.ImageTags.Primary != "" {
 			d.PosterURL = mbImage(srv, gatewayBase, s, it.ID, "Primary", it.ImageTags.Primary) + "&w=600"

@@ -145,6 +145,7 @@ func (a *AppAPI) settingsChanged(origin string) {
 	if h := theHubLoaded(); h != nil {
 		h.broadcast("settings", origin)
 	}
+	a.nfoSync()
 }
 
 // playerSetting follows a setting changed in the player. The library window

@@ -156,7 +156,7 @@ struct MoreMenu: View {
             Section {
                 Menu {
                     MenuChoice(L("pl.sleep"), Binding { ui.sleep } set: { ui.setSleep($0) },
-                               [(nil, L("common.off"))] + [15, 30, 45, 60, 90].map { (.minutes($0), L("pl.minutes", ["n": $0])) } + [(.end, L("pl.sleepEnd"))])
+                               [(nil, L("common.off"))] + SleepTimer.minutes.map { (.minutes($0), L("pl.minutes", ["n": $0])) } + [(.end, L("pl.sleepEnd"))])
                 } label: {
                     if let at = ui.sleepsAt { Text(verbatim: L("pl.sleep")); Text(verbatim: LiveTime.clock(Int(at.timeIntervalSince1970 * 1000))); Image(IconName.moonStar.asset(.line)) }
                     else { Label(L("pl.sleep"), icon: .moonStar, style: .line) }

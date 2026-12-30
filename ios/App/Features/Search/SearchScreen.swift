@@ -24,7 +24,7 @@ struct SearchScreen: View {
         .onChange(of: router.query, initial: true) { _, q in search.ask(q) }
         .task { await search.start() }
         .task(id: LibraryStore.shared.matchVersion) { await search.build() }
-        .task(id: LibraryStore.shared.shelves.map(\.works.count)) { drawn = Self.draw(LibraryStore.shared.shelves.flatMap(\.works).map(Tile.work), 60) }
+        .task(id: LibraryStore.shared.shelves.map(\.works.count)) { drawn = SearchModel.draw(LibraryStore.shared.shelves.flatMap(\.works).map(Tile.work), 60) }
         .sheet(item: $online) { OnlineSheet(candidate: $0) }
     }
 
@@ -62,32 +62,13 @@ struct SearchScreen: View {
                     }
                     .padding(.horizontal, Space.margin(width))
                 }
-                let picks = suggestions
+                let picks = SearchModel.suggestions(drawn)
                 if !picks.isEmpty { Shelf(L("search.suggestions"), items: picks) { TileCard(tile: $0, space: "suggested") } }
                 if search.recent.isEmpty, search.genres.isEmpty, picks.isEmpty { EmptyState(.search, L("search.pageEmptyTitle")).padding(.top, 140) }
             }
             .padding(.vertical, Space.m)
         }
         .scrollDismissesKeyboard(.immediately)
-    }
-
-    /// A few of the library, others every day, and only what has a poster: a
-    /// match that isn't known yet is asked for by looking.
-    private var suggestions: [Tile] {
-        let served = model.mediaServers.flatMap { MediaServers.shared.home($0.id).value?.featured ?? [] }.filter { !$0.posterUrl.isEmpty }.map(Tile.server)
-        let files = drawn.filter { t in
-            guard case .work(let w) = t else { return false }
-            return !WorkLook(w, meta: MetaStore.shared.slot(for: w.sample).meta, cover: nil).poster.isEmpty
-        }
-        let all = Self.draw(served + files, 14)
-        return all.count > 2 ? all : []
-    }
-
-    /// Everybody has a number of the day, whatever else is in the list: one more
-    /// film doesn't shuffle the others.
-    static func draw(_ all: [Tile], _ n: Int, day: Int = Int(Date.now.timeIntervalSince1970 / 86_400)) -> [Tile] {
-        func number(_ s: String) -> UInt64 { (s + "\(day)").utf8.reduce(14_695_981_039_346_656_037) { ($0 ^ UInt64($1)) &* 1_099_511_628_211 } }
-        return Array(all.map { ($0, number($0.id)) }.sorted { $0.1 < $1.1 }.prefix(n).map(\.0))
     }
 
     // MARK: Results
@@ -130,8 +111,7 @@ struct SearchScreen: View {
     }
 
     private func open(_ f: SearchFile) {
-        let id = String(f.source.drop { $0 != ":" }.dropFirst()), isServer = f.source.hasPrefix("srv:")
-        if f.isFolder { router.push(isServer ? .folder(server: id, path: f.path) : .shortcut(id, path: f.path)); return }
+        if let r = f.route { router.push(r); return }
         Task {
             do { router.push(.file(try await Backend.shared.searchResolveFile(f.source, p: f.path))) } catch { Toast.error(error.localizedDescription) }
         }

@@ -194,10 +194,15 @@ final class DuoTests: XCTestCase {
         any(app, "player.picture").appear(20)
         sleep(5)
         func seconds() -> Double {
-            if !any(app, "player.time").exists { any(app, "player.picture").tap() }
-            let e = any(app, "player.time").appear()
-            let t = (e.value as? String ?? "").split(separator: ":").compactMap { Double($0) }
-            return t.reduce(0) { $0 * 60 + $1 }
+            let e = any(app, "player.time")
+            // Seen and read at once: the controls may be about to go.
+            for _ in 0..<6 {
+                if let v = (try? e.snapshot())?.value as? String { return v.split(separator: ":").compactMap { Double($0) }.reduce(0) { $0 * 60 + $1 } }
+                any(app, "player.picture").tap()
+                _ = e.waitForExistence(timeout: 2)
+            }
+            XCTFail("the time never showed")
+            return 0
         }
         let began = Date.now
         // Its length comes a moment after the picture.

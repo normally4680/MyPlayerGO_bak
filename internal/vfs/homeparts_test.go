@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"path"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -111,7 +112,7 @@ func TestReportPaused(t *testing.T) {
 func TestReportStart(t *testing.T) {
 	var path string
 	var body map[string]any
-	srv := mbFake(t, "Emby", func(w http.ResponseWriter, r *http.Request) {
+	srv := mbFake(t, "Jellyfin", func(w http.ResponseWriter, r *http.Request) {
 		if path, body = r.URL.Path, nil; !strings.Contains(r.Header.Get("X-Emby-Authorization"), "DeviceId=") {
 			t.Errorf("no device: %q", r.Header.Get("X-Emby-Authorization"))
 		}
@@ -138,6 +139,63 @@ func TestReportStart(t *testing.T) {
 	report(PlayStopped, "/Sessions/Playing/Stopped", "ms9", "ps9")
 	NotePlaying(srv, "9", stream("ms9b")) // the other version, asked nothing
 	report(PlayStarted, "/Sessions/Playing", "ms9b", nil)
+}
+
+// Emby takes no report without a session: a film that wasn't asked for before
+// gets one, the same until it stops and another when it plays again.
+func TestReportEmbySession(t *testing.T) {
+	var got []string
+	asked, broken := 0, false
+	srv := mbFake(t, "Emby", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/Items/9/PlaybackInfo" {
+			if asked++; broken {
+				http.Error(w, "no", 500)
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"PlaySessionId": fmt.Sprint("ps", asked), "MediaSources": []any{map[string]any{"Id": "ms9"}}})
+			return
+		}
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		id, _ := body["PlaySessionId"].(string)
+		if id == "" && !strings.HasSuffix(r.URL.Path, "/Stopped") { // as 4.9.5 does
+			http.Error(w, "Value cannot be null. (Parameter 'key')", 400)
+			return
+		}
+		got = append(got, fmt.Sprint(path.Base(r.URL.Path), " ", id, " ", body["MediaSourceId"]))
+		w.WriteHeader(204)
+	})
+	play := func(states ...PlayState) string {
+		t.Helper()
+		got = nil
+		for _, s := range states {
+			if err := ReportPlayback(srv, "9", 1, s); err != nil {
+				t.Fatal(s, err)
+			}
+		}
+		return strings.Join(got, ", ")
+	}
+	all := []PlayState{PlayStarted, PlayProgress, PlayPaused, PlayStopped}
+	if s := play(all...); s != "Playing ps1 ms9, Progress ps1 ms9, Progress ps1 ms9, Stopped ps1 ms9" {
+		t.Error(s)
+	}
+	NotePlaying(srv, "9", "http://x/Videos/9/stream?MediaSourceId=ms9")
+	if s := play(all...); s != "Playing ps2 ms9, Progress ps2 ms9, Progress ps2 ms9, Stopped ps2 ms9" || asked != 2 {
+		t.Error("again:", s, asked)
+	}
+	mbPlays.Store(mbPlayKey(srv, "9"), mbPlay{source: "ms9", session: "strm"}) // as ResolveStrm does
+	if s := play(PlayStarted, PlayProgress); s != "Playing strm ms9, Progress strm ms9" || asked != 2 {
+		t.Error("a .strm:", s, asked)
+	}
+	mbPlays.Delete(mbPlayKey(srv, "9"))
+	if s := play(PlayStopped); s != "Stopped  <nil>" || asked != 2 {
+		t.Error("nothing to stop:", s, asked)
+	}
+	broken = true
+	play(all...)
+	if one := strings.Fields(got[0])[1]; len(one) < 20 || !strings.Contains(got[3], one) || asked != 3 {
+		t.Error("the server gives none:", got, asked)
+	}
 }
 
 func TestWithoutPlaySession(t *testing.T) {

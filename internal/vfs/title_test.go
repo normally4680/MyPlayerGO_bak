@@ -10,6 +10,13 @@ func TestPrettyTitle(t *testing.T) {
 		"葬送的芙莉莲 E14.mkv":                                                                                 "葬送的芙莉莲 E14",
 		"[Airota&Nekomoe kissaten&LoliHouse] Adachi to Shimamura - 02 [BDRip 1080p HEVC-10bit FLAC].mkv": "[Airota&Nekomoe kissaten&LoliHouse] Adachi to Shimamura - 02",
 		"[Group] Show - 05 [1080p][HEVC].mkv":                                                            "[Group] Show - 05",
+		"哈利波特 (2026) s1ep1.mkv":                                                                          "哈利波特 (2026) s1ep1",
+		"哈利波特(2026)s1ep2.mkv":                                                                            "哈利波特 (2026) s1ep2",
+		"哈利波特 (2026) s1ep1":                                                                              "哈利波特 (2026) s1ep1",
+		"Harry.Potter.2026.S01E01.2160p.WEB-DL.mkv":                                                      "Harry Potter (2026) S01E01",
+		"剧名 2026 第3集.mkv":                                                                                "剧名 (2026) 第3集",
+		"剧名 (2026) - 03.mkv":                                                                             "剧名 (2026) - 03",
+		"Heat (1995) Directors Cut.mkv":                                                                  "Heat (1995)",
 		"Dune.Part.Two.2024.UHD.BluRay.REMUX.mkv":                                                        "Dune Part Two (2024)",
 	}
 	for in, want := range cases {

@@ -120,6 +120,7 @@ final class PlaybackProofTests: XCTestCase {
     func testServerVanishes() async throws {
         try await Backend.shared.hostClearCache()
         try await open("Test Jellyfin 4K HEVC HDR10 50M.mp4", in: "测试/HDR", "SMB")
+        addTeardownBlock { await Lab.control("proto=smb&mode=ok") } // also for the tests after a failure
         await Lab.control("proto=smb&mode=drop")
         let t0 = Date.now
         Task { await engine.seek(to: engine.timeline.duration * 0.9) }
@@ -152,7 +153,85 @@ final class PlaybackProofTests: XCTestCase {
         XCTAssertLessThanOrEqual(MPGOpenFiles(), 1, "the player keeps the last one")
     }
 
-    private func footprintMB() -> Int {
+    /// A script with its fonts inside, 100 MB: read, drawn, and what it takes.
+    func testLargeSubtitle() async throws {
+        let file = URL.temporaryDirectory.appending(path: "large.ass")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let megabytes = Int(ProcessInfo.processInfo.environment["SUBTITLE_MB"] ?? "") ?? 100
+        try Self.script(at: file, megabytes: megabytes)
+        try await open("外挂 ASS SUP VTT.mp4", in: "测试/字幕", "SMB")
+        engine.selectSubtitleTrack(nil)
+        try await Task.sleep(for: .seconds(1))
+        let before = footprintMB(), began = Date.now
+        var peak = before
+        let watch = Task.detached { () -> Int in
+            var most = 0
+            while !Task.isCancelled { most = max(most, Self.footprint()); try? await Task.sleep(for: .milliseconds(3)) }
+            return most
+        }
+        let track = try XCTUnwrap(engine.addSubtitle(ExternalSubtitle(url: file, name: "Large", format: "ass")))
+        engine.selectSubtitleTrack(track.id)
+        let feed = engine.subtitles
+        try await until("its lines", 60) { feed.assHeader != nil && !feed.cues.isEmpty }
+        let read = Date.now.timeIntervalSince(began)
+        let view = SubtitleView(engine: engine)
+        view.frame = CGRect(x: 0, y: 0, width: 960, height: 540)
+        let window = UIWindow(frame: view.frame); window.addSubview(view); window.isHidden = false
+        defer { view.stop(); window.isHidden = true }
+        var style = API.SubtitleStyleSettings()
+        style.fontSize = 40
+        view.take(SubtitleInput(style: style, picture: view.frame, coded: CGSize(width: 1920, height: 1080), screen: view.frame.size, bottomInset: 0, primary: track.id, secondary: nil,
+                                header: feed.assHeader, secondHeader: nil, fonts: 0, isHidden: false, ceiling: .infinity, sample: nil))
+        try await until("a line on the screen", 60) { (view.layer.sublayers ?? []).contains { ($0.sublayers ?? []).contains { $0.contents != nil } } }
+        let drawn = Date.now.timeIntervalSince(began)
+        try await Task.sleep(for: .seconds(2))
+        watch.cancel()
+        peak = await watch.value
+        print("PROOF subtitle of \(megabytes) MB: read in \(String(format: "%.1f", read)) s, drawn after \(String(format: "%.1f", drawn)) s; MB before \(before), at most \(peak), then \(footprintMB())")
+        XCTAssertNil(session.problem)
+        session.close(); view.stop()
+        try await Task.sleep(for: .seconds(2))
+        print("PROOF subtitle closed, MB", footprintMB())
+    }
+
+    /// Lines all along the film, before them fonts of the system as tools put them into a script.
+    private static func script(at file: URL, megabytes: Int) throws {
+        let files = Set(UIFont.familyNames.flatMap(UIFont.fontNames).compactMap { CTFontDescriptorCopyAttribute(CTFontDescriptorCreateWithNameAndSize($0 as CFString, 12), kCTFontURLAttribute) as? URL })
+        let font = try XCTUnwrap(files.compactMap { try? Data(contentsOf: $0, options: .mappedIfSafe) }.filter { (1 << 18...8 << 20).contains($0.count) }.max { $0.count < $1.count })
+        var coded = Data(capacity: font.count * 3 / 2)
+        font.withUnsafeBytes { (b: UnsafeRawBufferPointer) in
+            var line = [UInt8]()
+            for i in stride(from: 0, to: b.count - 2, by: 3) {
+                let v = UInt32(b[i]) << 16 | UInt32(b[i + 1]) << 8 | UInt32(b[i + 2])
+                for s in [18, 12, 6, 0] as [UInt32] { line.append(UInt8(v >> s & 63) + 33) }
+                if line.count == 80 { line.append(10); coded.append(contentsOf: line); line.removeAll(keepingCapacity: true) }
+            }
+            line.append(10); coded.append(contentsOf: line)
+        }
+        FileManager.default.createFile(atPath: file.path, contents: nil)
+        let out = try FileHandle(forWritingTo: file)
+        defer { try? out.close() }
+        out.write(Data("""
+        [Script Info]
+        ScriptType: v4.00+
+        PlayResX: 1920
+        PlayResY: 1080
+
+        [V4+ Styles]
+        Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+        Style: Default,PingFang SC,72,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,3,1,2,30,30,40,1
+
+        [Fonts]
+
+        """.utf8))
+        for n in 0..<max(1, (megabytes << 20) / coded.count) { out.write(Data("fontname: lab\(n)_0.ttf\n".utf8)); out.write(coded) }
+        var lines = "\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+        for n in 0..<120 { lines += String(format: "Dialogue: 0,0:%02d:%02d.00,0:%02d:%02d.00,Default,,0,0,0,,第 %d 行 Large\n", n / 60, n % 60, (n + 1) / 60, (n + 1) % 60, n) }
+        out.write(Data(lines.utf8))
+    }
+
+    private func footprintMB() -> Int { Self.footprint() }
+    nonisolated private static func footprint() -> Int {
         var info = task_vm_info_data_t()
         var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
         _ = withUnsafeMutablePointer(to: &info) { $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) } }

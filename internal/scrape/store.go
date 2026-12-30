@@ -397,6 +397,21 @@ func (s *Store) Keys() []string {
 	return out
 }
 
+// matchedKeys are the files matched with some source's entry, or by the
+// user's own data.
+func (s *Store) matchedKeys() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.load()
+	out := make([]string, 0, len(s.idx.Items))
+	for k, e := range s.idx.Items {
+		if e.Source != "nfo" && e.Source != "local" {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
 // KeysOf are the files matched with an entry that ok takes. It reads the
 // index alone, not the matches.
 func (s *Store) KeysOf(ok func(source, kind string, id int) bool) []string {

@@ -7,7 +7,9 @@ import (
 	"io/fs"
 	"net/textproto"
 	"path"
+	"runtime"
 	"strings"
+	"syscall"
 
 	"github.com/hirochachacha/go-smb2"
 
@@ -227,12 +229,35 @@ func writeErr(srv store.MountServer, err error) error {
 		return ue
 	}
 	if isNoWrite(err) {
-		return userErr(i18n.T("vfs.err.noWritePermission"), err)
+		ue = userErr(i18n.T("vfs.err.noWritePermission"), err)
+		ue.refused = true
+		return ue
 	}
 	if isDiskFull(err) {
-		return userErr(i18n.T("vfs.err.diskFull"), err)
+		ue = userErr(i18n.T("vfs.err.diskFull"), err)
+		ue.refused = true
+		return ue
 	}
-	return Humanize(err, EndpointOf(srv).Port)
+	ue = Humanize(err, EndpointOf(srv).Port)
+	ue.badName = isBadName(err)
+	return ue
+}
+
+// isBadName reports a name the server's file system can't hold: too long, or
+// with a character it doesn't take.
+func isBadName(err error) bool {
+	var re *smb2.ResponseError
+	if errors.As(err, &re) {
+		return re.Code == statusObjectNameInvalid || re.Code == statusNameTooLong
+	}
+	var ne *nfs3.Error
+	if errors.As(err, &ne) {
+		return ne.Status == 63
+	}
+	if runtime.GOOS == "windows" && (errors.Is(err, syscall.Errno(123)) || errors.Is(err, syscall.Errno(206))) {
+		return true
+	}
+	return errors.Is(err, syscall.ENAMETOOLONG)
 }
 
 // readErr words a failed read or listing for the user; "not found" stays

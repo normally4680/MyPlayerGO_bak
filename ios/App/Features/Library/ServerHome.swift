@@ -86,20 +86,23 @@ struct LibraryCard: View {
 /// films among the files are there too.
 struct PersonScreen: View {
     let server: String, id: String, name: String
-    /// Of files.
-    @State private var own: [Work] = []
-    @State private var picture = ""
-    @State private var person: API.MSPerson?
-    @State private var works: [API.MSItem]?
-    @State private var error: String?
+    @State private var model: PersonModel
     @Environment(\.horizontalSizeClass) private var width
 
+    init(server: String, id: String, name: String) {
+        (self.server, self.id, self.name) = (server, id, name)
+        _model = State(initialValue: PersonModel(server: server, id: id, name: name))
+    }
+
+    private var person: API.MSPerson? { model.person }
+
     var body: some View {
+        let own = model.own
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
                 header.padding(.horizontal, Space.margin(width))
-                if let error { ErrorLine(error).padding(.horizontal, Space.margin(width)) }
-                if let works {
+                if let error = model.error { ErrorLine(error).padding(.horizontal, Space.margin(width)) }
+                if let works = model.works {
                     if works.isEmpty, own.isEmpty { EmptyState(.film, L("ms.personEmpty")).padding(.top, 40) }
                     group(L("common.movie"), works.filter { $0.type != "Series" })
                     group(L("common.series"), works.filter { $0.type == "Series" })
@@ -114,44 +117,26 @@ struct PersonScreen: View {
             .padding(.vertical, Space.l)
         }
         .navigationTitle(name).navigationBarTitleDisplayMode(.inline)
-        .refreshable { await load() }
-        .task { if works == nil { await load() } }
+        .refreshable { await model.load() }
+        .task { if model.works == nil { await model.load() } }
     }
 
     private var header: some View {
         VStack(spacing: 14) {
             ZStack {
                 Circle().fill(.control)
-                if let u = person.map({ $0.imageUrl.isEmpty ? picture : $0.imageUrl }) ?? (picture.isEmpty ? nil : picture), !u.isEmpty { RemoteImage(u, icon: .user, alignment: .top) } else { Text(verbatim: String(name.prefix(1))).font(.system(size: 52, weight: .semibold)).foregroundStyle(.ink3) }
+                if !model.image.isEmpty { RemoteImage(model.image, icon: .user, alignment: .top) } else { Text(verbatim: String(name.prefix(1))).font(.system(size: 52, weight: .semibold)).foregroundStyle(.ink3) }
             }
             .frame(width: 148, height: 148).clipShape(.circle)
             VStack(spacing: 4) {
                 Text(verbatim: person?.name.isEmpty == false ? person!.name : name).font(.pageTitle).foregroundStyle(.ink1)
-                ForEach(facts, id: \.self) { Text(verbatim: $0).font(.subheadline).foregroundStyle(.ink2) }
+                ForEach(model.facts, id: \.self) { Text(verbatim: $0).font(.subheadline).foregroundStyle(.ink2) }
             }
             .multilineTextAlignment(.center)
             if let o = person?.overview.paragraphs, !o.isEmpty { ExpandableText(o, lines: 4).font(.callout).lineSpacing(3).foregroundStyle(.ink2).frame(maxWidth: 720).padding(.top, 6) }
         }
         .frame(maxWidth: .infinity)
         .motion(.fade, value: person)
-    }
-
-    private var facts: [String] {
-        guard let p = person else { return [] }
-        let age = Self.age(p.born, p.died)
-        var out: [String] = []
-        if !p.born.isEmpty { out.append(age > 0 && p.died.isEmpty ? L("ms.bornAge", ["date": p.born, "age": age]) : L("ms.born", ["date": p.born])) }
-        if !p.died.isEmpty { out.append(age > 0 ? L("ms.diedAge", ["date": p.died, "age": age]) : L("ms.died", ["date": p.died])) }
-        if !p.birthplace.isEmpty { out.append(p.birthplace) }
-        return out
-    }
-
-    static func age(_ born: String, _ died: String) -> Int {
-        let f = DateFormatter()
-        (f.dateFormat, f.locale, f.timeZone) = ("yyyy-MM-dd", Locale(identifier: "en_US_POSIX"), .gmt)
-        guard let b = f.date(from: born) else { return 0 }
-        let y = Calendar.current.dateComponents([.year], from: b, to: f.date(from: died) ?? .now).year ?? 0
-        return y > 0 && y < 130 ? y : 0
     }
 
     @ViewBuilder private func group(_ title: String, _ l: [API.MSItem]) -> some View {
@@ -162,59 +147,4 @@ struct PersonScreen: View {
             }
         }
     }
-
-    private func load() async {
-        guard !server.isEmpty else { await find(); return }
-        var q = API.MSQuery()
-        (q.personIds, q.recursive, q.types, q.sortBy, q.sortOrder, q.limit) = ([id], true, ["Movie", "Series"], "premiere", "desc", 300)
-        async let p = try? Backend.shared.msPerson(server, id: id)
-        do {
-            let l = try await MediaServers.shared.items(server, q).items
-            withMotion(.fade) { works = l }
-        } catch is CancellationError {} catch { if works == nil { withMotion(.fade) { self.error = error.localizedDescription } } }
-        if let p = await p { withMotion(.fade) { person = p } }
-    }
-
-    /// By the name: each server has a person of its own for it.
-    private func find() async {
-        let name = name, wanted = name.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
-        async let metas = try? Backend.shared.searchMetaAll()
-        var found: [(person: API.MSPerson?, works: [API.MSItem])] = [], failed: [String] = []
-        await withTaskGroup(of: (API.MSPerson?, [API.MSItem], String?).self) { g in
-            for s in AppModel.shared.mediaServers {
-                let id = s.id, title = s.displayName
-                g.addTask {
-                    do {
-                        var ask = API.MSQuery()
-                        (ask.search, ask.types, ask.recursive, ask.limit) = (name, ["Person"], true, 20)
-                        let who = try await Backend.shared.msItems(id, q: ask).items.filter { $0.name.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil) == wanted }.map(\.id)
-                        guard !who.isEmpty else { return (nil, [], nil) }
-                        var q = API.MSQuery()
-                        (q.personIds, q.recursive, q.types, q.sortBy, q.sortOrder, q.limit) = (who, true, ["Movie", "Series"], "premiere", "desc", 300)
-                        let works = try await MediaServers.shared.items(id, q).items
-                        return (try? await Backend.shared.msPerson(id, id: who[0]), works, nil)
-                    } catch { return (nil, [], title + ": " + error.localizedDescription) }
-                }
-            }
-            for await (p, w, e) in g { if let e { failed.append(e) } else { found.append((p, w)) } }
-        }
-        guard !Task.isCancelled else { return }
-        // Of files: whose match names them.
-        var keys = Set<String>(), image = ""
-        for m in await metas ?? [] {
-            if let n = m.cast.firstIndex(of: name) { keys.insert(m.key); if image.isEmpty, n < m.castImages.count { image = m.castImages[n] } } else if m.directors.contains(name) { keys.insert(m.key) }
-        }
-        let files = LibraryStore.shared.allWorks.filter { w in w.files.contains { keys.contains(Works.fileKey($0)) } }.sorted { $0.added > $1.added }
-        let best = found.compactMap(\.person).max { ($0.overview.count, $0.imageUrl.count) < ($1.overview.count, $1.imageUrl.count) }
-        withMotion(.fade) {
-            works = HomeContent.interleaved(found.map(\.works)); own = files; picture = image
-            if let best { person = best }
-            error = found.isEmpty && files.isEmpty ? failed.first : nil
-        }
-    }
-}
-
-extension String {
-    /// Biographies come with empty lines and indents of every kind.
-    nonisolated var paragraphs: String { split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: "\n") }
 }

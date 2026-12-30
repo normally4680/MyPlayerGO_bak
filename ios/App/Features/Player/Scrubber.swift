@@ -103,7 +103,7 @@ struct ScrubLine: View {
                     .animation(ui.isJumping && !isHeld ? Motion.layout.animation : nil, value: at)
             }
             .frame(height: height)
-            .mask { ChapterShape(starts: starts(total), width: width).fill(.white) }
+            .mask { ChapterShape(starts: ChapterShape.starts(ui.engine.chapters, total: total, width: width), width: width).fill(.white) }
         }
         .frame(maxWidth: .infinity).frame(height: 44)
         .onGeometryChange(for: CGFloat.self) { $0.size.width.rounded() } action: { width = max(1, $0) }
@@ -120,12 +120,6 @@ struct ScrubLine: View {
         .accessibilityValue(L("pl.elapsed", ["time": PlayerText.time(t.position)]))
         .accessibilityAdjustableAction { d in ui.skip(d == .increment ? .forward : .back) }
         .accessibilityIdentifier("player.scrubber")
-    }
-
-    private func starts(_ total: Double) -> [Double] {
-        let c = ui.engine.chapters
-        guard c.count > 1, CGFloat(c.count) * 9 < width else { return [] }
-        return c.map { $0.start / total }.filter { $0 > 0.004 && $0 < 0.996 }
     }
 
     private func drag(_ total: Double) -> some Gesture {
@@ -164,23 +158,6 @@ struct ScrubLine: View {
                 .allowsHitTesting(false)
                 .blurFade()
         }
-    }
-}
-
-/// The line, cut at the chapters.
-private struct ChapterShape: Shape {
-    let starts: [Double]
-    let width: CGFloat
-    func path(in r: CGRect) -> Path {
-        var p = Path(), from: CGFloat = 0
-        for (i, x) in (starts + [1]).enumerated() {
-            let to = x * r.width - (i < starts.count ? 1.25 : 0)
-            let piece = CGRect(x: from, y: r.minY, width: max(1, to - from), height: r.height)
-            let ends = starts.isEmpty ? r.height / 2 : min(r.height / 2, 2.5)
-            p.addRoundedRect(in: piece, cornerSize: CGSize(width: ends, height: ends))
-            from = x * r.width + 1.25
-        }
-        return p
     }
 }
 

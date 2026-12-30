@@ -4,23 +4,19 @@ import SwiftUI
 /// signing in to an account it holds, or putting this one into it.
 @Observable
 final class CloudFlow {
-    enum Purpose { case signIn, enable, move }
     enum Page: Hashable {
         case newServer(API.MountServer)
         case folder(server: String, path: String)
         case account(API.RemoteAccount, API.LocalProfile)
         case conflict(API.RemoteAccount, API.LocalProfile)
     }
-    let purpose: Purpose
+    let purpose: CloudPurpose
     var path: [Page] = []
     /// A new account that goes into the folder at once (在这里创建账户).
     var creatingAt: Place?
     struct Place: Identifiable { let location: API.LocalProfile; var id: String { location.syncServerId + location.syncFolder } }
 
-    init(_ p: Purpose) { purpose = p }
-
-    static let kinds = ["WebDAV", "SMB", "SFTP", "NFS", "FTP"]
-    var title: String { L(purpose == .signIn ? "account.signIn" : purpose == .move ? "account.cloudMoveTitle" : "account.cloudEnableTitle") }
+    init(_ p: CloudPurpose) { purpose = p }
 }
 
 struct CloudSheet: View {
@@ -28,9 +24,9 @@ struct CloudSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
 
-    init(_ purpose: CloudFlow.Purpose) { _flow = State(initialValue: CloudFlow(purpose)) }
+    init(_ purpose: CloudPurpose) { _flow = State(initialValue: CloudFlow(purpose)) }
 
-    private var servers: [API.MountServer] { model.servers.filter { CloudFlow.kinds.contains($0.protocol) } }
+    private var servers: [API.MountServer] { model.servers.filter { CloudPurpose.kinds.contains($0.protocol) && $0.driveKind == nil } }
 
     var body: some View {
         NavigationStack(path: $flow.path) {
@@ -43,13 +39,13 @@ struct CloudSheet: View {
                     }
                 }
                 Section(L("account.addServerSection")) {
-                    ForEach(CloudFlow.kinds, id: \.self) { k in
+                    ForEach(CloudPurpose.kinds, id: \.self) { k in
                         Button { flow.path.append(.newServer(ServerKind.of(k).draft())) } label: { row(k, ServerKind.of(k).icon) }.accessibilityIdentifier("sync.add.\(k)")
                     }
                 }
             }
             .kitForm()
-            .navigationTitle(flow.title)
+            .navigationTitle(flow.purpose.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } } }
             .navigationDestination(for: CloudFlow.Page.self) { p in
@@ -78,81 +74,76 @@ struct CloudSheet: View {
 /// One folder of the server: the accounts in it, its folders, a new one.
 private struct SyncFolderPage: View {
     let flow: CloudFlow
-    let server, path: String
     let close: () -> Void
     @Environment(AppModel.self) private var model
-    @State private var listing: Loadable<API.Listing> = .loading
-    @State private var accounts: [API.RemoteAccount]?
-    @State private var error: String?
-    @State private var isBusy = false
+    @State private var folder: SyncFolder
     @State private var names = false
     @State private var name = ""
-    private static let suggested = "MyPlayerGO"
 
-    private var location: API.LocalProfile { .init(server: server, folder: path) }
-    private var folders: [API.Entry] { (listing.value?.entries ?? []).filter { $0.media == nil && ["folder", "share"].contains($0.kind) } }
-    /// Only the server's shares: nothing can be kept beside them.
-    private var isShares: Bool { listing.value?.entries.contains { $0.kind == "share" } == true }
-    private var isTop: Bool { path == "/" && !isShares }
-    private var suggestion: API.Entry? { isTop || flow.path.count == 2 ? folders.first { $0.name.caseInsensitiveCompare(Self.suggested) == .orderedSame } : nil }
+    init(flow: CloudFlow, server: String, path: String, close: @escaping () -> Void) {
+        (self.flow, self.close) = (flow, close)
+        _folder = State(initialValue: SyncFolder(server: server, path: path))
+    }
+
+    private var suggestion: API.Entry? { folder.suggestion(isFirst: flow.path.count == 2) }
 
     var body: some View {
         List {
-            if let error { Section { ErrorLine(error) } }
-            switch listing {
+            if let error = folder.error { Section { ErrorLine(error) } }
+            switch folder.listing {
             case .loading: Section { HStack { Spacer(); Spinner(size: 22).foregroundStyle(.ink3); Spacer() }.listRowBackground(Color.clear) }
-            case .failed(let m): Section { ErrorLine(m); Button(L("common.retry")) { Task { await load() } } }
+            case .failed(let m): Section { ErrorLine(m); Button(L("common.retry")) { Task { await folder.load() } } }
             case .loaded:
-                if let accounts, !accounts.isEmpty { Section(L("account.inFolder")) { ForEach(accounts) { account($0) } } }
+                if let accounts = folder.accounts, !accounts.isEmpty { Section(L("account.inFolder")) { ForEach(accounts) { account($0) } } }
                 Section(L("account.folders")) {
-                    if isTop, suggestion == nil {
-                        Button { make(Self.suggested) } label: { RowLabel(L("account.createSuggested"), icon: .folderPlus) }.disabled(isBusy).accessibilityIdentifier("sync.suggested")
+                    if folder.isTop, suggestion == nil {
+                        Button { make(SyncFolder.suggested) } label: { RowLabel(L("account.createSuggested"), icon: .folderPlus) }.disabled(folder.isBusy).accessibilityIdentifier("sync.suggested")
                     }
-                    if let s = suggestion { folder(s, isSuggested: true) }
-                    ForEach(folders.filter { $0.path != suggestion?.path }) { folder($0, isSuggested: false) }
-                    if folders.isEmpty, !isTop { Text(L("account.noSubfolders")).foregroundStyle(.ink3) }
+                    if let s = suggestion { row(s, isSuggested: true) }
+                    ForEach(folder.folders.filter { $0.path != suggestion?.path }) { row($0, isSuggested: false) }
+                    if folder.folders.isEmpty, !folder.isTop { Text(L("account.noSubfolders")).foregroundStyle(.ink3) }
                 }
             }
         }
         .kitForm()
-        .navigationTitle(path == "/" ? model.server(server)?.displayName ?? "" : (path as NSString).lastPathComponent)
+        .navigationTitle(folder.path == "/" ? model.server(folder.server)?.displayName ?? "" : (folder.path as NSString).lastPathComponent)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if listing.value != nil, !isShares {
+            if folder.listing.value != nil, !folder.isShares {
                 ToolbarItem(placement: .primaryAction) { Button { name = ""; names = true } label: { Label(L("account.newFolder"), icon: .folderPlus, style: .line) } }
             }
         }
-        .safeAreaBar(edge: .bottom) { if listing.value != nil { bottom } }
+        .safeAreaBar(edge: .bottom) { if folder.listing.value != nil { bottom } }
         .alert(L("account.newFolder"), isPresented: $names) {
             TextField(L("account.newFolderPlaceholder"), text: $name)
             Button(L("common.cancel"), role: .cancel) {}
             Button(L("account.create")) { make(name) }
         }
-        .task { await load() }
-        .disabled(isBusy)
-        .interactiveDismissDisabled(isBusy)
+        .task { await folder.load() }
+        .disabled(folder.isBusy)
+        .interactiveDismissDisabled(folder.isBusy)
     }
 
     @ViewBuilder private var bottom: some View {
-        if isShares { Text(L("account.pickShare")).font(.footnote).foregroundStyle(.ink2).padding(.bottom, 12) } else if accounts != nil {
+        if folder.isShares { Text(L("account.pickShare")).font(.footnote).foregroundStyle(.ink2).padding(.bottom, 12) } else if folder.accounts != nil {
             if flow.purpose == .signIn {
                 // Nobody here yet: an account can begin in this folder.
-                if accounts?.isEmpty == true {
+                if folder.accounts?.isEmpty == true {
                     VStack(spacing: 10) {
                         Text(L("account.noAccountsHere")).font(.footnote).foregroundStyle(.ink2)
-                        if !model.settings.accountEnabled { SoftButton(L("account.create.fromFolder"), icon: .userPlus, wide: true) { flow.creatingAt = .init(location: location) }.accessibilityIdentifier("sync.createHere") }
+                        if !model.settings.accountEnabled { SoftButton(L("account.create.fromFolder"), icon: .userPlus, wide: true) { flow.creatingAt = .init(location: folder.location) }.accessibilityIdentifier("sync.createHere") }
                     }
                     .padding(.horizontal, 20).padding(.bottom, 12)
                 }
             } else {
-                Button { Task { await use() } } label: { CapsuleLabel(title: L("account.useThisFolder"), icon: .check, isBusy: isBusy) }
+                Button { Task { await use() } } label: { CapsuleLabel(title: L("account.useThisFolder"), icon: .check, isBusy: folder.isBusy) }
                     .buttonStyle(CapsuleStyle(look: .primary, wide: true)).padding(.horizontal, 20).padding(.bottom, 12).accessibilityIdentifier("sync.use")
             }
         }
     }
 
-    private func folder(_ e: API.Entry, isSuggested: Bool) -> some View {
-        Button { flow.path.append(.folder(server: server, path: e.path)) } label: {
+    private func row(_ e: API.Entry, isSuggested: Bool) -> some View {
+        Button { flow.path.append(.folder(server: folder.server, path: e.path)) } label: {
             HStack(spacing: 14) {
                 RowLabel(e.name, icon: isSuggested ? .folderStar : .folder)
                 Spacer(minLength: 8)
@@ -168,55 +159,26 @@ private struct SyncFolderPage: View {
         let isHere = model.profiles.contains { $0.syncEnabled && $0.syncId == r.id }
         let row = RemoteAccountRow(account: r, note: isHere ? L("account.alreadyHere") : nil, leads: flow.purpose == .signIn && !isHere)
         if flow.purpose == .signIn, !isHere {
-            Button { flow.path.append(.account(r, location)) } label: { row }.accessibilityIdentifier("sync.account.\(r.username)")
+            Button { flow.path.append(.account(r, folder.location)) } label: { row }.accessibilityIdentifier("sync.account.\(r.username)")
         } else { row }
     }
 
     // MARK: Doing
 
-    private func load() async {
-        if listing.value == nil { listing = .loading }
-        do {
-            let l = try await Backend.shared.listDirectory(server, path: path)
-            withMotion(.fade) { listing = .loaded(l) }
-            guard !isShares else { return }
-            let found = try await Backend.shared.accountListRemote(location)
-            withMotion(.layout) { accounts = found }
-        } catch is CancellationError {} catch {
-            // The folder is there; only its accounts couldn't be read.
-            withMotion(.layout) { if listing.value == nil { listing = .failed(error.localizedDescription) } else { self.error = error.localizedDescription } }
-        }
-    }
-
     private func make(_ raw: String) {
-        let clean = raw.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: #"[\\/:*?"<>|]+"#, with: "", options: .regularExpression)
-        guard !clean.isEmpty else { return }
-        isBusy = true
         Task {
-            defer { isBusy = false }
-            let to = (path == "/" ? "" : path) + "/" + clean
-            do {
-                try await Backend.shared.serverMakeFolder(server, path: to)
-                flow.path.append(.folder(server: server, path: to))
-                await load()
-            } catch { withMotion(.layout) { self.error = error.localizedDescription } }
+            guard let to = await folder.make(raw) else { return }
+            flow.path.append(.folder(server: folder.server, path: to))
+            await folder.load()
         }
     }
 
-    /// Never merges on its own: an account of the same name is asked about.
     private func use() async {
-        let me = model.profile
-        if let same = accounts?.first(where: { AccountText.username($0.username).lowercased() == AccountText.username(me?.username ?? "").lowercased() && $0.id != me?.syncId }) {
-            flow.path.append(.conflict(same, location))
-            return
+        switch await folder.use() {
+        case .done: close()
+        case .conflict(let same): flow.path.append(.conflict(same, folder.location))
+        case .failed: break
         }
-        withMotion(.quick) { isBusy = true; error = nil }
-        defer { withMotion(.quick) { isBusy = false } }
-        do {
-            model.receive(try await Backend.shared.accountCloudEnable(location, mode: "new", username: ""))
-            Haptics.success()
-            close()
-        } catch { Haptics.error(); withMotion(.layout) { self.error = error.localizedDescription } }
     }
 }
 
@@ -254,32 +216,32 @@ private struct AccountHead: View {
 
 /// 登录云端账户. A device with records of its own is asked what becomes of them.
 private struct SignInPage: View {
-    let account: API.RemoteAccount
-    let location: API.LocalProfile
+    @State private var cloud: CloudAccount
     let close: () -> Void
-    @Environment(AppModel.self) private var model
-    @State private var password = ""
-    @State private var asks = false
-    @State private var busy: String?
-    @State private var error: String?
     @FocusState private var isTyping: Bool
 
+    init(account: API.RemoteAccount, location: API.LocalProfile, close: @escaping () -> Void) {
+        _cloud = State(initialValue: CloudAccount(account, at: location))
+        self.close = close
+    }
+
     var body: some View {
+        let account = cloud.account
         Form {
             Section { AccountHead(account: account).listRowBackground(Color.clear) }
-            if account.hasPassword, !asks {
+            if account.hasPassword, !cloud.asks {
                 Section(L("settings.account.password")) {
-                    SecureField(L("settings.account.password"), text: $password).textContentType(.oneTimeCode).focused($isTyping).submitLabel(.go).onSubmit { if !password.isEmpty { run("") } }.accessibilityIdentifier("sync.password")
+                    SecureField(L("settings.account.password"), text: $cloud.password).textContentType(.oneTimeCode).focused($isTyping).submitLabel(.go).onSubmit { if !cloud.password.isEmpty { run("") } }.accessibilityIdentifier("sync.password")
                 }
             }
             Section {
                 VStack(spacing: 12) {
-                    if asks {
+                    if cloud.asks {
                         Text(L("account.signInAsk")).font(.callout).foregroundStyle(.ink2).multilineTextAlignment(.center).padding(.bottom, 4)
                         button("account.mergeHere", .primary, "merge")
                         button("account.addAsNew", .soft, "new")
-                    } else { button("account.signInBtn", .primary, "").disabled(account.hasPassword && password.isEmpty) }
-                    if let error { ErrorLine(error).blurFade() }
+                    } else { button("account.signInBtn", .primary, "").disabled(account.hasPassword && cloud.password.isEmpty) }
+                    if let error = cloud.error { ErrorLine(error).blurFade() }
                 }
                 .frame(maxWidth: .infinity)
             }
@@ -288,48 +250,36 @@ private struct SignInPage: View {
         .kitForm()
         .navigationTitle(L("account.signIn"))
         .navigationBarTitleDisplayMode(.inline)
-        .disabled(busy != nil)
-        .interactiveDismissDisabled(busy != nil)
+        .disabled(cloud.busy != nil)
+        .interactiveDismissDisabled(cloud.busy != nil)
         .onAppear { if account.hasPassword { isTyping = true } }
     }
 
     private func button(_ key: String, _ look: CapsuleStyle.Look, _ mode: String) -> some View {
-        Button { run(mode) } label: { CapsuleLabel(title: L(key), isBusy: busy == mode) }.buttonStyle(CapsuleStyle(look: look, wide: true)).accessibilityIdentifier(key)
+        Button { run(mode) } label: { CapsuleLabel(title: L(key), isBusy: cloud.busy == mode) }.buttonStyle(CapsuleStyle(look: look, wide: true)).accessibilityIdentifier(key)
     }
 
     private func run(_ mode: String) {
         isTyping = false
-        withMotion(.layout) { busy = mode; error = nil }
-        Task {
-            await model.saveNow()
-            do {
-                let r = try await Backend.shared.accountSignIn(location, remoteID: account.id, pass: password, mode: mode)
-                if r.ask { withMotion(.layout) { asks = true; busy = nil }; return }
-                await model.refresh()
-                await model.refreshLive()
-                password = ""
-                Haptics.success()
-                close()
-            } catch {
-                Haptics.error()
-                withMotion(.layout) { busy = nil; self.error = error.localizedDescription }
-            }
-        }
+        Task { if await cloud.signIn(mode) { close() } }
     }
 }
 
 /// The folder has an account of this 用户名: merged, or this one under another.
 private struct ConflictPage: View {
-    let account: API.RemoteAccount
-    let location: API.LocalProfile
+    @State private var cloud: CloudAccount
     let close: () -> Void
     @Environment(AppModel.self) private var model
     @State private var saves = false
     @State private var name = ""
-    @State private var busy: String?
-    @State private var error: String?
+
+    init(account: API.RemoteAccount, location: API.LocalProfile, close: @escaping () -> Void) {
+        _cloud = State(initialValue: CloudAccount(account, at: location))
+        self.close = close
+    }
 
     var body: some View {
+        let account = cloud.account
         Form {
             Section { AccountHead(account: account).listRowBackground(Color.clear) }
             if saves {
@@ -340,9 +290,9 @@ private struct ConflictPage: View {
                     if saves { button("account.saveAsNewConfirm", .primary, "new").disabled(AccountText.username(name).isEmpty) } else {
                         Text(L("account.cloudConflict", ["name": account.username])).font(.callout).foregroundStyle(.ink2).multilineTextAlignment(.center).padding(.bottom, 4)
                         button("account.merge", .primary, "merge")
-                        SoftButton(L("account.saveAsNew"), wide: true) { withMotion(.layout) { saves = true; error = nil } }.accessibilityIdentifier("account.saveAsNew")
+                        SoftButton(L("account.saveAsNew"), wide: true) { withMotion(.layout) { saves = true; cloud.forgetError() } }.accessibilityIdentifier("account.saveAsNew")
                     }
-                    if let error { ErrorLine(error).blurFade() }
+                    if let error = cloud.error { ErrorLine(error).blurFade() }
                 }
                 .frame(maxWidth: .infinity)
             }
@@ -351,23 +301,13 @@ private struct ConflictPage: View {
         .kitForm()
         .navigationTitle(L("account.cloudSection"))
         .navigationBarTitleDisplayMode(.inline)
-        .disabled(busy != nil)
-        .interactiveDismissDisabled(busy != nil)
+        .disabled(cloud.busy != nil)
+        .interactiveDismissDisabled(cloud.busy != nil)
         .onAppear { if name.isEmpty { name = (model.profile?.username ?? "") + "_2" } }
     }
 
     private func button(_ key: String, _ look: CapsuleStyle.Look, _ mode: String) -> some View {
-        Button {
-            withMotion(.layout) { busy = mode; error = nil }
-            Task {
-                await model.saveNow()
-                do {
-                    model.receive(try await Backend.shared.accountCloudEnable(location, mode: mode, username: mode == "new" ? name : ""))
-                    Haptics.success()
-                    close()
-                } catch { Haptics.error(); withMotion(.layout) { busy = nil; self.error = error.localizedDescription } }
-            }
-        } label: { CapsuleLabel(title: L(key), isBusy: busy == mode) }
+        Button { Task { if await cloud.enable(mode, username: name) { close() } } } label: { CapsuleLabel(title: L(key), isBusy: cloud.busy == mode) }
             .buttonStyle(CapsuleStyle(look: look, wide: true)).accessibilityIdentifier(key)
     }
 }

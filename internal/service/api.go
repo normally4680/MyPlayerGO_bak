@@ -1035,6 +1035,12 @@ func (a *AppAPI) MpvSetSpeed(speed float64) error {
 	a.rememberSpeed(speed)
 	return a.mpv.SetSpeed(speed)
 }
+
+// MpvHold plays at the setting's speed while a key is held (长按快进键): 1
+// forward, -1 backward, 0 when it is let go.
+func (a *AppAPI) MpvHold(dir int) error {
+	return a.mpv.Hold(dir, holdSpeed(a.store.Snapshot().Settings.HoldSpeed))
+}
 func (a *AppAPI) MpvFrameStep(back bool) error { return a.mpv.FrameStep(back) }
 
 // MpvSetTrack is the player's: a subtitle picked there is remembered

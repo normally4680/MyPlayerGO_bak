@@ -915,6 +915,18 @@ input::-ms-clear { display: none; }
 .pod.scrub-pod { display: flex; width: 100%; padding: 3px 16px; }
 .pod.scrub-pod .scrub { flex: 1; min-width: 0; }
 .pod.vol-pod { padding-right: 16px; gap: 6px; }
+/* The bar's middle: nothing rather than one letter of the text. */
+.hint-line { container-type: inline-size; }
+@container (max-width: 72px) { .hint-line > .tip-text { visibility: hidden; } }
+/* A narrow window: what the bar gives up so that every button stays (barFit.ts).
+   The wheel over the speaker still sets the volume. */
+.bar-row:is([data-fit="1"], [data-fit="2"], [data-fit="3"]) .pod-readout { display: none; }
+.bar-row:is([data-fit="2"], [data-fit="3"]) .vol-pod { padding-right: 3px; }
+.bar-row:is([data-fit="2"], [data-fit="3"]) .vol-pod > :not(.btn-round) { display: none; }
+.bar-row[data-fit="3"], .bar-row[data-fit="3"] > [data-fit-part] { gap: 5px; }
+.bar-row[data-fit="3"] .pod { gap: 0; }
+.bar-row[data-fit="3"] .btn-round { --size: 31px; }
+.bar-row[data-fit="3"] .pod-btn { min-width: 46px; padding-inline: 6px; }
 /* Video statistics: a quiet dark sheet on the picture's left. */
 .stats-overlay {
   padding: 12px 14px 12px;
@@ -1894,3 +1906,11 @@ h1 .copy-name-btn { width: 32px; height: 32px; }
 .pick-badge { font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 9999px; background: var(--accent-soft); color: var(--accent-ink); }
 .pick-foot { box-shadow: inset 0 0.5px 0 var(--line); }
 .pick-chosen { background: var(--bg-canvas); box-shadow: inset 0 0 0 0.5px var(--line); }
+
+/* The episode a row of stills stands at. */
+.media-card[data-current] .media-frame { box-shadow: 0 0 0 2.5px var(--ink-1), 0 14px 30px -18px rgba(0, 0, 0, 0.45); }
+/* 正在播放's way to where the file lies. */
+.np-place { display: flex; max-width: 100%; align-items: center; gap: 2px; margin-top: 3px; color: var(--ink-3); transition: color var(--dur-2) var(--ease-out); }
+.np-place:hover { color: var(--ink-1); }
+.np-place svg { flex-shrink: 0; transition: transform var(--dur-2) var(--ease-out); }
+.np-place:hover svg { transform: translateX(2px); }

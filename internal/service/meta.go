@@ -83,6 +83,7 @@ var MetaEvent = mygo.NewEvent[MetaChange]("myplayergo:meta")
 type metaService struct {
 	store *scrape.Store
 	sc    *scrape.Scraper
+	nfo   *nfoQueue // nfosave.go
 }
 
 var (
@@ -118,11 +119,18 @@ func (a *AppAPI) meta() *metaService {
 			MetaEvent.Broadcast(MetaChange{Key: key, Meta: &v})
 			a.traktMatched(key, m)
 			a.bgmMatched(key, m)
+			if !m.Own && m.Source != "nfo" && m.Source != "local" {
+				ms.nfoMatched(key)
+			}
 			a.calendarChanged()
 		}
 		sc.OnStatus = func(s scrape.Status) { ScrapeEvent.Broadcast(s) }
-		sc.OnDrop = func(key string) { MetaEvent.Broadcast(MetaChange{Key: key}) }
+		sc.OnDrop = func(key string) {
+			ms.nfoGone(key)
+			MetaEvent.Broadcast(MetaChange{Key: key})
+		}
 		sc.Locate = a.locateMeta
+		ms.nfo = a.newNfoQueue(sc)
 		a.gateway.HandleFunc("/meta/img/", func(w http.ResponseWriter, r *http.Request) {
 			name := strings.TrimPrefix(r.URL.Path, "/meta/img/")
 			p := st.ImagePath(name)
@@ -138,6 +146,7 @@ func (a *AppAPI) meta() *metaService {
 		metaSvc = ms
 		// The corrections in the cache are the active account's.
 		a.claimCorrections(ms)
+		ms.nfo.start()
 	})
 	return metaSvc
 }
@@ -289,6 +298,7 @@ func (a *AppAPI) MetaApply(key, source, kind string, id, season, episode int) (M
 	if err != nil {
 		return MetaView{}, err
 	}
+	ms.nfoMatched(key)
 	v := ms.view(a, key, m)
 	MetaEvent.Broadcast(MetaChange{Key: key, Meta: &v})
 	return v, nil
@@ -298,6 +308,7 @@ func (a *AppAPI) MetaApply(key, source, kind string, id, season, episode int) (M
 // when 自动刮削 is on).
 func (a *AppAPI) MetaForget(key string) error {
 	err := a.meta().store.Forget(key)
+	a.meta().nfoGone(key)
 	MetaEvent.Broadcast(MetaChange{Key: key})
 	return err
 }
@@ -305,6 +316,7 @@ func (a *AppAPI) MetaForget(key string) error {
 // MetaCancel takes a file's match away and leaves it unmatched (取消匹配).
 func (a *AppAPI) MetaCancel(key string) error {
 	err := a.meta().store.Block(key, time.Now().UnixMilli())
+	a.meta().nfoGone(key)
 	MetaEvent.Broadcast(MetaChange{Key: key})
 	return err
 }

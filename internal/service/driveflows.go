@@ -152,13 +152,14 @@ func evalJSON(w *mygo.Window, script string, out any) {
 // signInCookie: the drive's page, whose QR code the sheet shows.
 func signInCookie(ctx context.Context, j *driveJob) (map[string]any, error) {
 	win, session := j.open(ctx, j.kind.LoginURL, qrFrames)
+	signedIn := func() map[string]any { return driveCredentials(win, session, j.kind) }
 	script := strings.Replace(driveQRScript, "TAB", strconv.Quote(j.kind.Tab), 1)
 	loaded, scanned := time.Now(), false
 	for {
 		if err := pause(ctx, drivePoll); err != nil {
 			return nil, err
 		}
-		if driveCookie(session, j.kind) != "" {
+		if signedIn() != nil {
 			break
 		}
 		var q driveQR
@@ -193,13 +194,60 @@ func signInCookie(ctx context.Context, j *driveJob) (map[string]any, error) {
 		if perr := pause(ctx, time.Duration(try*try+1)*700*time.Millisecond); perr != nil {
 			return nil, perr
 		}
-		err = m.SignIn(ctx, j.host, j.kind.Driver, merged(j.kind.Addition, map[string]any{"cookie": driveCookie(session, j.kind)}))
+		err = m.SignIn(ctx, j.host, j.kind.Driver, merged(j.kind.Addition, signedIn()))
 		if err == nil || !errors.Is(err, drives.ErrSignIn) {
 			break
 		}
 	}
 	j.took = err == nil
 	return nil, err
+}
+
+// driveCredentials is what the drive's driver needs of a page that has signed
+// in, nil for one that hasn't.
+func driveCredentials(win *mygo.Window, session *mygo.Session, k drives.Kind) map[string]any {
+	if k.Stored == "" {
+		if c := driveCookie(session, k); c != "" {
+			return map[string]any{"cookie": c}
+		}
+		return nil
+	}
+	var kept storedSignIn
+	evalJSON(win, storedScript(k), &kept)
+	return kept.addition(k)
+}
+
+// storedSignIn is what a page of the Thunder accounts' script keeps.
+type storedSignIn struct {
+	Access  string `json:"access_token"`
+	Refresh string `json:"refresh_token"`
+	Device  string `json:"device"` // wdi10.<32 hex digits><a signature>
+}
+
+func storedScript(k drives.Kind) string {
+	return fmt.Sprintf(`(() => {
+	if (location.origin !== %s) return '{}';
+	let c = {};
+	try { c = JSON.parse(localStorage.getItem(%s)) || {}; } catch (e) { /* none yet */ }
+	let device = '';
+	for (let i = 0; i < localStorage.length; i++) {
+		const v = (localStorage.getItem(localStorage.key(i)) || '').replace(/["']/g, '');
+		if (/deviceid$/.test(localStorage.key(i)) && /^wdi10\.[0-9a-f]{32}/.test(v)) device = v;
+	}
+	return JSON.stringify({ access_token: c.access_token, refresh_token: c.refresh_token, device });
+})()`, strconv.Quote(strings.TrimRight(k.LoginURL, "/")), strconv.Quote(k.Stored))
+}
+
+func (s storedSignIn) addition(k drives.Kind) map[string]any {
+	if s.Refresh == "" {
+		return nil
+	}
+	out := map[string]any{"access_token": s.Access, "refresh_token": s.Refresh, "client_id": k.ClientID}
+	// The tokens are renewed as the device they were given to.
+	if id, ok := strings.CutPrefix(s.Device, "wdi10."); ok && len(id) >= 32 {
+		out["device_id"], out["device_sign"] = id[:32], s.Device
+	}
+	return out
 }
 
 // driveCookie is the Cookie header of a session that has signed in, "" for

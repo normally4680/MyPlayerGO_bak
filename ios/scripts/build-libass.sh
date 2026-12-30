@@ -1,6 +1,6 @@
 #!/bin/bash
 # Builds libass (ASS effects) for iOS as one dynamic framework:
-# ios/Packages/Ass/build/Ass.xcframework, for the iPhone and the simulator.
+# ios/Packages/Ass/build/Ass.xcframework, for iPhone, iPad and the simulator.
 # FreeType, HarfBuzz, FriBidi and libunibreak are inside. FriBidi is LGPL: the framework
 # stays a file of its own in the app, and this script makes another one.
 # Needs meson, ninja and pkg-config. usage: build-libass.sh
@@ -42,7 +42,11 @@ done <<< "$sources"
 build() { # sdk
   local sdk=$1 root triple prefix=$work/prefix-$1
   root=$(xcrun --sdk "$sdk" --show-sdk-path)
-  triple=arm64-apple-ios$min; [ "$sdk" = iphoneos ] || triple=$triple-simulator
+  local platform
+  case $sdk in
+    iphoneos) triple=arm64-apple-ios$min platform=iPhoneOS;;
+    iphonesimulator) triple=arm64-apple-ios$min-simulator platform=iPhoneSimulator;;
+  esac
   rm -rf "$prefix" "$work/build-$sdk"
   cat > "$work/$sdk.ini" <<INI
 [binaries]
@@ -101,7 +105,6 @@ INI
     -Wl,-force_load,"$prefix/lib/libass.a" "$prefix/lib/libharfbuzz.a" "$prefix/lib/libfreetype.a" "$prefix/lib/libfribidi.a" "$prefix/lib/libunibreak.a" \
     -framework CoreText -framework CoreGraphics -framework CoreFoundation -liconv -lhvf
   xcrun --sdk "$sdk" strip -x "$fw/Ass"
-  local platform=iPhoneOS; [ "$sdk" = iphoneos ] || platform=iPhoneSimulator
   cat > "$fw/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -118,10 +121,10 @@ INI
 </dict></plist>
 PLIST
 }
-build iphonesimulator
-build iphoneos
+all="iphoneos iphonesimulator"
+for s in $all; do build "$s"; done
 rm -rf "$out/Ass.xcframework"
-xcodebuild -create-xcframework -framework "$out/iphoneos/Ass.framework" -framework "$out/iphonesimulator/Ass.framework" -output "$out/Ass.xcframework" >/dev/null
+xcodebuild -create-xcframework $(for s in $all; do printf -- "-framework %q " "$out/$s/Ass.framework"; done) -output "$out/Ass.xcframework" >/dev/null
 echo "$stamp" > "$out/stamp"
-du -sh "$out"/iphone*/Ass.framework
+du -sh "$out"/*/Ass.framework
 install

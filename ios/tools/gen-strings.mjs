@@ -1,4 +1,4 @@
-// Writes App/Resources/Strings/desktop.json: every text of the desktop app
+// Writes Shared/Resources/Strings/desktop.json: every text of the desktop app
 // as {"key": ["中文", "English", "繁體中文"]}, so both versions say the same.
 //   node ios/tools/gen-strings.mjs
 import { writeFileSync } from 'node:fs';
@@ -16,5 +16,5 @@ function walk(zh, en, tw, path) {
   }
 }
 walk(zhCN, enUS, zhTW, '');
-writeFileSync(new URL('../App/Resources/Strings/desktop.json', import.meta.url), JSON.stringify(out, null, 0).replaceAll('],"', '],\n"') + '\n');
+writeFileSync(new URL('../Shared/Resources/Strings/desktop.json', import.meta.url), JSON.stringify(out, null, 0).replaceAll('],"', '],\n"') + '\n');
 console.log(Object.keys(out).length, 'strings');

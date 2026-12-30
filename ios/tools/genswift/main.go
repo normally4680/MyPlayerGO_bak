@@ -2,7 +2,7 @@
 // struct for every type the methods of service.AppAPI take or return, an
 // async function for every method, and a constant for every event.
 //
-//	go run . ../../backend ../../App/Core/Backend/API.generated.swift
+//	go run . ../../backend ../../Shared/Core/Backend/API.generated.swift
 package main
 
 import (

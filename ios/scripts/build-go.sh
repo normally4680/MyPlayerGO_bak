@@ -7,7 +7,11 @@ here=$(cd "$(dirname "$0")/.." && pwd)
 out=$here/build/go/$sdk
 mkdir -p "$out"
 min=26.0
-if [ "$sdk" = iphoneos ]; then triple=arm64-apple-ios$min; else triple=arm64-apple-ios$min-simulator; fi
+case $sdk in
+  iphoneos) triple=arm64-apple-ios$min;;
+  iphonesimulator) triple=arm64-apple-ios$min-simulator;;
+  *) echo "no such SDK: $sdk"; exit 1;;
+esac
 root=$(xcrun --sdk "$sdk" --show-sdk-path)
 CC=$(xcrun --sdk "$sdk" --find clang)
 export CC GOOS=ios GOARCH=arm64 CGO_ENABLED=1

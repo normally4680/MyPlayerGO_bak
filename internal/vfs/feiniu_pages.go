@@ -103,7 +103,7 @@ func (it fnItem) playable() bool {
 	return it.Type == "Movie" || it.Type == "Episode" || it.Type == "Video"
 }
 
-func (it fnItem) label() string { return fmt.Sprintf("S%02dE%02d", it.Season, it.Episode) }
+func (it fnItem) label() string { return episodeLabel(int(it.Season), int(it.Episode), it.FileName, it.Title) }
 
 func (it fnItem) name() string {
 	switch {

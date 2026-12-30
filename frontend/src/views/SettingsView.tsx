@@ -1,7 +1,7 @@
 import React, { useMemo, useRef, useEffect, useState } from 'react';
 import { useApp } from '../context/AppStore';
 import { desktopBridge, errorMessage, isLinux, isMacOS, modKbd, noHdrOutput, notWindows, type MetaProvider, type SettingsResetScope } from '../lib/bridge';
-import { resetMetaMisses, useScrapeStatus } from '../lib/meta';
+import { resetMetaMisses, useNfoStatus, useScrapeStatus } from '../lib/meta';
 import { forgetCovers } from '../lib/folderCover';
 import { onSettingsSection, takeSettingsSection } from '../lib/settingsNav';
 import { firstTransLang, useSubTransLangs } from '../lib/subTransLangs';
@@ -29,6 +29,8 @@ import { BangumiSettings } from '../components/BangumiSettings';
 import { findSettings, jumpToSetting, settingsQuery, SettingsFindResults, useCjkVersion, useHarvest, type FindEntry, type FindSection } from '../components/SettingsFind';
 import { HOME_STYLES } from './HomeView';
 import { SidebarSettings } from '../components/SidebarSettings';
+import { CalendarRangeSettings } from '../components/CalendarRange';
+import { fmtSpeed } from '../components/player/PlayerCards';
 import type { AudioOutput, BDJStatus, EndAction, EnhanceFeatureKey, EnhanceFeatures, ExtensionCatalog, ExtensionCategory, ExtensionItem, ExtensionProgress, FullscreenHide, HomeStyle, NvidiaInterpStatus, ScreenshotFormat, ThemePreference, ScrapeSource } from '../types/app';
 import { AboutSection } from '../components/AboutSection';
 import { appApi, vLabel } from '../lib/appUpdate';
@@ -392,6 +394,7 @@ const ScrapeSettings: React.FC = () => {
           control={<Switch checked={Boolean(settings.scrapeNfoOnline)} onChange={(scrapeNfoOnline) => updateSettings({ scrapeNfoOnline })} ariaLabel={tr('settings.scrape.nfoOnlineLabel')} />}
         />
       )}
+      {settings.scrapeEnabled && <SaveNfoRow />}
       <SettingRow
         icon="type"
         label={tr('settings.scrape.showTitleLabel')}
@@ -596,6 +599,34 @@ const ScrapeSettings: React.FC = () => {
         }
       />
     </SettingGroup>
+  );
+};
+
+/** 资料存到影片旁: the switch, and how far the films matched before it are. */
+const SaveNfoRow: React.FC = () => {
+  const tr = useT();
+  const { settings, updateSettings, showToast } = useApp();
+  const st = useNfoStatus();
+  const on = Boolean(settings.saveNfo);
+  const running = on && Boolean(st?.running);
+  const refused = on ? (st?.refused ?? []) : [];
+  return (
+    <SettingRow
+      icon="folder"
+      label={tr('settings.scrape.saveNfoLabel')}
+      meta={running && st ? tr('settings.scrape.saveNfoProgress', { done: st.done, total: st.total }) : undefined}
+      description={refused.length ? tr('settings.scrape.saveNfoRefused', { names: refused.join(tr('common.listSep')) }) : tr('settings.scrape.saveNfoDesc')}
+      control={
+        <div className="flex items-center gap-3">
+          {running && (
+            <Button size="sm" onClick={() => void desktopBridge.nfoStop().catch((e) => showToast(errorMessage(e)))}>
+              {tr('common.stop')}
+            </Button>
+          )}
+          <Switch checked={on} onChange={(saveNfo) => updateSettings({ saveNfo })} ariaLabel={tr('settings.scrape.saveNfoLabel')} />
+        </div>
+      }
+    />
   );
 };
 
@@ -1882,6 +1913,14 @@ const AudioOutSettings: React.FC = () => {
       .then(load)
       .catch((e) => showToast(errorMessage(e)));
   };
+  const setExclusive = (exclusive: boolean) => {
+    if (out) setOut({ ...out, exclusive });
+    void desktopBridge
+      .setAudioExclusive(exclusive)
+      .then(load)
+      .catch((e) => showToast(errorMessage(e)));
+  };
+  const exclusive = !notWindows();
   const options = [{ value: '', label: tr('player.audioOut.systemDefault') }, ...(out?.devices ?? []).map((d) => ({ value: d.name, label: d.description || d.name }))];
   if (out?.device && !options.some((o) => o.value === out.device)) options.push({ value: out.device, label: tr('player.audioOut.deviceAway', { name: out.name || out.device }) });
   return (
@@ -1896,9 +1935,18 @@ const AudioOutSettings: React.FC = () => {
         icon="hard-drive"
         label={tr('player.audioOut.passthrough')}
         description={tr(isMacOS() ? 'player.audioOut.passthroughHintMac' : 'player.audioOut.passthroughHint')}
-        last
+        last={!exclusive}
         control={<Switch checked={out?.passthrough ?? false} onChange={(v) => set(out?.device ?? '', v)} ariaLabel={tr('player.audioOut.passthrough')} />}
       />
+      {exclusive && (
+        <SettingRow
+          icon="headphones"
+          label={tr('player.audioOut.exclusive')}
+          description={tr('player.audioOut.exclusiveHint')}
+          last
+          control={<Switch checked={out?.exclusive ?? false} onChange={setExclusive} ariaLabel={tr('player.audioOut.exclusive')} />}
+        />
+      )}
     </SettingGroup>
   );
 };
@@ -2218,6 +2266,7 @@ export const SettingsView: React.FC = () => {
               />
             </SettingGroup>
             <SidebarSettings />
+            <CalendarRangeSettings />
           </>
         )}
 
@@ -2246,9 +2295,23 @@ export const SettingsView: React.FC = () => {
                 icon="rewind"
                 label={tr('settings.playback.seekBackLabel')}
                 description={tr('settings.playback.seekBackDesc')}
-                last
                 control={
                   <Select ariaLabel={tr('settings.playback.seekBackLabel')} width={200} value={String(settings.seekBackSec)} options={buildSeekOptions(tr)} onChange={(v) => updateSettings({ seekBackSec: Number(v), keyframeSeek: false })} />
+                }
+              />
+              <SettingRow
+                icon="gauge"
+                label={tr('settings.playback.holdLabel')}
+                description={tr('settings.playback.holdDesc')}
+                last
+                control={
+                  <Select
+                    ariaLabel={tr('settings.playback.holdLabel')}
+                    width={200}
+                    value={String(settings.holdSpeed || 2.5)}
+                    options={[...[1.5, 2, 2.5, 3, 4].map((v) => ({ value: String(v), label: fmtSpeed(v) })), { value: '-1', label: tr('settings.playback.holdOff') }]}
+                    onChange={(v) => updateSettings({ holdSpeed: Number(v) })}
+                  />
                 }
               />
             </SettingGroup>
@@ -2381,7 +2444,7 @@ export const SettingsView: React.FC = () => {
                     value={settings.scrubPreview}
                     onChange={(scrubPreview) => updateSettings({ scrubPreview })}
                     options={[
-                      { value: 'auto', label: tr('settings.playback.localOnly') },
+                      { value: 'auto', label: tr('settings.playback.scrubPreviewAuto') },
                       { value: 'on', label: tr('common.all') },
                       { value: 'off', label: tr('common.off') },
                     ]}

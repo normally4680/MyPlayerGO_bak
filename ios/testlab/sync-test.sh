@@ -31,7 +31,8 @@ tv=[]
 try: tv=[x['name'] for x in json.load(open(f'{d}/accounts/{me}/iptv/iptv.json'))['sources']]
 except Exception: pass
 g=s.get('settings',{})
-raw=''.join(open(f,errors='ignore').read() for f in glob.glob(f'{d}/accounts/{me}/sync/*.json'))
+# last.json is a copy of the account's own file: what other computers have in it stays there.
+raw=''.join(open(f,errors='ignore').read() for f in glob.glob(f'{d}/accounts/{me}/sync/*.json') if not f.endswith('/last.json'))
 print(json.dumps({'history':[{'path':h['path'],'position':h['positionSec']} for h in s.get('history') or []],'favorites':s.get('favoriteIds'),'folders':[x['path'] for x in s.get('shortcuts') or []],
  'servers':[{'name':x['name'],'user':x.get('username',''),'needsLogin':x.get('needsLogin',False)} for x in s.get('servers') or []],'accent':g.get('accent'),'theme':g.get('theme'),'bluray':g.get('blurayMenuEnabled'),'tv':tv,
  'account':{'name':p['name'],'error':p.get('syncError',''),'synced':p.get('lastSynced')},'ledgerHasPaths':'/private/var' in raw or 'd:/films' in raw}))

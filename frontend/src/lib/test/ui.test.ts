@@ -6,7 +6,7 @@ import { dateText, monthDays, moveTime, timeText, withDate, withTime } from '../
 import { heroFiles, notFirst, pickHero, playedTimes, shuffled, stillThere } from '../heroPicks';
 import { shouldAsk } from '../metaMiss';
 import { shelfUnits } from '../shelf';
-import { dayParts, nextEpisode, sourceOf, weekDays } from '../calendarDays';
+import { dayParts, inRange, nextEpisode, sourceOf, toggleRegion, weekDays } from '../calendarDays';
 import { closePage, dropPages, firstPage, forgetAccount, KEEP_PAGES, onForget, openPage, type Page } from '../pages';
 
 /* The home's cards, the kept pages, the scrubber's sums and the plugins' themes: `node src/lib/test/run.mjs` (frontend/). */
@@ -88,6 +88,11 @@ export function run(): number {
     nextEpisode([ep(1, true), ep(2, true), ep(3, true), ep(4, false)], both)?.ep,
     nextEpisode([ep(1, false)], [])?.ep,
   ], [3, 2, 3, undefined]);
+
+  const from = (id: number, region: string, watching = false) => ({ id, region, watching }) as CalendarItem;
+  const world = [from(1, 'jp'), from(2, 'cn'), from(3, 'cn', true), from(4, '')];
+  eq('a region left out, what is watched stays', [[], ['cn'], ['cn', 'other']].map((h) => inRange(world, h).map((x) => x.id).join()), ['1,2,3,4', '1,3,4', '1,3']);
+  eq('one region stays', [toggleRegion([], 'cn'), toggleRegion(['cn'], 'cn'), toggleRegion(['cn', 'west', 'other'], 'jp')], [['cn'], [], ['cn', 'west', 'other']]);
 
   // Opening and going back
   const home = firstPage('home');

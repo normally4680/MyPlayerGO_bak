@@ -218,6 +218,7 @@ private final class HeroCell: UICollectionViewCell {
     private var words: (UIView & UIContentView)?
     private var loading: Task<Void, Never>?
     private var image = ""
+    private var isCovered = false
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -256,7 +257,8 @@ private final class HeroCell: UICollectionViewCell {
     }
 
     /// The picture and what it looks like out of focus.
-    private func put(_ i: UIImage?) {
+    private func put(_ all: UIImage?) {
+        let i = all.map { Veil.over($0, image) }
         picture.image = i
         haze.image = i.flatMap { Haze.shared.of($0) }
     }
@@ -270,8 +272,9 @@ private final class HeroCell: UICollectionViewCell {
             words = w
         }
         setNeedsLayout()
-        guard i.image != image else { return }
-        image = i.image
+        let covered = Veil.covers(i.image)
+        guard i.image != image || covered != isCovered else { return }
+        (image, isCovered) = (i.image, covered)
         loading?.cancel()
         put(ImageStore.shared.cached(i.image)?.image)
         guard picture.image == nil else { return }
@@ -336,25 +339,6 @@ private final class HeroCell: UICollectionViewCell {
     }
 
     override func prepareForReuse() { super.prepareForReuse(); picture.layer.removeAllAnimations() }
-}
-
-/// Pictures out of focus: made once, very small, and drawn large.
-final class Haze {
-    static let shared = Haze()
-    private let made = NSCache<UIImage, UIImage>()
-    private let context = CIContext(options: [.cacheIntermediates: false])
-
-    init() { made.countLimit = 24 }
-
-    func of(_ i: UIImage) -> UIImage? {
-        if let h = made.object(forKey: i) { return h }
-        guard let cg = i.cgImage else { return nil }
-        let k = 120 / CGFloat(max(cg.width, cg.height)), small = CIImage(cgImage: cg).transformed(by: .init(scaleX: k, y: k)), all = small.extent.integral
-        guard let out = context.createCGImage(small.clampedToExtent().applyingGaussianBlur(sigma: 3.2).cropped(to: all), from: all) else { return nil }
-        let h = UIImage(cgImage: out)
-        made.setObject(h, forKey: i)
-        return h
-    }
 }
 
 /// Where the hero's picture and words will be.

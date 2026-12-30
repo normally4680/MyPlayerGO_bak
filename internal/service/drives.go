@@ -143,6 +143,10 @@ func needsLoginText(s store.MountServer) string {
 
 // forgetDrive drops a removed server's sign-in, in the background.
 func forgetDrive(s store.MountServer) {
+	if drives.Inside != nil {
+		drives.Inside.Remove(vfs.EndpointOf(s).Host)
+		return
+	}
 	m := drives.Default.Load()
 	if m == nil {
 		return

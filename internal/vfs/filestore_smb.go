@@ -114,10 +114,18 @@ func smbStorePut(srv store.MountServer, dir, p string, data []byte) error {
 	if rel == "" {
 		return &UserError{Message: i18n.T("vfs.err.smbPickShare")}
 	}
-	tmp := storeTempName(rel)
-	err = withSMBShare(srv, share, func(sh *smb2.Share) error {
+	return smbPut(srv, share, rel, storeTempName(rel), data, true)
+}
+
+// smbPut writes rel by way of tmp; mkdir makes its folder when it is missing.
+func smbPut(srv store.MountServer, share, rel, tmp string, data []byte, mkdir bool) error {
+	err := withSMBShare(srv, share, func(sh *smb2.Share) error {
 		if err := smbWrite(sh, tmp, data); err != nil {
 			if isTransportErr(err) {
+				return err
+			}
+			if !mkdir {
+				_ = sh.Remove(tmp)
 				return err
 			}
 			// The folder may be missing: make it, then try again.

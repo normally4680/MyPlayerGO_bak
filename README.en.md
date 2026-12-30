@@ -46,19 +46,19 @@
   - **Audio Formats**: Lossless and Hi-Res audio (FLAC, ALAC, WAV, AIFF, APE, WavPack, DSD DSF/DFF) plus MP3, AAC, Opus, Ogg, and WMA.
 - **Network Protocols**: Local folders, SMB, WebDAV, NFS (built-in NFSv3 client—works on Windows Home with no OS setup), SFTP (password or private key), FTP / FTPS, and Jellyfin, Emby, Plex, and fnOS (Feiniu) Video media servers (with multi-version selection and progress sync).
 - **Cloud Drives**: With the Cloud Drives extension, sign in to Quark, 115, Baidu, Aliyun Drive, Tianyi, 123, and UC, then browse, scrape, and play like a network share; More Drives adds OneDrive, China Mobile Cloud, Thunder, and others. Sign-ins stay on this computer and are never synced.
-- **Poster Wall & Scraping**: Automatic artwork and metadata from TMDB, Bangumi, TVmaze, iTunes, and local NFO files (including romaji anime matching on TMDB), with manual rematch, lock, and match removal, mirror addresses for TMDB and Bangumi, and [sources of your own](docs/scrape-source.en.md) (MetaTube or an open interface). Global search supports Pinyin, Simplified/Traditional Chinese, typo tolerance, year, `SxxExx`, and online TMDB lookup.
+- **Poster Wall & Scraping**: Automatic artwork and metadata from TMDB, Bangumi, TVmaze, iTunes, and local NFO files (including romaji anime matching on TMDB), with manual rematch, lock, and match removal, saving next to the films as NFO files and posters, mirror addresses for TMDB and Bangumi, and [sources of your own](docs/scrape-source.en.md) (MetaTube or an open interface). Global search supports Pinyin, Simplified/Traditional Chinese, typo tolerance, year, `SxxExx`, and online TMDB lookup.
 - **Picture Enhancement**: Tunable HDR tone mapping; live HDR luminance stats with nit readouts right beside peak/min markers, CIE 1976 chromaticity scatter plot, luminance waveform, luminance false color, and gamut false color; optional Anime4K, SDR-to-HDR, NVIDIA RTX Video Super Resolution / RTX HDR, NVIDIA AI interpolation and XeSS interpolation.
 - **Subtitles**: Internal and external ASS, SSA, SRT, VTT, PGS (SUP), and SUB+IDX, with automatic loading of sidecar subtitles next to videos on SMB, WebDAV, NFS, SFTP, and FTP shares; dual subtitles, style overrides, horizontal/vertical scaling, bitmap subtitle position protection, and HDR subtitle dimming. Load local `.ttf / .otf / .ttc / .otc` font folders directly for ASS rendering without installing fonts to the OS. Find subtitles online (Xunlei, ASSRT, OpenSubtitles) from a title's page or in the player, sync subtitles that are off with one click, or have them written live from the dialogue when there are none (extensions).
 - **Pictures**: Open pictures from any folder in the player: JPEG, PNG, WebP, HEIC, AVIF and more, HDR ones included, with zoom, rotation, previous and next.
 - **Music & Lyrics**: A record player or the album cover, with lyrics that scroll line by line, from the .lrc beside the song, its tags, or LRCLIB; give songs a heart and play them from the favourites page.
 - **Live Comments (Danmaku)**: Matched automatically from your own danmu_api-compatible server; XML or ASS files named after the film load by themselves, others can be picked, with style, area, blocked words, and delay settings.
-- **Playlist**: Open a file and see the other videos in its folder, the episodes of the season, or the songs of the album, one click away. Previous / next shortcuts, automatic next (off by default), and play-next queueing; music adds shuffle and repeat.
+- **Playlist**: Open a file and see the other videos in its folder, the episodes of the season, or the songs of the album, one click away. Previous / next buttons and shortcuts, automatic next (off by default), and play-next queueing; music adds shuffle and repeat.
 - **Volume Leveling**: Clearer dialogue without sudden loud effects, in two strengths; music is left alone.
 - **A-B Loop & Sleep Timer**: Repeat a chosen stretch; close the player at a set time or once the film ends.
-- **Custom shortcuts**: Every player action can get its own key, wheel direction, or middle or side mouse button.
+- **Custom shortcuts**: Every player action can get its own key, wheel direction, or middle or side mouse button. Holding a seek key plays fast forwards or backwards.
 - **Resume & Watched Marks**: Every title resumes where you left off. Finished films and episodes carry a watched mark on posters and lists, can be marked by hand, and stay in step with Jellyfin, Emby, Plex, and fnOS Video.
 - **Trakt & Bangumi Sync**: Sign in and finished films and episodes are recorded on Trakt, anime on Bangumi; what you watched elsewhere is marked as watched. Titles on media servers can be left out.
-- **Calendar**: This week's anime by day, with times, episodes, and Bangumi scores. Open a show to play it; with several sources you can switch, and watched episodes count for all of them. Without a source, it leads to Bangumi or TMDB.
+- **Calendar**: This week's anime by day, with times, episodes, and Bangumi scores. Choose the regions to show. Open a show to play it; with several sources you can switch, and watched episodes count for all of them. Without a source, it leads to Bangumi or TMDB.
 - **Intro & Credits Skip**: Reads media server markers and chapter names to detect intros, recaps, credits, and previews, with one-click skip, auto-skip, and auto-play next episode.
 - **Offline Downloads**: Download files, matching external subtitles, whole seasons, or entire folders (including Blu-ray discs) from SMB, WebDAV, NFS, SFTP, FTP, Jellyfin, Emby, and Plex, with resume, speed limits, and concurrency control. Downloaded titles play from disk while keeping original library progress, with optional pause-while-playing and delete-after-watching.
 - **Live TV (IPTV)**: Remote or local M3U / M3U8 playlists and XMLTV EPG guides with channel groups, favorites, watch history, live Now / Up Next bars, custom User-Agent, and scheduled refresh.
@@ -235,16 +235,18 @@ The library, network shares, media servers, scraping, subtitles, danmaku, downlo
 | Anime4K | Yes | Yes | Yes | – |
 | HDR analysis | Yes | Yes | Yes | – |
 | Third-party plugins | Yes | Yes | Yes | – |
-| Calendar, Trakt and Bangumi sync | Yes | Yes | Yes | – |
-| fnOS Video, scraping sources of your own | Yes | Yes | Yes | – |
+| Calendar, Trakt and Bangumi sync | Yes | Yes | Yes | Yes |
+| fnOS Video, scraping sources of your own | Yes | Yes | Yes | Yes |
+| Details saved next to films (NFO) | Yes | Yes | Yes | – |
 | HDR screenshots | JXR, AVIF | AVIF | – | – |
 | RTX Super Resolution / RTX HDR, Intel super resolution | Yes | – | – | – |
 | NVIDIA AI frame interpolation | RTX 40 / 50 series | – | – | – |
 | XeSS interpolation | 2x, most cards | – | – | – |
-| Interpolation on any GPU | About 2x or 4x | Up to the refresh rate | Up to the refresh rate | – |
+| Interpolation on any GPU | About 2x, 4x or the display's rate | Up to the refresh rate | Up to the refresh rate | – |
 | Audio passthrough | AC3, E-AC3, DTS, DTS-HD, TrueHD | AC3, E-AC3, DTS | AC3, E-AC3, DTS, DTS-HD, TrueHD | –, E-AC3 Atmos goes out through the system |
+| Exclusive output | WASAPI | – | – | – |
 | Blu-ray menus | Yes | Yes | Yes | – |
-| Cloud drives | Yes | Yes | Yes | – |
+| Cloud drives | Yes | Yes | Yes | Yes, without an extension |
 | Automatic subtitle sync | Yes | Yes | Yes | – |
 | Live subtitles | Yes | Yes | Yes | – |
 | Picture viewer | Yes, JPEG XR too | Yes | Yes | Yes |
@@ -314,32 +316,32 @@ The full guides are in the **[documentation](https://myplayergo.whitebr1ck.com/e
 
 ## Changelog
 
-### v0.2.3
+### v0.2.4
 
 **Features**
-- **Calendar** When this week's anime airs, with Bangumi scores; play what you have, and switch between several sources
-- **Trakt / Bangumi** Sign in and what you finish is recorded there; what you watched elsewhere is marked as watched
-- **fnOS (Feiniu) Video** Add it as a media server: browse, play and sync progress
-- **Your own scraping sources** MetaTube and an open interface, with documentation for developers
-- **Screenshots** Save as PNG, JPG, JXR or AVIF; the last two keep HDR (JXR on Windows only)
-- **Playback** Keep the playback speed, choose the channels, and show the window at 50%, 100% or 200% of the film's size
-- **Full screen** Minimize, leave full screen and close at the top right; text subtitles move out of the way of the controls
-- **Cinema tickets** Start and end times can be changed; a film seen in several sittings starts with the first
-- **Home** The big picture is picked at random from the whole library, others at each start
-- **Posters** Posters of adult films can be blurred; off by default
+- **Previous / next episode** New buttons in the control bar; the chapter buttons are now in the chapter card
+- **Hold to speed up** Hold → to play fast and ← to play backwards; let go to return. The speed can be set
+- **Save details next to films** What was scraped is written as NFO files and posters that Emby, Jellyfin and Kodi read too; off by default
+- **Timeline previews** Jellyfin, Emby and Plex previews are used where the server has them, without reading the film again
+- **Frame interpolation** An Auto rate that follows the display (Windows)
+- **WASAPI exclusive** Bypasses the Windows mixer; off by default (Windows)
+- **Subtitles** The opacity of the text can be set
+- **Calendar** Choose the regions to show, and switch the big picture with arrows
+- **Now playing** The sidebar shows where the film lies; click to go there
+- **iOS** Cloud drives, fnOS Video, the calendar, Trakt / Bangumi, your own scraping sources and blurred adult posters
 
 **Improvements & Fixes**
-- **Frozen window** Fixed the player now and then freezing with docks and other tools that show window previews (Windows)
-- **Playing over the network** Films with many embedded fonts, mostly anime, no longer take long to start
-- **Playback** Fixed films staying at Loading when audio passthrough is on and the device doesn't take the format
-- **Cloud drives / WebDAV** Fixed playback from 115 and other drives dropping to no speed; a failure now shows its reason
-- **Library** Episodes named by number alone form one show; servers with many folders are read in full; missed matches are tried again
-- **Player settings** Fixed settings changed in the player, such as the danmaku server, being lost
-- **Cloud sync** Works with more WebDAV servers; a damaged sync file is repaired
-- **Show at the edges only** Seeking and pausing no longer bring up the controls
-- **Continue watching** A title marked as watched leaves at once
-- **Linux** Fixed misshapen title bar buttons with some themes
-- **Portable copy** No longer makes a Start menu shortcut by itself (Windows)
+- **Emby** Fixed 4.9.5 not keeping the playback progress
+- **Audio passthrough** Fixed no sound after switching tracks on devices that don't take DTS
+- **Sound** Comes back by itself after another program held the sound device
+- **Blu-ray menus** Fixed some discs jumping to the end once the film is chosen
+- **Subtitles** Fixed subtitles over 64 MB on media servers not showing, mostly anime with fonts inside
+- **Shows** The row of episodes stands at the one playing; fixed file names losing the episode after the year
+- **Player** No more buttons out of sight in a narrow window
+- **Guangya drive** Signs in with a QR code
+- **iOS** Fixed a chosen folder being opened as a film
+
+Update the iPhone too if it syncs with a computer: older iOS versions clear the computer's new settings.
 
 ---
 

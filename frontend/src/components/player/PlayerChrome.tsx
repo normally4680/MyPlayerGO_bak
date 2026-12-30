@@ -25,7 +25,9 @@ import { lyricsMissing } from './lyrics';
 import { SongHeart } from './SongHeart';
 import { usePictureView } from './pictureView';
 import { useScreenLight } from './screenLight';
-import { usePlaylist } from '../../lib/playlist';
+import { isEpisode, usePlaylist } from '../../lib/playlist';
+import { useBarFit } from './barFit';
+import { chapterStep } from './chapterStep';
 import { LiveBar, handleLiveKey, switchChannel } from './LiveBar';
 import { TicketCue } from '../ticket/TicketCue';
 import { cueHitAt, driveCue, useCue, useCueMaker, useCueRects } from '../ticket/cueState';
@@ -85,13 +87,16 @@ const EDGE_GRACE = 400;
 
 /** The middle of the bottom bar: the chapter, or a moment's feedback. */
 const HintLine: React.FC<{ text: string; icon?: IconName; seq: number; dim?: boolean }> = ({ text, icon, seq, dim }) => (
-  <div className="pointer-events-none flex min-w-0 flex-1 items-center justify-center overflow-hidden px-2">
+  <div className="hint-line pointer-events-none flex min-w-0 flex-1 items-center justify-center overflow-hidden px-2">
     <span key={seq} className="tip-text t-xs flex min-w-0 items-center gap-2 whitespace-nowrap" style={{ color: dim ? 'rgba(255,255,255,0.5)' : 'rgba(255,255,255,0.92)', fontWeight: 500 }}>
       {icon && <Icon name={icon} size={14} still color="currentColor" />}
       <span className="truncate">{text}</span>
     </span>
   </div>
 );
+
+/** How long a seek key is down before it is held rather than tapped. */
+const HOLD_AFTER = 320;
 
 /** A moment's feedback over the picture, while the bottom bar that has the
  * hint line is away. */
@@ -327,6 +332,13 @@ export const PlayerChrome: React.FC<{
     if (ctl.kind !== 'mpv' || !s.path || s.loading) return;
     void desktopBridge.playerPreviewEnabled().then(setPreviewsOn).catch(() => {});
   }, [ctl.kind, s.path, s.loading]);
+  const list = usePlaylist();
+  const listRef = useRef(list);
+  listRef.current = list;
+  // There while the list has more than this file; the last one dims it.
+  const fitRef = useRef<HTMLDivElement | null>(null);
+  useBarFit(fitRef, `${Boolean(s.image)}|${overlayLayout}`);
+  const showNext = !s.live && !s.image && (list?.items.length ?? 0) + (list?.next.length ?? 0) > 1;
   const thumbState = useRef<{ timer: number; want: number; near: number; last: ScrubPreview | null; thumb?: string }>({ timer: 0, want: -1, near: -1, last: null });
   const aspect = s.videoWidth > 0 && s.videoHeight > 0 ? s.videoWidth / s.videoHeight : 16 / 9;
   const sendPreview = useCallback(
@@ -390,6 +402,13 @@ export const PlayerChrome: React.FC<{
     setFeedback({ text, icon, big, seq: fbSeq.current });
     window.clearTimeout(fbTimer.current);
     fbTimer.current = window.setTimeout(() => setFeedback(null), 1300);
+  }, []);
+
+  /** Stays until it is called with nothing. */
+  const flashStay = useCallback((text: string, icon?: IconName) => {
+    fbSeq.current += 1;
+    window.clearTimeout(fbTimer.current);
+    setFeedback(text ? { text, icon, seq: fbSeq.current } : null);
   }, []);
 
   /* ---------- Resume notice ---------- */
@@ -666,7 +685,7 @@ export const PlayerChrome: React.FC<{
       mo.disconnect();
       window.removeEventListener('resize', onWinResize);
     };
-  }, [islandBlurOn, overlayLayout, chromeShown, s.audio, s.chapters.length, ctl.netSpeedPinned, logoUrl, s.title, card, statsOn, cueOn, skipOn]);
+  }, [islandBlurOn, overlayLayout, chromeShown, s.audio, s.chapters.length, showNext, ctl.netSpeedPinned, logoUrl, s.title, card, statsOn, cueOn, skipOn]);
   useEffect(() => {
     if (!islandBlurOn) return;
     const b = blur.current;
@@ -708,7 +727,7 @@ export const PlayerChrome: React.FC<{
       ro.disconnect();
       window.removeEventListener('resize', sendPads);
     };
-  }, [padsOnly, transitioning, overlayLayout, s.audio, s.image, s.chapters.length, ctl.netSpeedPinned, logoUrl, s.title]);
+  }, [padsOnly, transitioning, overlayLayout, s.audio, s.image, s.chapters.length, showNext, ctl.netSpeedPinned, logoUrl, s.title]);
   useEffect(() => {
     if (!padsOnly) return;
     return () => {
@@ -798,10 +817,7 @@ export const PlayerChrome: React.FC<{
         const c = ctlRef.current;
         const chs = c.snap.chapters;
         if (!chs.length) return;
-        const cur = currentTime(c);
-        let i = chs.findIndex((ch, idx) => ch.time <= cur && (idx === chs.length - 1 || chs[idx + 1].time > cur));
-        if (dir === -1 && i >= 0 && cur - chs[i].time > 3) i += 1;
-        const target = Math.max(0, Math.min(chs.length - 1, i + dir));
+        const target = chapterStep(chs, currentTime(c), dir);
         c.setChapter(target);
         flash(chs[target].title || t('player.chapterN', { n: target + 1 }), dir > 0 ? 'skip-forward' : 'skip-back');
       },
@@ -841,9 +857,6 @@ export const PlayerChrome: React.FC<{
   const picRef = useRef(pic);
   picRef.current = pic;
   const screen = useScreenLight(Boolean(s.image) && ctl.kind === 'mpv' && ctl.prefs.pictureDisplay !== false && (surface !== 'window' || !fullscreen));
-  const list = usePlaylist();
-  const listRef = useRef(list);
-  listRef.current = list;
   const nextPicture = useCallback(
     (dir: 1 | -1) => {
       const l = listRef.current;
@@ -1001,6 +1014,68 @@ export const PlayerChrome: React.FC<{
     };
   }, [runAction, overlayLayout, pokeFromKey]);
 
+  /* ---------- A seek key held down: plays fast, or backwards, until it is let go ---------- */
+  const hold = useRef<{ code: string; dir: 1 | -1; timer: number; on: boolean } | null>(null);
+  const holdDown = useCallback(
+    (e: KeyboardEvent, act: string | undefined): boolean => {
+      if (act !== 'seekForward' && act !== 'seekBack') return false;
+      if (hold.current?.code === e.code) return true; // the key repeats
+      const c = ctlRef.current;
+      const speed = c.prefs.holdSpeed ?? 0;
+      if (!speed || c.kind !== 'mpv' || c.snap.loading || !(c.snap.duration > 0)) return false;
+      const dir = act === 'seekForward' ? 1 : -1;
+      if (hold.current) {
+        window.clearTimeout(hold.current.timer);
+        if (hold.current.on) c.hold(0);
+      }
+      const h = {
+        code: e.code,
+        dir: dir as 1 | -1,
+        on: false,
+        timer: window.setTimeout(() => {
+          h.on = true;
+          ctlRef.current.hold(h.dir);
+          flashStay(t(h.dir > 0 ? 'player.holdForward' : 'player.holdBack', { speed: fmtSpeed(speed) }), h.dir > 0 ? 'fast-forward' : 'rewind');
+        }, HOLD_AFTER),
+      };
+      hold.current = h;
+      return true;
+    },
+    [flashStay, t],
+  );
+  useEffect(() => {
+    /** tap: let go in time, the key jumps as ever. */
+    const end = (tap: boolean) => {
+      const h = hold.current;
+      if (!h) return;
+      hold.current = null;
+      window.clearTimeout(h.timer);
+      if (h.on) {
+        ctlRef.current.hold(0);
+        flashStay('');
+      } else if (tap) {
+        actions.step(h.dir);
+        if (overlayLayout) pokeFromKey();
+      }
+    };
+    const up = (e: KeyboardEvent) => e.code === hold.current?.code && end(true);
+    const away = () => end(false);
+    window.addEventListener('keyup', up);
+    window.addEventListener('blur', away);
+    return () => {
+      window.removeEventListener('keyup', up);
+      window.removeEventListener('blur', away);
+    };
+  }, [actions, flashStay, overlayLayout, pokeFromKey]);
+  useEffect(
+    () => () => {
+      if (hold.current?.on) ctlRef.current.hold(0);
+      window.clearTimeout(hold.current?.timer);
+      hold.current = null;
+    },
+    [],
+  );
+
   /* ---------- Keyboard ---------- */
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -1052,6 +1127,10 @@ export const PlayerChrome: React.FC<{
         if (overlayLayout) pokeFromKey();
         return;
       }
+      if (!c.snap.image && holdDown(e, act)) {
+        e.preventDefault();
+        return;
+      }
       if (k === 'MediaPlayPause' && !c.snap.image) actions.togglePause();
       else if ((k === 'm' || k === 'M') && mod && (c.snap.discMenuMode || c.snap.hasBlurayMenu)) {
         if (c.snap.discMenuMode) {
@@ -1083,7 +1162,7 @@ export const PlayerChrome: React.FC<{
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [actions, card, overlayLayout, pokeFromKey, flash, toggleCardByKey, runAction]);
+  }, [actions, card, overlayLayout, pokeFromKey, flash, toggleCardByKey, runAction, holdDown]);
 
   /* ---------- Pointer over the picture (mpv's mouse) ---------- */
   // Double click: full screen and back. Right click: pause. A single click
@@ -1452,15 +1531,33 @@ export const PlayerChrome: React.FC<{
           </div>
         )}
       </div>
-      <div className="mt-2 flex items-center gap-2">
-        <div className="pointer-events-auto flex shrink-0 items-center gap-2" {...hover}>
+      <div ref={fitRef} className="bar-row mt-2 flex items-center gap-2">
+        <div data-fit-part="" className="pointer-events-auto flex shrink-0 items-center gap-2" {...hover}>
           <div className={`pod ${overlayLayout ? 'glass' : ''}`}>
             {s.live && <IconButton icon="skip-back" label={tr('iptv.player.prevChannel')} kbd="PgUp" size="md" onClick={() => switchChannel(ctl, -1, flash)} />}
-            {!s.live && s.chapters.length > 1 && <IconButton icon="skip-back" label={tr('player.prevChapter')} kbd={primaryKbd(ctl.prefs.playerKeys, 'chapterPrev')} size="md" onClick={() => actions.chapter(-1)} />}
-            {!s.live && <IconButton icon="rewind" label={backLabel} kbd={primaryKbd(ctl.prefs.playerKeys, 'seekBack')} size="md" onClick={() => actions.step(-1)} />}
+            {showNext && (
+              <IconButton
+                icon="skip-back"
+                label={tr(!s.audio && isEpisode(s.path, s.title) ? 'player.prevEpisode' : 'player.playlist.prev')}
+                kbd={primaryKbd(ctl.prefs.playerKeys, 'prevFile')}
+                size="md"
+                disabled={!list?.hasPrev}
+                onClick={() => void desktopBridge.playlistStep(-1).catch(() => {})}
+              />
+            )}
+            {!s.live && <IconButton icon="rotate-ccw" label={backLabel} kbd={primaryKbd(ctl.prefs.playerKeys, 'seekBack')} size="md" iconSize={19} onClick={() => actions.step(-1)} />}
             <IconButton icon={s.playing ? 'pause' : 'play'} label={s.playing ? tr('common.pause') : tr('common.play')} kbd={primaryKbd(ctl.prefs.playerKeys, 'playPause')} size="md" tone="accent" iconSize={18} onClick={actions.togglePause} />
-            {!s.live && <IconButton icon="fast-forward" label={fwdLabel} kbd={primaryKbd(ctl.prefs.playerKeys, 'seekForward')} size="md" onClick={() => actions.step(1)} />}
-            {!s.live && s.chapters.length > 1 && <IconButton icon="skip-forward" label={tr('player.nextChapter')} kbd={primaryKbd(ctl.prefs.playerKeys, 'chapterNext')} size="md" onClick={() => actions.chapter(1)} />}
+            {!s.live && <IconButton icon="rotate-cw" label={fwdLabel} kbd={primaryKbd(ctl.prefs.playerKeys, 'seekForward')} size="md" iconSize={19} onClick={() => actions.step(1)} />}
+            {showNext && (
+              <IconButton
+                icon="skip-forward"
+                label={tr(!s.audio && isEpisode(s.path, s.title) ? 'player.nextEpisode' : 'player.playlist.next')}
+                kbd={primaryKbd(ctl.prefs.playerKeys, 'nextFile')}
+                size="md"
+                disabled={!list?.hasNext}
+                onClick={() => void desktopBridge.playlistStep(1).catch(() => {})}
+              />
+            )}
             {s.live && <IconButton icon="skip-forward" label={tr('iptv.player.nextChannel')} kbd="PgDn" size="md" onClick={() => switchChannel(ctl, 1, flash)} />}
           </div>
           <div
@@ -1489,7 +1586,7 @@ export const PlayerChrome: React.FC<{
 
         <HintLine {...hint} />
 
-        <div className="pointer-events-auto flex shrink-0 items-center gap-2" {...hover}>
+        <div data-fit-part="" className="pointer-events-auto flex shrink-0 items-center gap-2" {...hover}>
           {ctl.netSpeedPinned && (
             <div className={`pod pod-readout ${overlayLayout ? 'glass' : ''}`}>
               <NetSpeedReadout ctl={ctl} />

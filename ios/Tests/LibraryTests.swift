@@ -191,7 +191,7 @@ final class WorksTests: XCTestCase {
         let now = Date.now
         func entry(_ days: Double) -> API.HistoryEntry { var h = API.HistoryEntry(); h.path = "\(days)"; h.playedAt = Int((now.timeIntervalSince1970 - days * 86_400) * 1000); return h }
         Language.shared.code = .chinese
-        let d = HistoryScreen.days([entry(1), entry(0), entry(400)], now: now)
+        let d = HistoryDays.of([entry(1), entry(0), entry(400)], now: now)
         XCTAssertEqual(d.count, 3)
         XCTAssertEqual(d[0].label, "今天"); XCTAssertEqual(d[1].label, "昨天")
     }

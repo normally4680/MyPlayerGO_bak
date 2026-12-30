@@ -127,6 +127,7 @@ type Show struct {
 	Doing   int     `json:"doing,omitempty"`
 	Eps     int     `json:"eps,omitempty"`
 	Cover   string  `json:"cover,omitempty"`
+	Region  Region  `json:"region,omitempty"`
 }
 
 // Calendar is what airs in a week (每日放送), with one request.
@@ -175,25 +176,40 @@ func (c *Client) Calendar(ctx context.Context) ([]Show, error) {
 	return out, nil
 }
 
-// SeasonEps are how many episodes the anime that began from one day on and
-// before another have, which the calendar doesn't tell; 0 while Bangumi
-// doesn't know. Its search answers in a quarter of the time its lists take.
-func (c *Client) SeasonEps(ctx context.Context, from, before string) (map[int]int, error) {
+// SeasonShow is what the calendar doesn't tell of a show: how many episodes it
+// has (0 while Bangumi doesn't know) and where it was made ("" likewise).
+type SeasonShow struct {
+	Eps    int
+	Region Region
+}
+
+// Season tells that of the anime that began from one day on and before
+// another. Bangumi's search answers in a quarter of the time its lists take.
+func (c *Client) Season(ctx context.Context, from, before string) (map[int]SeasonShow, error) {
 	const size, most, atOnce = 20, 25, 4 // the size is Bangumi's
-	out := map[int]int{}
-	page := func(off int) (map[int]int, int, error) {
+	out := map[int]SeasonShow{}
+	page := func(off int) (map[int]SeasonShow, int, error) {
 		var got struct {
 			Data []struct {
-				ID  int `json:"id"`
-				Eps int `json:"eps"`
+				ID   int      `json:"id"`
+				Name string   `json:"name"`
+				Eps  int      `json:"eps"`
+				Meta []string `json:"meta_tags"`
+				Tags []struct {
+					Name string `json:"name"`
+				} `json:"tags"`
 			} `json:"data"`
 			Total int `json:"total"`
 		}
 		ask := map[string]any{"keyword": "", "sort": "heat", "filter": map[string]any{"type": []int{2}, "air_date": []string{">=" + from, "<" + before}}}
 		err := c.do(ctx, http.MethodPost, fmt.Sprintf("/v0/search/subjects?limit=%d&offset=%d", size, off), "", ask, &got)
-		m := make(map[int]int, len(got.Data))
+		m := make(map[int]SeasonShow, len(got.Data))
 		for _, s := range got.Data {
-			m[s.ID] = s.Eps
+			var tags []string
+			for _, t := range s.Tags {
+				tags = append(tags, t.Name)
+			}
+			m[s.ID] = SeasonShow{Eps: s.Eps, Region: regionOf(s.Name, s.Meta, tags)}
 		}
 		return m, got.Total, err
 	}

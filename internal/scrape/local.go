@@ -78,7 +78,7 @@ func (sc *Scraper) readLocal(key, fileName string) (Meta, bool) {
 		return m, true
 	}
 	g := sc.guessBeside(key, fileName, time.Time{})
-	li := sc.local(key, g, time.Time{})
+	li := sc.local(key, g, time.Time{}, besideUse{offline: true})
 	if m, ok := sc.fromNFO(context.Background(), &li, g, true); ok {
 		li.applyArt(&m)
 		if sc.store.Put(key, m) == nil {

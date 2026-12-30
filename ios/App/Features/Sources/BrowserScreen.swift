@@ -20,9 +20,22 @@ struct BrowserScreen: View {
         return (browser.path as NSString).lastPathComponent
     }
 
+    /// A cloud drive that doesn't hang on a retry, but on its sign-in.
+    private var signedOut: API.MountServer? {
+        guard case .server(let id) = browser.place, case .failed = browser.state, let s = model.server(id), s.needsLogin, let k = s.driveKind, ServerKind.drives.contains(where: { $0.id == k }) else { return nil }
+        return s
+    }
+
     var body: some View {
         // The list is there from the start, and its rows fade into it.
-        content.overlay { LoadingContent(browser.state, retry: { Task { await browser.load() } }) { _ in EmptyView() } skeleton: { skeleton } }
+        content.overlay {
+            if let s = signedOut {
+                EmptyState(.circleAlert, s.lastError.isEmpty ? s.state : s.lastError, action: L("drives.signInAgain")) { router.sheet = .editServer(s.id) }.transition(.opacity)
+            } else { LoadingContent(browser.state, retry: { Task { await browser.load() } }) { _ in EmptyView() } skeleton: { skeleton } }
+        }
+            .motion(.fade, value: signedOut?.id)
+            // Signed in again: its folders, without being asked.
+            .onChange(of: signedOut == nil) { _, isIn in if isIn { Task { await browser.load() } } }
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .safeAreaBar(edge: .top, spacing: 0) { PageSearch(text: $browser.filter, prompt: L("sources.filter")) }
@@ -273,15 +286,6 @@ private struct FileLine: View {
             try? await Task.sleep(for: .milliseconds(600))
             if !Task.isCancelled { await FileDetails.shared.load([item], beside: session) }
         }
-    }
-}
-
-private extension API.Entry {
-    var date: String {
-        guard modTime > 0 else { return "" }
-        // Milliseconds; some servers' lists say seconds.
-        let d = Date(timeIntervalSince1970: Double(modTime) / (modTime > 100_000_000_000 ? 1000 : 1))
-        return d.formatted(.dateTime.year().month(.twoDigits).day(.twoDigits).hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(Language.shared.code.locale))
     }
 }
 

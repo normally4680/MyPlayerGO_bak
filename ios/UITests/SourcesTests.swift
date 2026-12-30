@@ -55,8 +55,7 @@ final class SourcesTests: XCTestCase {
         let app = launch(["-fresh", "-AppleLanguages", "(zh-Hans)"])
         add(app)
         app.buttons["add.SMB"].appear()
-        app.swipeUp()
-        let folder = app.buttons["add.copied.测试片"].appear().settled()
+        let folder = app.buttons["add.copied.测试片"].found(in: app).settled()
         snap("cable-1-add")
         folder.tap()
         let hdr = app.cells.containing(NSPredicate(format: "label CONTAINS 'HDR'")).firstMatch.appear(20)
@@ -64,8 +63,74 @@ final class SourcesTests: XCTestCase {
         plays(app, hdr, "cable-4-plays")
         app.terminate()
         let again = launch(["-open", "myplayergo://files", "-AppleLanguages", "(zh-Hans)"])
-        again.buttons.containing(NSPredicate(format: "label CONTAINS '测试片'")).firstMatch.appear(20).tap()
-        plays(again, again.buttons.containing(NSPredicate(format: "label CONTAINS 'HDR'")).firstMatch.appear(20), "cable-5-again")
+        again.cells["row.测试片"].appear(20).tap()
+        plays(again, again.cells.containing(NSPredicate(format: "label CONTAINS 'HDR'")).firstMatch.appear(20), "cable-5-again")
+    }
+
+    /// A folder with a film in the phone's own storage, as Files shows it: a simulator lets us.
+    private func folderOnThePhone() throws {
+        let groups = URL(filePath: NSHomeDirectory()).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appending(path: "Shared/AppGroup")
+        for g in (try? FileManager.default.contentsOfDirectory(at: groups, includingPropertiesForKeys: nil)) ?? [] {
+            let about = NSDictionary(contentsOf: g.appending(path: ".com.apple.mobile_container_manager.metadata.plist"))
+            guard about?["MCMMetadataIdentifier"] as? String == "group.com.apple.FileProvider.LocalStorage" else { continue }
+            let folder = g.appending(path: "File Provider Storage/Lab Folder")
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let film = folder.appending(path: "Lab Film.mp4")
+            if !FileManager.default.fileExists(atPath: film.path) { try FileManager.default.copyItem(at: URL(filePath: labFolder + "/media/千项/第 1 项.mp4"), to: film) }
+            return
+        }
+        throw XCTSkip("the phone's own storage isn't to be seen from here")
+    }
+
+    /// In the system's picker: from wherever it opens into Lab Folder.
+    private func intoTheFolder(_ app: XCUIApplication) {
+        let folder = app.cells.matching(NSPredicate(format: "label BEGINSWITH 'Lab Folder'")).firstMatch, film = app.cells.matching(NSPredicate(format: "label BEGINSWITH 'Lab Film'")).firstMatch
+        sleep(2)
+        if film.exists { return }
+        if !folder.waitForExistence(timeout: 4) {
+            app.buttons.matching(NSPredicate(format: "label IN {'浏览', 'Browse'}")).firstMatch.tap()
+            if !folder.waitForExistence(timeout: 3) { app.cells.matching(NSPredicate(format: "label CONTAINS 'iPhone'")).firstMatch.appear().tap() }
+        }
+        folder.appear().settled().tap()
+        film.appear()
+    }
+
+    private func pickTheFolder(_ app: XCUIApplication, _ name: String) {
+        intoTheFolder(app)
+        snap(name + "-picker")
+        app.buttons.matching(NSPredicate(format: "label IN {'打开', 'Open'}")).firstMatch.appear().settled().tap()
+        let film = app.cells["row.Lab Film.mp4"]
+        XCTAssertTrue(film.waitForExistence(timeout: 15), "the folder isn't open")
+        XCTAssertFalse(app.descendants(matching: .any)["player.picture"].firstMatch.exists, "the folder was played")
+        snap(name + "-folder")
+    }
+
+    /// 选择文件夹 adds the folder and opens it, and it is there after a restart; 打开文件 plays (issue 62).
+    func testPicksAFolderOfThePhone() throws {
+        try folderOnThePhone()
+        var app = launch(["-fresh", "-AppleLanguages", "(zh-Hans)"])
+        add(app)
+        app.buttons["add.folder"].found(in: app).settled().tap()
+        pickTheFolder(app, "pick")
+        app.terminate()
+        app = launch(["-open", "myplayergo://files", "-AppleLanguages", "(zh-Hans)"])
+        app.cells["row.Lab Folder"].appear(20).tap(until: app.cells["row.Lab Film.mp4"])
+        app.terminate()
+
+        app = launch(["-fresh", "-AppleLanguages", "(zh-Hans)"])
+        add(app)
+        app.buttons["add.file"].found(in: app).settled().tap()
+        intoTheFolder(app)
+        app.cells.matching(NSPredicate(format: "label BEGINSWITH 'Lab Film'")).firstMatch.tap()
+        app.descendants(matching: .any)["player.picture"].firstMatch.appear(20)
+    }
+
+    /// The same from the 欢迎页.
+    func testPicksAFolderOnTheWelcomePage() throws {
+        try folderOnThePhone()
+        let app = launch(["-fresh", "-homeStyle", "welcome", "-AppleLanguages", "(zh-Hans)"])
+        app.buttons["welcome.folder"].firstMatch.appear(30).settled().tap()
+        pickTheFolder(app, "welcome-pick")
     }
 
     private func plays(_ app: XCUIApplication, _ folder: XCUIElement, _ name: String) {

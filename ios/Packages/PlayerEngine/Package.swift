@@ -16,7 +16,7 @@ if dualLayer {
 
 let package = Package(
     name: "PlayerEngine",
-    platforms: [.iOS(.v26)],
+    platforms: [.iOS(.v26), .tvOS(.v26)],
     products: [
         .library(name: "PlayerEngine", targets: ["PlayerEngine"]),
     ],

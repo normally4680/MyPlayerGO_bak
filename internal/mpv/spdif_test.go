@@ -31,3 +31,13 @@ func TestSpdifWatch(t *testing.T) {
 		}
 	}
 }
+
+// dts-hd in the list passes plain DTS through too.
+func TestSpdifWithoutDTS(t *testing.T) {
+	if l := spdifWithout([]string{"dts"}); strings.Contains(l, "dts") {
+		t.Errorf("DTS refused: %s", l)
+	}
+	if l := "," + spdifWithout([]string{"dts-hd"}) + ","; strings.Contains(l, "dts-hd") || !strings.Contains(l, ",dts,") {
+		t.Errorf("DTS-HD refused: %s", l)
+	}
+}

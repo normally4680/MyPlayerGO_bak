@@ -58,6 +58,7 @@ type Meta struct {
 	Custom                               bool   // edited by the user: only 修正匹配 or 恢复自动匹配 replace it
 	Ref                                  string `json:",omitempty"` // an OwnSource's own ID for the entry (ID is made of it)
 	Adult                                bool   `json:",omitempty"` // from MetaTube, which knows nothing else
+	Own                                  bool   `json:",omitempty"` // read from an NFO this app wrote (beside.go)
 }
 
 type Candidate struct {
@@ -111,6 +112,7 @@ type Scraper struct {
 	dirs      map[string]dirCache
 	partial   map[string]Meta // unmatched files with artwork of their own (see Partial)
 	locals    map[string]bool // keys ReadLocal is on
+	discarded map[string]bool // keys whose files of ours don't count (Discard)
 	localSem  chan struct{}
 	q         queueState
 	cond      *sync.Cond
@@ -143,6 +145,7 @@ func New(store *Store, cfg func() Config) *Scraper {
 		dirs:      map[string]dirCache{},
 		partial:   map[string]Meta{},
 		locals:    map[string]bool{},
+		discarded: map[string]bool{},
 		localSem:  make(chan struct{}, localReaders),
 	}
 	sc.q.pending = map[string]*queued{}
@@ -441,7 +444,7 @@ func (sc *Scraper) auto(ctx context.Context, job Job) (Meta, error) {
 		}
 	}
 	g := sc.guessBeside(key, fileName, since)
-	li := sc.local(key, g, since)
+	li := sc.local(key, g, since, besideUse{rematch: force, offline: failed != nil})
 
 	put := func(m Meta) (Meta, error) {
 		if err := sc.store.Put(key, m); err != nil {
@@ -468,6 +471,13 @@ func (sc *Scraper) auto(ctx context.Context, job Job) (Meta, error) {
 		m.Locked = true
 		li.applyArt(&m)
 		return put(m)
+	}
+	if li.chosen != nil && !job.Reset && !job.UseName && !sc.unwanted(key) {
+		if m, ok, err := sc.keepChosen(ctx, key, g, li, since); err != nil {
+			return Meta{}, err
+		} else if ok {
+			return put(m)
+		}
 	}
 	if m, ok := sc.fromNFO(ctx, &li, g, failed != nil); ok {
 		li.applyArt(&m)
@@ -513,7 +523,7 @@ func (sc *Scraper) auto(ctx context.Context, job Job) (Meta, error) {
 	}
 	guesses = slices.DeleteFunc(guesses, func(g Guess) bool { return !g.Matchable() })
 	if len(guesses) == 0 && !sure {
-		return Meta{}, sc.noMatch(key, had && force)
+		return Meta{}, sc.noMatch(key, had && force && !old.Own)
 	}
 	ps, err := sc.sources(c)
 	if err != nil && len(owns) == 0 {
@@ -579,7 +589,7 @@ func (sc *Scraper) auto(ctx context.Context, job Job) (Meta, error) {
 		}
 	}
 	if firstErr == nil {
-		return Meta{}, sc.noMatch(key, had && force)
+		return Meta{}, sc.noMatch(key, had && force && !old.Own)
 	}
 	sc.fail(key, firstErr)
 	return Meta{}, firstErr
@@ -628,7 +638,8 @@ func (sc *Scraper) byMarker(ctx context.Context, g Guess) (Meta, error) {
 }
 
 // noMatch records that key matched nothing; a re-scrape also drops the
-// match it had (it was wrong, or the file changed).
+// match it had (it was wrong, or the file changed), but not one another
+// computer left next to the file: that one may have asked other sources.
 func (sc *Scraper) noMatch(key string, drop bool) error {
 	if drop {
 		_ = sc.store.Forget(key)
@@ -808,7 +819,7 @@ func (sc *Scraper) Apply(ctx context.Context, key, source, kind string, id, seas
 		return Meta{}, err
 	}
 	m.Locked = true
-	li := sc.local(key, Guess{Season: season, Episode: episode}, time.Time{})
+	li := sc.local(key, Guess{Season: season, Episode: episode}, time.Time{}, besideUse{rematch: true})
 	li.applyArt(&m)
 	if err := sc.store.Put(key, m); err != nil {
 		return m, err

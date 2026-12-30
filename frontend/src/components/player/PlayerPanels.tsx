@@ -8,7 +8,8 @@ import { trackMeta, trackName } from './tracks';
 import { setStatsOpen, useStatsOpen } from './popupLayer';
 import { ANALYSIS_RATES, analysisOn, anyOverlay, NO_OVERLAYS, saveRate, savedRate, setHdrAnalysis } from './hdrAnalysis';
 import { ExtDownload, extState, HDR_ID, presetName, useExtensions, useHdrPresets } from './playerExt';
-import { desktopBridge, isMacOS, type FileRates } from '../../lib/bridge';
+import { desktopBridge, isMacOS, notWindows, type FileRates } from '../../lib/bridge';
+import { chapterStep } from './chapterStep';
 import { useScreenLight } from './screenLight';
 import { useSubStyling } from './subBar';
 import { fmtBits } from './StatsOverlay';
@@ -200,6 +201,9 @@ export const SubtitleStylePanel: React.FC<{ ctl: PlayerController; onBack: () =>
               <span className="t-xs block text-white/65">{tr('player.subStyle.color')}</span>
               <Swatches label={tr('player.subStyle.textColor')} value={s.textColor} colors={TEXT_COLORS} onChange={(textColor) => ctl.patchSub({ textColor })} />
             </div>
+            <Field label={tr('player.subStyle.opacity')} value={`${s.textOpacity || 100}%`}>
+              <Slider ariaLabel={tr('player.subStyle.textOpacityAria')} min={20} max={100} step={5} value={s.textOpacity || 100} onChange={(textOpacity) => ctl.patchSub({ textOpacity })} className="w-full" />
+            </Field>
             <div className="grid grid-cols-2 gap-x-4">
               <ToggleRow label={tr('player.subStyle.bold')} checked={s.bold} onChange={(bold) => ctl.patchSub({ bold })} />
               <ToggleRow label={tr('player.subStyle.italic')} checked={s.italic} onChange={(italic) => ctl.patchSub({ italic })} />
@@ -335,6 +339,9 @@ export const AudioOutputPanel: React.FC<{ ctl: PlayerController; onBack: () => v
         </Group>
         <Plate>
           <ToggleRow label={tr('player.audioOut.passthrough')} hint={tr(isMacOS() ? 'player.audioOut.passthroughHintMac' : 'player.audioOut.passthroughHint')} checked={s.audioPassthrough} onChange={(p) => set(s.audioDevice, p, s.audioDelayMs)} />
+          {ctl.kind === 'mpv' && !notWindows() && (
+            <ToggleRow label={tr('player.audioOut.exclusive')} hint={tr(s.exclusiveOff ? 'player.audioOut.exclusiveOff' : 'player.audioOut.exclusiveHint')} checked={s.audioExclusive} onChange={ctl.setExclusive} />
+          )}
           {ctl.kind === 'mpv' && (
             <div className={`ease-ui ${s.audioPassthrough ? 'pointer-events-none opacity-45' : ''}`} inert={s.audioPassthrough}>
               <Field label={tr('player.audioOut.channels')} value={s.audioPassthrough ? tr('player.audioOut.channelsPass') : ''}>
@@ -803,6 +810,7 @@ export const ChaptersPanel: React.FC<{ ctl: PlayerController; maxH: number }> = 
     activeRef.current?.scrollIntoView({ block: 'nearest' });
   }, []);
   const isDisc = s.hasBlurayMenu || s.discMenuMode || titles.length > 0;
+  const step = (dir: 1 | -1) => ctl.setChapter(chapterStep(chs, ctl.clock.now(), dir));
   return (
     <div className="flex flex-col" style={{ maxHeight: maxH }}>
       <PanelHead title={isDisc ? tr('player.chapters.discTitle') : chs.length ? tr('player.chapters.chaptersCount', { count: chs.length }) : tr('player.cards.chapters')}>
@@ -843,6 +851,12 @@ export const ChaptersPanel: React.FC<{ ctl: PlayerController; maxH: number }> = 
               {tr('player.chapters.blurayMenu')}
             </button>
           )
+        )}
+        {!s.discMenuMode && chs.length > 1 && (
+          <div className="flex items-center gap-0.5">
+            <IconButton icon="skip-back" label={tr('player.prevChapter')} kbd={primaryKbd(ctl.prefs.playerKeys, 'chapterPrev')} size="sm" onClick={() => step(-1)} />
+            <IconButton icon="skip-forward" label={tr('player.nextChapter')} kbd={primaryKbd(ctl.prefs.playerKeys, 'chapterNext')} size="sm" onClick={() => step(1)} />
+          </div>
         )}
       </PanelHead>
       <div className="scroll-area min-h-0 flex-1 space-y-3 px-1.5 pb-2" style={{ scrollbarGutter: 'auto' }}>

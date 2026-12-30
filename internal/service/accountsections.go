@@ -1222,6 +1222,7 @@ func applyCorrections(c *syncCtx, ch syncChanges) map[string]bool {
 			}
 			continue
 		}
+		ms.nfoMatched(key)
 		v := ms.view(c.a, key, m)
 		MetaEvent.Broadcast(MetaChange{Key: key, Meta: &v})
 	}

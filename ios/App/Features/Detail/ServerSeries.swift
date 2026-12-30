@@ -1,73 +1,5 @@
 import SwiftUI
 
-@Observable
-final class ServerSeriesModel {
-    private(set) var item: API.MSItem
-    private(set) var detail: API.ItemDetail?
-    private(set) var seasons: [API.MSItem] = []
-    private(set) var episodes: [String: [API.MSItem]] = [:]
-    private(set) var next: API.MSItem?
-    private(set) var similar: [API.MSItem] = []
-    private(set) var features: [Feature] = []
-    private(set) var error: String?
-    private(set) var isRead = false
-    var season = "" { didSet { if season != oldValue, episodes[season] == nil { Task { await loadSeason(season) } } } }
-    @ObservationIgnored private static var kept: [String: ServerSeriesModel] = [:]
-
-    init(_ i: API.MSItem) {
-        // An episode or season only knows its series by name.
-        item = i.type == "Season" ? i.series : i
-        season = i.type == "Season" ? i.id : i.seasonId
-        guard let k = Self.kept[i.serverId + "|" + item.id] else { return }
-        (item, detail, seasons, episodes, next, similar, features) = (k.item, k.detail, k.seasons, k.episodes, k.next, k.similar, k.features)
-        isRead = true
-        if season.isEmpty { season = k.season }
-    }
-
-    func load() async {
-        let b = Backend.shared, asked = Date.now, s = item.serverId, id = item.id
-        do {
-            async let one = b.msItem(s, id: id)
-            async let all = b.msSeasons(s, seriesID: id)
-            async let nextUp = try? b.msNextUp(s, seriesID: id)
-            let (i, list, n) = try await (one, all, nextUp)
-            MediaServers.shared.settle([i] + list, asked: asked)
-            withMotion(.fade) {
-                if i != item { item = i }
-                isRead = true
-                if list != seasons { seasons = list }
-                if (n ?? nil) != next { next = n ?? nil }
-                // Where the next episode is, else the first real season.
-                if season.isEmpty || !list.contains(where: { $0.id == season }) { season = (list.first { $0.id == MediaServers.shared.going(series: item)?.seasonId } ?? list.first { $0.id == next?.seasonId } ?? list.first { $0.index > 0 } ?? list.first)?.id ?? "" }
-            }
-            if error != nil { error = nil }
-        } catch is CancellationError { return } catch {
-            if seasons.isEmpty { withMotion(.fade) { self.error = error.localizedDescription } }
-            return
-        }
-        await loadSeason(season)
-        // What goes on is on the server's start page.
-        await MediaServers.shared.refresh(s, olderThan: 5)
-        if let d = try? await b.mediaServerDetail(s, itemID: id), d != detail { withMotion(.fade) { detail = d } }
-        if let e = next?.id ?? episodes[season]?.first?.id, let d = try? await b.mediaServerDetail(s, itemID: e), let src = d.sources.first {
-            let f = Feature.of(src.streams, name: src.path)
-            if f != features { withMotion(.fade) { features = f } }
-        }
-        if similar.isEmpty, let x = try? await b.msSimilar(s, id: id) { withMotion(.fade) { similar = x } }
-        // The other seasons, so that switching shows them at once.
-        for x in seasons.prefix(20) where episodes[x.id] == nil { await loadSeason(x.id) }
-        Self.kept[s + "|" + id] = self
-    }
-
-    private func loadSeason(_ id: String) async {
-        guard !id.isEmpty else { return }
-        let asked = Date.now
-        guard let e = try? await Backend.shared.msEpisodes(item.serverId, seriesID: item.id, seasonID: id) else { return }
-        MediaServers.shared.settle(e, asked: asked)
-        if e != episodes[id] { withMotion(.fade) { episodes[id] = e } }
-    }
-}
-
 /// A series with its seasons and episodes.
 struct ServerSeriesScreen: View {
     @State private var series: ServerSeriesModel
@@ -89,18 +21,11 @@ struct ServerSeriesScreen: View {
             PeopleShelf(people: d.map { People.of($0, server: i.serverId) } ?? [], layout: l)
             StillsShelf(of: d.map { .init($0) })
             if !series.similar.isEmpty { Shelf(L("detail.moreLike"), items: series.similar) { ServerCard(item: $0, space: "similar") } }
-            if let d { ServerFacts(item: i, detail: d, layout: l) }
+            if let d { FactRows(Fact.of(i, d), router: router, layout: l) }
         }
         .task { await series.load() }
         .onChange(of: model.history.first?.playedAt) { Task { try? await Task.sleep(for: .seconds(1)); await series.load() } }
         .onChange(of: MediaServers.shared.version) { Task { await series.load() } }
-    }
-
-    /// The episode 播放 starts.
-    private var target: API.MSItem? {
-        if let going = MediaServers.shared.going(series: series.item) { return going }
-        let known = series.next.flatMap { n in series.episodes[n.seasonId]?.first { $0.id == n.id } ?? n } ?? series.episodes[series.season]?.first { !$0.played } ?? series.episodes[series.season]?.first
-        return known.map(MediaServers.shared.live)
     }
 
     @ViewBuilder private func head(_ i: API.MSItem, _ l: DetailLayout) -> some View {
@@ -112,9 +37,9 @@ struct ServerSeriesScreen: View {
             ScoreLine(scores: Score.all(own: i.rating, from: model.server(i.serverId)?.protocol ?? "", critics: series.detail?.criticRating ?? 0), awaits: series.detail == nil && series.error == nil, centered: center)
         }
         if !series.features.isEmpty { Lines(spacing: 6, lineSpacing: 6, centered: center) { ForEach(series.features) { Badge($0) } }.foregroundStyle(.white).transition(.opacity) }
-        let t = target
+        let t = series.target
         ActionRow(fills: !l.isWide) {
-            PlayButton(title: t.map { L($0.progress > 0 ? "detail.series.continueEp" : "detail.series.playEp", ["code": $0.episodeLabel]) } ?? L("common.play"),
+            PlayButton(title: t.map { $0.episodeLabel.isEmpty ? L($0.progress > 0 ? "detail.resume" : "common.play") : L($0.progress > 0 ? "detail.series.continueEp" : "detail.series.playEp", ["code": $0.episodeLabel]) } ?? L("common.play"),
                        detail: t.map { $0.progress > 0 ? Clock.left($0.runtimeSec - $0.positionSec) : "" } ?? "", progress: t?.progress ?? 0, wide: !l.isWide) { session.play(t ?? i) }
         } discs: {
             HeartButton(isOn: i.favorite) { MediaServers.shared.setFavorite(i, !i.favorite) }
@@ -205,21 +130,16 @@ struct ServerItemScreen: View {
 
 /// The films of a collection, in the order they came out.
 struct CollectionScreen: View {
-    let item: API.MSItem
-    @State private var full: API.MSItem?
-    @State private var films: [API.MSItem] = []
-    @State private var error: String?
+    @State private var set: CollectionModel
     @Environment(PlayerSession.self) private var session
-    @Environment(Router.self) private var router
 
-    init(_ i: API.MSItem) { item = i }
+    init(_ i: API.MSItem) { _set = State(initialValue: CollectionModel(i)) }
 
     var body: some View {
-        let i = MediaServers.shared.live(full ?? item)
-        let shown = films.map(MediaServers.shared.live)
-        // A collection rarely has a wide picture of its own: its first film's does.
-        DetailPage(title: i.name, backdrop: i.backdropUrl.isEmpty ? films.first { !$0.backdropUrl.isEmpty }?.backdropUrl ?? "" : i.backdropUrl, poster: i.posterUrl, logo: i.logoUrl, icon: .layers, refresh: { await load() }) { l in
-            FactLine(facts: [films.isEmpty ? "" : L("ms.libItems", ["count": films.count]), years(films)], centered: l.centered)
+        let i = MediaServers.shared.live(set.full ?? set.item)
+        let films = set.films, shown = films.map(MediaServers.shared.live)
+        DetailPage(title: i.name, backdrop: set.backdrop, poster: i.posterUrl, logo: i.logoUrl, icon: .layers, refresh: { await set.load() }) { l in
+            FactLine(facts: [films.isEmpty ? "" : L("ms.libItems", ["count": films.count]), set.years], centered: l.centered)
             ActionRow(fills: !l.isWide) {
                 if let first = shown.first(where: { !$0.played }) ?? shown.first {
                     PlayButton(title: L(first.progress > 0 ? "detail.resume" : "common.play"), detail: first.name, progress: first.progress, wide: !l.isWide) { session.play(first) }
@@ -227,26 +147,9 @@ struct CollectionScreen: View {
             } discs: { HeartButton(isOn: i.favorite) { MediaServers.shared.setFavorite(i, !i.favorite) } }
         } content: { l in
             Story(tagline: "", text: i.overview, layout: l)
-            if let error { ErrorLine(error).padding(.horizontal, l.margin) }
+            if let error = set.error { ErrorLine(error).padding(.horizontal, l.margin) }
             PosterGrid(items: films) { ServerCard(item: $0, space: "set") }
         }
-        .task { await load() }
-    }
-
-    private func years(_ l: [API.MSItem]) -> String {
-        let y = l.map(\.year).filter { $0 > 0 }
-        guard let a = y.min(), let b = y.max() else { return "" }
-        return a == b ? String(a) : "\(a) – \(b)"
-    }
-
-    private func load() async {
-        var q = API.MSQuery()
-        (q.parentId, q.sortBy, q.limit) = (item.id, "premiere", 200)
-        do {
-            async let one = Backend.shared.msItem(item.serverId, id: item.id)
-            let page = try await MediaServers.shared.items(item.serverId, q).items
-            let i = try? await one
-            withMotion(.fade) { if films != page { films = page }; if let i, i != full { full = i } }
-        } catch is CancellationError {} catch { if films.isEmpty { self.error = error.localizedDescription } }
+        .task { await set.load() }
     }
 }

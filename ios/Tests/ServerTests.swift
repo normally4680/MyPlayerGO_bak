@@ -85,7 +85,12 @@ final class ServerTests: XCTestCase {
         var set = try await backend.getState().settings
         let before = set
         (set.sidebarMain, set.sidebarHide, set.welcomeRecentOff) = (["library", "home"], ["live"], true)
+        (set.holdSpeed, set.calendarHide, set.saveNfo) = (3, ["cn", "west"], true)
         try await backend.saveSettings(set)
+        let looks = try await backend.getState().defaultSubtitleStyle
+        var look = looks
+        look.textOpacity = 60
+        try await backend.saveSubtitleDefaults(look)
         model.receive(try await backend.getState())
         // The app's own ways of saving.
         var list = model.servers
@@ -93,8 +98,12 @@ final class ServerTests: XCTestCase {
         list[i].libraryPaths = ["/电影"]
         try await model.saveServers(list)
         model.settings.seekShortSec = model.settings.seekShortSec == 5 ? 6 : 5
+        model.subtitleStyle.fontSize += 1
         await model.saveNow()
         let now = try await backend.getState()
+        XCTAssertEqual(now.settings.holdSpeed, 3); XCTAssertEqual(now.settings.calendarHide, ["cn", "west"]); XCTAssertTrue(now.settings.saveNfo)
+        XCTAssertEqual(now.defaultSubtitleStyle.textOpacity, 60); XCTAssertEqual(now.defaultSubtitleStyle.fontSize, look.fontSize + 1)
+        try await backend.saveSubtitleDefaults(looks)
         let kept = try XCTUnwrap(now.servers.first { $0.id == "lab-kept" })
         XCTAssertEqual(kept.libraryPaths, ["/电影"])
         XCTAssertEqual(kept.reqRate, 2.5); XCTAssertEqual(kept.reqParallel, 3); XCTAssertEqual(kept.rescan, "24h")
@@ -102,6 +111,17 @@ final class ServerTests: XCTestCase {
         try await model.saveServers(now.servers.filter { $0.id != "lab-kept" })
         try await backend.saveSettings(before)
         model.receive(try await backend.getState())
+    }
+
+    /// An episode the server gives no number isn't season 0, episode 0.
+    @MainActor func testEpisodeWithoutANumber() {
+        var i = API.MSItem()
+        i.type = "Episode"
+        XCTAssertEqual(i.numberLine, "")
+        i.episodeLabel = "S01E03"
+        XCTAssertEqual(i.numberLine, "S01E03")
+        (i.parentIndex, i.index) = (2, 5)
+        XCTAssertEqual(i.numberLine, L("detail.seasonEpisode", ["season": 2, "episode": 5]))
     }
 
     /// Pulling down reads a server whose folders aren't due yet; a launch doesn't.

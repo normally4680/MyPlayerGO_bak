@@ -1,5 +1,21 @@
 import type { CalendarEpisode, CalendarItem, CalendarSource } from '../types/app';
 
+/* ---------- Where shows are from ---------- */
+
+export const CALENDAR_REGIONS = ['jp', 'cn', 'west', 'other'] as const;
+
+/** The hidden regions after a switch of one; the last one shown stays. */
+export function toggleRegion(hidden: string[], r: string): string[] {
+  if (hidden.includes(r)) return hidden.filter((x) => x !== r);
+  const next = [...hidden, r];
+  return CALENDAR_REGIONS.every((x) => next.includes(x)) ? hidden : next;
+}
+
+/** The shows of the regions wanted; one that is watched always stays. */
+export function inRange(items: CalendarItem[], hidden: string[]): CalendarItem[] {
+  return hidden.length ? items.filter((it) => it.watching || !hidden.includes(it.region || 'other')) : items;
+}
+
 /* ---------- Days and times ---------- */
 
 export interface CalendarDay {

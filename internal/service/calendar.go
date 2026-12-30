@@ -59,6 +59,7 @@ type CalendarItem struct {
 	Watching bool    `json:"watching"`
 	Seen     int     `json:"seen"`
 	Have     bool    `json:"have"`
+	Region   string  `json:"region"` // jp, cn, west or other
 }
 
 type CalendarState struct {
@@ -82,15 +83,16 @@ type CalendarArt struct {
 var CalendarEvent = mygo.NewEvent[CalendarState]("myplayergo:calendar")
 
 const (
-	calWeekFor  = 6 * time.Hour
-	calAgain    = time.Minute // after a failure
-	calGoneFor  = 10 * time.Minute
-	calCoverFor = 60 * 24 * time.Hour
-	calSettle   = 700 * time.Millisecond
-	calLater    = 150 * time.Millisecond // an answer has arrived by then
-	calArtMost  = 8
-	calArtWait  = 5 * time.Second
-	calTextFor  = 7 * 24 * time.Hour
+	calWeekFor    = 6 * time.Hour
+	calAgain      = time.Minute // after a failure
+	calGoneFor    = 10 * time.Minute
+	calCoverFor   = 60 * 24 * time.Hour
+	calSettle     = 700 * time.Millisecond
+	calCoverAgain = 800 * time.Millisecond
+	calLater      = 150 * time.Millisecond // an answer has arrived by then
+	calArtMost    = 8
+	calArtWait    = 5 * time.Second
+	calTextFor    = 7 * 24 * time.Hour
 
 	calEpsFor   = 3 * 24 * time.Hour // how many episodes the shows have
 	calEpsWait  = 10 * time.Second
@@ -275,21 +277,23 @@ func (c *calendar) read() {
 	c.readDates(long)
 }
 
-// countEps fills in how many episodes the shows have, by the lists of the
-// months they began in: without that nobody can tell which are over. It says
-// when they were read.
+// countEps fills in how many episodes the shows have and where they are from,
+// by the lists of the months they began in: without the first nobody can tell
+// which are over. It says when they were read.
 func (c *calendar) countEps(ctx context.Context, shows []bangumi.Show) int64 {
 	old := c.kept()
-	had := map[int]int{}
+	had := map[int]bangumi.Show{}
+	months, fresh := map[string]int{}, false // a week kept by v0.2.3 has no regions
 	for _, s := range old.Shows {
-		had[s.ID] = s.Eps
+		had[s.ID] = s
+		fresh = fresh || s.Region != ""
 	}
-	months, fresh := map[string]int{}, true
 	for i, s := range shows {
-		n, known := had[s.ID]
+		was, known := had[s.ID]
 		if shows[i].Eps == 0 {
-			shows[i].Eps = n
+			shows[i].Eps = was.Eps
 		}
+		shows[i].Region = was.Region
 		d, err := time.Parse(time.DateOnly, s.Date)
 		if err != nil || c.now().Sub(d) > calLongAgo {
 			continue
@@ -302,15 +306,15 @@ func (c *calendar) countEps(ctx context.Context, shows []bangumi.Show) int64 {
 	}
 	ctx, cancel := context.WithTimeout(ctx, calEpsWait)
 	defer cancel()
-	eps, all := map[int]int{}, true
+	more, all := map[int]bangumi.SeasonShow{}, true
 	for m, n := range months {
 		d, err := time.Parse("2006-01", m)
 		if err != nil || n < 3 { // a season is one month's; others can do without
 			continue
 		}
 		err = c.ask(func(cl *bangumi.Client) error {
-			l, err := cl.SeasonEps(ctx, d.Format(time.DateOnly), d.AddDate(0, 1, 0).Format(time.DateOnly))
-			maps.Copy(eps, l)
+			l, err := cl.Season(ctx, d.Format(time.DateOnly), d.AddDate(0, 1, 0).Format(time.DateOnly))
+			maps.Copy(more, l)
 			return err
 		})
 		if err != nil {
@@ -319,8 +323,12 @@ func (c *calendar) countEps(ctx context.Context, shows []bangumi.Show) int64 {
 		}
 	}
 	for i, s := range shows {
-		if n := eps[s.ID]; n > 0 {
-			shows[i].Eps = n
+		x := more[s.ID]
+		if x.Eps > 0 {
+			shows[i].Eps = x.Eps
+		}
+		if x.Region != "" {
+			shows[i].Region = x.Region
 		}
 	}
 	if !all {
@@ -700,6 +708,7 @@ func (c *calendar) item(s bangumi.Show, k calKnown) (CalendarItem, bool) {
 	if s.Name != it.Title {
 		it.Original = s.Name
 	}
+	it.Region = string(regionOfShow(s, known))
 	if !p.at.IsZero() {
 		it.At = p.at.UnixMilli()
 	}
@@ -727,6 +736,25 @@ func (c *calendar) item(s bangumi.Show, k calKnown) (CalendarItem, bool) {
 		it.Seen = min(it.Seen, eps)
 	}
 	return it, ok
+}
+
+// regionOfShow is where a show is from; without a tag that says so, what its
+// name and the table (nearly all Japanese) let one think. timed: the table has
+// it.
+func regionOfShow(s bangumi.Show, timed bool) bangumi.Region {
+	if s.Region != "" {
+		return s.Region
+	}
+	if r := bangumi.RegionByName(s.Name); r != "" && !(r == bangumi.West && timed) {
+		return r
+	}
+	switch {
+	case timed:
+		return bangumi.Japan
+	case s.NameCN == "" || s.NameCN == s.Name:
+		return bangumi.China
+	}
+	return bangumi.Other
 }
 
 /* ---------- What Bangumi says of a show ---------- */
@@ -975,7 +1003,16 @@ func (c *calendar) fetchCover(ctx context.Context, from, to string) bool {
 }
 
 func (c *calendar) saveCover(from, to string) error {
-	u := coverFrom(from, c.a.store.Snapshot().Settings.BangumiImageURL)
+	mirror := c.a.store.Snapshot().Settings.BangumiImageURL
+	err := c.getCover(coverFrom(from, mirror), to)
+	if err != nil {
+		time.Sleep(calCoverAgain)
+		err = c.getCover(coverFrom(from, ""), to)
+	}
+	return err
+}
+
+func (c *calendar) getCover(u, to string) error {
 	req, err := http.NewRequest(http.MethodGet, u, nil)
 	if err != nil {
 		return err

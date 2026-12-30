@@ -60,7 +60,7 @@ func (sc *Scraper) SaveCustom(ctx context.Context, key string, c Custom) (Meta, 
 	if m.Backdrop, err = sc.customImage(ctx, c.Backdrop, m.Backdrop, "fanart"); err != nil {
 		return Meta{}, err
 	}
-	m.Custom, m.Locked = true, true
+	m.Custom, m.Locked, m.Own = true, true, false
 	m.FetchedAt = sc.nowMs()
 	if err := sc.store.Put(key, m); err != nil {
 		return m, err

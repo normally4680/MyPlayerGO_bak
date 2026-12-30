@@ -114,7 +114,7 @@ Subtitle `""` keeps the line's height, `nil` leaves it out: use one or the other
 
 ## Acknowledgements
 
-`ios/App/Resources/Licenses.json`, a list in the order to show; only `name` is required, the row is hidden while the file isn't there:
+`ios/Shared/Resources/Licenses.json`, a list in the order to show; only `name` is required, the row is hidden while the file isn't there:
 
 ```json
 [{ "name": "AetherEngine", "license": "LGPL-3.0", "url": "https://…", "text": "the whole licence, with \n for line breaks" }]

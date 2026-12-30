@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes App/Resources/Licenses.json (关于, 致谢): what is in the iOS app and
+"""Writes Shared/Resources/Licenses.json (关于, 致谢): what is in the iOS app and
 under which licence. usage: gen-licenses.py <SwiftPM checkouts> <libass folder>
 Kubai's licence is read from frontend/node_modules ($KUBAI_LICENSE: another
 file); the sources of the Rust crates are fetched into $MPG_CRATES_DIR
@@ -134,6 +134,11 @@ add("libunibreak 6.1", "zlib", "https://github.com/adah1972/libunibreak", read(a
 add("FriBidi 1.0.18", "LGPL-2.1-or-later", "https://github.com/fribidi/fribidi", read(ass, "fribidi/COPYING"))
 kubai = os.environ.get("KUBAI_LICENSE") or os.path.join(root, "frontend/node_modules/kubai-icons-react/LICENSE")
 add("Kubai Icons", "MIT", "https://www.npmjs.com/package/kubai-icons-react", read(kubai))
+cipher = [l[3:] if l.startswith("// ") else "" for l in read(root, "internal/clouddrive/m115.go").splitlines() if l.startswith("//")]
+add("115driver", "MIT", "https://github.com/SheltonZhu/115driver", "\n".join(cipher[cipher.index("") + 1:cipher.index("SOFTWARE.") + 1]) + "\n")
+add("OpenList", "AGPL-3.0", "https://github.com/OpenListTeam/OpenList", "The cloud drives of the iOS app (internal/clouddrive) were written after the source of OpenList v4.2.10 by the OpenList Team, a fork of AList by Xhofe, and are under the same licence.\n\n" + read(root, "internal/clouddrive/LICENSE"))
+# The tables of pinyin and Traditional characters (Search/cjk.txt).
+add("Unihan (Unicode Character Database)", "Unicode-3.0", "https://www.unicode.org/charts/unihan.html", read(here, "tools/LICENSE-Unicode.txt"))
 
 # The Go modules the archive is made of.
 env = dict(os.environ, GOOS="ios", GOARCH="arm64", CGO_ENABLED="1")
@@ -152,7 +157,7 @@ def kind(t):
     sys.exit("unknown licence: " + t[:200])
 
 for line in sorted(set(mods.split("\n"))):
-    if not line or line.startswith("github.com/WhiteBr1ck/") or line.startswith("github.com/egoist/mygo "):
+    if not line or line.startswith("github.com/WhiteBr1ck/"):  # mygo is ios/backend/mygo, with its licence
         continue
     path, version, folder = line.split(" ", 2)
     f = next((x for x in sorted(os.listdir(folder)) if re.match(r"(?i)(licen[cs]e|copying)", x)), None)
@@ -161,7 +166,7 @@ for line in sorted(set(mods.split("\n"))):
     text = read(folder, f)
     add(f"{path} {version}", kind(text), "https://pkg.go.dev/" + path, text)
 
-with open(os.path.join(here, "App/Resources/Licenses.json"), "w", encoding="utf-8") as f:
+with open(os.path.join(here, "Shared/Resources/Licenses.json"), "w", encoding="utf-8") as f:
     json.dump(out, f, ensure_ascii=False, indent=0)
     f.write("\n")
 for o in out: print(f"| {o['name']} | {o['license']} | {o['url']} |")

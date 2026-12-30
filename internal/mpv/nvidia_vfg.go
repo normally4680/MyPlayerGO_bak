@@ -3,6 +3,7 @@ package mpv
 import (
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -174,6 +175,9 @@ func nvidiaInterpRate(want, w, h int, fps, displayFps float64, dovi bool) int {
 	if dovi || w*h > nvidiaMaxPixels {
 		return 0
 	}
+	if want == InterpToDisplay {
+		return evenRate(w*h <= nvidia4xPixels, fps, displayFps)
+	}
 	rate := 2
 	if want == 4 && w*h <= nvidia4xPixels {
 		rate = 4
@@ -186,6 +190,32 @@ func nvidiaInterpRate(want, w, h int, fps, displayFps float64, dovi bool) int {
 	return 0
 }
 
+// evenRate is nvidiaInterpRate to the display's rate: the most frames that go
+// evenly into it, so that each stays as long as the next; where none does, the
+// most that fit. Up to 5 times, the most that was tried on a real card without
+// a frame dropped at an even pace, and about 150 a second.
+func evenRate(small bool, fps, displayFps float64) int {
+	most := 2
+	if small {
+		most = 5
+	}
+	if fps <= 0 || displayFps <= 0 {
+		return 2
+	}
+	fit := 0
+	for r := most; r >= 2; r-- {
+		out := fps * float64(r)
+		if out > displayFps+0.5 || out > 150 && r > 2 {
+			continue
+		}
+		if k := displayFps / out; math.Abs(k-math.Round(k)) < 0.01 {
+			return r
+		}
+		fit = max(fit, r)
+	}
+	return fit
+}
+
 // workerFilter is the filter for a mode ("nvidia:4", "xess:2"). It is given
 // frames in memory: the one worker shares them with is not mpv's Direct3D
 // device. attempt tells XeSS's that the user has chosen it anew: the filter
@@ -196,8 +226,8 @@ func workerFilter(dataDir, mode string, attempt int) string {
 	script, arg := filepath.Join(NvidiaInterpDir(dataDir), "vfg.vpy"), 2
 	if isXess(mode) {
 		script, arg = filepath.Join(XessInterpDir(dataDir), "xefg.vpy"), attempt
-	} else if mode == "nvidia:4" {
-		arg = 4
+	} else {
+		_, _ = fmt.Sscanf(mode, "nvidia:%d", &arg)
 	}
 	script = filepath.ToSlash(script)
 	return fmt.Sprintf("@mpgnvfg:vapoursynth=file=%%%d%%%s:buffered-frames=4:concurrent-frames=4:user-data=%d", len(script), script, arg)

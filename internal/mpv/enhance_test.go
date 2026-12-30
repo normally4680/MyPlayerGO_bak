@@ -359,3 +359,30 @@ func TestVapourEnv(t *testing.T) {
 	}
 	check(filepath.Join(xe, "vsscript.dll"), "C:\\java;"+xe)
 }
+
+// To the display's rate: evenly into it where that can be.
+func TestInterpToDisplay(t *testing.T) {
+	for _, c := range []struct {
+		w, h         int
+		fps, display float64
+		rate         int
+	}{
+		{1920, 1080, 24000.0 / 1001, 119.88, 5}, {1920, 1080, 24, 120, 5}, {1920, 1080, 24000.0 / 1001, 120, 5}, {1920, 1080, 24, 119.88, 5},
+		{1920, 1080, 30000.0 / 1001, 119.88, 4}, {1920, 1080, 30, 120, 4}, {1920, 1080, 60, 120, 2}, {1920, 1080, 25, 120, 4},
+		{1920, 1080, 24, 144, 3}, {1920, 1080, 24, 240, 5}, {1920, 1080, 24, 60, 2}, {1920, 1080, 30, 60, 2}, {1920, 1080, 24, 165, 5},
+		{1920, 1080, 50, 60, 0}, {3840, 2160, 24, 120, 2}, {1920, 1080, 0, 120, 2}, {1920, 1080, 120, 240, 2},
+	} {
+		if g := nvidiaInterpRate(InterpToDisplay, c.w, c.h, c.fps, c.display, false); g != c.rate {
+			t.Errorf("%dx%d %.3f on %.2f Hz: %d, want %d", c.w, c.h, c.fps, c.display, g, c.rate)
+		}
+	}
+	for hz, want := range map[int]string{0: "motion", 60: "motion", 119: "motion", 120: "motion", 144: "motion", 199: "motion:2@199", 240: "motion:2@240", 360: "motion:3@360", 480: "motion:4@480"} {
+		if g := motionMode(InterpToDisplay, 24, hz); g != want {
+			t.Errorf("%d Hz: %s, want %s", hz, g, want)
+		}
+	}
+	e := Enhance{Interp: "nvidia", InterpRate: InterpToDisplay}.Normalized()
+	if e.InterpRate != InterpToDisplay || !strings.HasSuffix(workerFilter("C:/d", "nvidia:5", 0), ":user-data=5") {
+		t.Error(e.InterpRate, workerFilter("C:/d", "nvidia:5", 0))
+	}
+}

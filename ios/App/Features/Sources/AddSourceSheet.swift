@@ -10,7 +10,9 @@ struct AddSourceSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var discovery = NetworkDiscovery()
     @State private var draft: Draft?
-    @State private var picks: Pick?
+    @State private var picks = false
+    /// Apart from `picks`: that is false again before the picker hands over what was picked.
+    @State private var picksFolder = false
     @State private var resolving: String?
     @State private var isAskingURL = false
     @State private var url = ""
@@ -18,7 +20,6 @@ struct AddSourceSheet: View {
     @State private var copied: [URL] = []
 
     struct Draft: Identifiable, Hashable { let id = UUID(); var server: API.MountServer }
-    enum Pick: Identifiable { case folder, file; var id: Self { self } }
 
     var body: some View {
         NavigationStack {
@@ -37,6 +38,7 @@ struct AddSourceSheet: View {
                     kinds(ServerKind.files)
                     PasteRow { open($0) }
                 }
+                Section(L("drives.extName")) { kinds(ServerKind.drives) }
                 if added == nil {
                     Section(L("iptv.nav")) {
                         Button { addsPlaylist = true } label: { row(L("iptv.source.url"), .tv, detail: "M3U") }.accessibilityIdentifier("add.IPTV")
@@ -46,9 +48,9 @@ struct AddSourceSheet: View {
                             Button { add(u) } label: { row(u == .documentsDirectory ? "MyPlayerGO" : u.lastPathComponent, .folder) }
                                 .accessibilityIdentifier("add.copied." + u.lastPathComponent)
                         }
-                        Button { picks = .folder } label: { row(L("sources.pickFolder"), .folder) }
+                        Button { picksFolder = true; picks = true } label: { row(L("sources.pickFolder"), .folder) }
                             .accessibilityIdentifier("add.folder")
-                        Button { picks = .file } label: { row(L("sources.openFile"), .fileVideo) }
+                        Button { picksFolder = false; picks = true } label: { row(L("sources.openFile"), .fileVideo) }.accessibilityIdentifier("add.file")
                         Button { isAskingURL = true } label: { row(L("sources.openURL"), .link) }
                     }
                 }
@@ -58,12 +60,13 @@ struct AddSourceSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } } }
             .navigationDestination(isPresented: $addsPlaylist) { LiveSourceEditor(source: nil) { if $0 != nil { Task { await LiveStore.shared.show() } } } }
-            .navigationDestination(item: $draft) { d in ServerEditor(server: d.server, isNew: true) { saved in done(saved) } }
+            .navigationDestination(item: $draft) { d in
+                if ServerKind.of(d.server).isDrive { DriveSignIn(kind: .of(d.server)) { done($0) } } else { ServerEditor(server: d.server, isNew: true) { saved in done(saved) } }
+            }
         }
         .task { discovery.start(); copied = Self.copied(model.shortcuts) }
         .onDisappear { discovery.stop() }
-        .fileImporter(isPresented: Binding { picks != nil } set: { if !$0 { picks = nil } },
-                      allowedContentTypes: picks == .folder ? [.folder] : [.movie, .audio, .data]) { picked($0) }
+        .fileImporter(isPresented: $picks, allowedContentTypes: picksFolder ? [.folder] : [.movie, .audio, .data]) { picked($0) }
         .alert(L("sources.openURL"), isPresented: $isAskingURL) {
             TextField("https://", text: $url).textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
             Button(L("common.cancel"), role: .cancel) {}
@@ -77,7 +80,7 @@ struct AddSourceSheet: View {
 
     private func kinds(_ all: [ServerKind]) -> some View {
         ForEach(all) { k in
-            Button { draft = Draft(server: k.draft()) } label: { row(k.id, k.icon, mark: k.mark) }
+            Button { draft = Draft(server: k.draft()) } label: { row(k.name, k.icon, mark: k.mark) }
                 .accessibilityIdentifier("add.\(k.id)")
         }
     }
@@ -96,26 +99,15 @@ struct AddSourceSheet: View {
         guard resolving == nil else { return }
         resolving = f.id
         Task {
-            var s = ServerKind.of(f.protocol).draft()
-            if let at = await discovery.resolve(f) {
-                s.host = at.host
-                s.port = at.port == ServerKind.of(f.protocol).defaultPort(f.scheme) ? 0 : at.port
-            }
-            s.name = f.name
-            if !f.scheme.isEmpty { s.scheme = f.scheme }
+            let s = await discovery.draft(of: f)
             resolving = nil
             draft = Draft(server: s)
         }
     }
 
     private func open(_ address: String) {
-        guard let kind = ServerKind.detect(address) else { Toast.error(L("sources.unknownAddress")); return }
         Task {
-            var s = ServerKind.of(kind).draft()
-            if let p = try? await Backend.shared.parseServerAddress(kind, address: address) {
-                (s.host, s.port, s.path) = (p.host, p.port, p.path)
-                if !p.scheme.isEmpty { s.scheme = p.scheme }
-            }
+            guard let s = await ServerKind.draft(address: address) else { Toast.error(L("sources.unknownAddress")); return }
             draft = Draft(server: s)
         }
     }
@@ -127,10 +119,8 @@ struct AddSourceSheet: View {
     }
 
     private func picked(_ result: Result<URL, Error>) {
-        let wantsFolder = picks == .folder
-        picks = nil
         guard case .success(let url) = result else { return }
-        guard wantsFolder else { dismiss(); router.open(url: url); return }
+        guard picksFolder else { dismiss(); router.open(url: url); return }
         add(url)
     }
 

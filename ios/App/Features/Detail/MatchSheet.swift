@@ -2,36 +2,6 @@ import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// 修正匹配 for a file, or for the files of a show together.
-struct MatchRequest: Identifiable, Hashable {
-    enum Start { case search, custom }
-    let item: API.MediaItem
-    var others: [API.MediaItem] = []
-    var start = Start.search
-    var id: String { MetaStore.key(item) + "\(start)" }
-}
-
-enum MatchSource {
-    /// A source that didn't answer in time says so in plain words.
-    static func words(_ e: Error) -> String {
-        let t = e.localizedDescription
-        return ["deadline exceeded", "timeout", "timed out"].contains { t.localizedCaseInsensitiveContains($0) } ? L("detail.sourceSlow") : t
-    }
-
-    static func name(_ id: String) -> String {
-        switch id {
-        case "tmdb": "TMDB"
-        case "bangumi": "Bangumi"
-        case "tvmaze": "TVmaze"
-        case "itunes": "Apple TV"
-        case "nfo": "NFO"
-        case "local": L("detail.sourceLocal")
-        case "custom": L("common.custom")
-        default: id
-        }
-    }
-}
-
 /// The entries about a file's match, in 更多.
 struct MatchMenu: View {
     let files: [API.MediaItem]
@@ -43,101 +13,11 @@ struct MatchMenu: View {
                 Button { request = .init(item: f, others: Array(files.dropFirst())) } label: { Label(L("match.titleFix"), icon: .search) }
                 Button { request = .init(item: f, others: Array(files.dropFirst()), start: .custom) } label: { Label(L("match.customInfo"), icon: .pencil) }
                 // What the user wrote isn't matched again.
-                if m?.custom != true { Button { rescrape() } label: { Label(L("menus.rescrape"), icon: .sync) } }
-                if let m, !m.isRemoved { Button { remove() } label: { Label(L("detail.removeMatch"), icon: .circleMinus) } }
-                if m?.locked == true || m?.custom == true || slot.isRemoved { Button { reset() } label: { Label(L("match.restoreAuto"), icon: .rotateCcw) } }
+                if m?.custom != true { Button { Matching.rescrape(files) } label: { Label(L("menus.rescrape"), icon: .sync) } }
+                if let m, !m.isRemoved { Button { Matching.remove(files) } label: { Label(L("detail.removeMatch"), icon: .circleMinus) } }
+                if m?.locked == true || m?.custom == true || slot.isRemoved { Button { Matching.reset(files) } label: { Label(L("match.restoreAuto"), icon: .rotateCcw) } }
             }
         }
-    }
-
-    private func rescrape() {
-        Task {
-            do {
-                _ = try await MetaStore.shared.rescrape(files)
-                Toast.show(L("detail.rescraping"), icon: .sync)
-            } catch { Toast.error(error.localizedDescription) }
-        }
-    }
-
-    private func remove() {
-        Task {
-            do {
-                for f in files { try await MetaStore.shared.remove(f) }
-                Toast.show(L("detail.matchRemoved"), icon: .check)
-            } catch { Toast.error(error.localizedDescription) }
-        }
-    }
-
-    private func reset() {
-        Task {
-            do {
-                for f in files { try await MetaStore.shared.reset(f) }
-                Toast.show(L("match.restoredAutoToast"), icon: .check)
-            } catch { Toast.error(error.localizedDescription) }
-        }
-    }
-}
-
-@Observable
-final class MatchModel {
-    let request: MatchRequest
-    var query = ""
-    var year = ""
-    var kind = ""
-    var source = ""
-    private(set) var guess = API.Guess()
-    private(set) var results: [API.Candidate] = []
-    private(set) var isBusy = false
-    private(set) var hasSearched = false
-    private(set) var error: String?
-    @ObservationIgnored private var round = 0
-    /// What was filled in for the user.
-    @ObservationIgnored private var filled = (query: "", year: "")
-
-    init(_ r: MatchRequest) { request = r }
-    var key: String { MetaStore.key(request.item) }
-
-    /// What automatic matching saw: titles, year, kind of the file's name.
-    func suggest() async {
-        guard !hasSearched else { return }
-        round += 1
-        let mine = round
-        isBusy = true
-        defer { if mine == round { isBusy = false; hasSearched = true } }
-        do {
-            let s = try await Backend.shared.metaSuggest(key, name: MetaStore.fileName(request.item.path))
-            guard mine == round else { return }
-            guess = s.guess
-            query = Self.words(s.guess, or: request.item.title)
-            year = s.guess.year > 0 ? String(s.guess.year) : ""
-            kind = s.guess.kindSure ? (s.guess.kind == "tv" ? "tv" : "movie") : ""
-            filled = (query, year)
-            withMotion(.fade) { results = s.candidates }
-        } catch {
-            guard mine == round else { return }
-            query = request.item.title
-            self.error = MatchSource.words(error)
-        }
-    }
-
-    static func words(_ g: API.Guess, or other: String) -> String {
-        if g.altTitle.unicodeScalars.contains(where: { (0x4E00...0x9FFF).contains($0.value) }) { return g.altTitle }
-        return !g.title.isEmpty ? g.title : !g.altTitle.isEmpty ? g.altTitle : other
-    }
-
-    func search() async {
-        guard !query.trimmingCharacters(in: .whitespaces).isEmpty else { return }
-        round += 1
-        let mine = round
-        // Another title: the year of the file's name isn't its.
-        if query != filled.query, !filled.year.isEmpty, year == filled.year { year = ""; filled.year = "" }
-        withMotion(.quick) { isBusy = true; error = nil }
-        do {
-            let r = try await Backend.shared.metaSearch(query, year: Int(year) ?? 0, kind: kind, source: source)
-            guard mine == round else { return }
-            withMotion(.fade) { results = r }
-        } catch { if mine == round { withMotion(.fade) { self.error = MatchSource.words(error) } } }
-        if mine == round { withMotion(.quick) { isBusy = false; hasSearched = true } }
     }
 }
 
@@ -176,7 +56,7 @@ struct MatchSheet: View {
                     Text(verbatim: L("common.series")).tag("tv")
                 }
                 .pickerStyle(.segmented)
-                let sources = model.settings.scrapeProviders
+                let sources = MatchSource.all
                 if sources.count > 1 {
                     SettingsPicker(L("detail.source"), selection: $match.source, [("", L("match.allSources"))] + sources.map { ($0, MatchSource.name($0)) })
                 }
@@ -271,43 +151,13 @@ private struct MatchConfirm: View {
         .background(.canvas)
         .safeAreaInset(edge: .bottom) { AsyncButton(L("match.useMatch"), icon: .check, wide: true) { do { try await apply() } catch is CancellationError { throw CancellationError() } catch { throw Backend.Failure(message: MatchSource.words(error)) } }.padding(.horizontal, 20).padding(.vertical, 10).accessibilityIdentifier("match.use") }
         .navigationTitle(L("match.titleConfirm")).navigationBarTitleDisplayMode(.inline)
-        .onAppear { season = max(match.guess.season, match.guess.episode > 0 ? 1 : 0); if season == 0 { season = 1 }; episode = max(1, match.guess.episode) }
+        .onAppear { (season, episode) = match.numbers }
         .task { if let v = try? await Backend.shared.metaPreview(c.source, kind: c.kind, id: c.id) { withMotion(.fade) { detail = v } } }
     }
 
     private func apply() async throws {
-        let c = candidate, tv = c.kind == "tv"
-        let v = try await Backend.shared.metaApply(match.key, source: c.source, kind: c.kind, id: c.id, season: tv ? season : 0, episode: tv ? episode : 0)
-        MetaStore.shared.set(match.key, v)
-        // The others follow by themselves: a long show took minutes, one
-        // episode after the other, while this page waited.
-        let others = match.request.others
-        if !others.isEmpty { Task { await Self.follow(others, c) } }
-        Toast.show(L("match.matchedToast", ["title": v.title]), icon: .check)
+        try await match.apply(candidate, season: season, episode: episode)
         done()
-    }
-
-    /// The other episodes of the show, some at a time; they keep their own numbers.
-    private static func follow(_ files: [API.MediaItem], _ c: API.Candidate) async {
-        var failure: Error?
-        await withTaskGroup(of: Error?.self) { g in
-            for (n, o) in files.enumerated() {
-                if n >= 4, let e = await g.next() ?? nil { failure = e }
-                g.addTask { await one(o, c) }
-            }
-            for await e in g { if let e { failure = e } }
-        }
-        if let failure { Toast.error(MatchSource.words(failure)) }
-    }
-
-    private static func one(_ o: API.MediaItem, _ c: API.Candidate) async -> Error? {
-        do {
-            let g = try await Backend.shared.metaGuess(MetaStore.fileName(o.path))
-            let old = MetaStore.shared.known(o), k = MetaStore.key(o), tv = c.kind == "tv"
-            let s = g.season > 0 ? g.season : old?.season ?? 1, e = g.episode > 0 ? g.episode : old?.episode ?? 1
-            MetaStore.shared.set(k, try await Backend.shared.metaApply(k, source: c.source, kind: c.kind, id: c.id, season: tv ? s : 0, episode: tv ? e : 0))
-            return nil
-        } catch { return error }
     }
 }
 
@@ -347,7 +197,7 @@ private struct CustomInfoForm: View {
         }
         .motion(.layout, value: form.kind)
         .scrollDismissesKeyboard(.immediately)
-        .task { await fill(now) }
+        .task { await fill() }
     }
 
     private func number(_ label: String, _ v: Binding<Int>) -> some View {
@@ -356,37 +206,16 @@ private struct CustomInfoForm: View {
         }
     }
 
-    private func fill(_ m: API.MetaView?) async {
+    private func fill() async {
         guard !hasFilled else { return }
         hasFilled = true
-        let g = (try? await Backend.shared.metaGuess(MetaStore.fileName(match.request.item.path))) ?? API.Guess()
-        var c = API.Custom()
-        c.title = m?.title.isEmpty == false ? m!.title : MatchModel.words(g, or: match.request.item.title)
-        c.originalTitle = m?.originalTitle ?? ""
-        c.year = (m?.year ?? 0) > 0 ? m!.year : g.year
-        c.kind = (m?.kind ?? g.kind) == "tv" ? "tv" : "movie"
-        c.season = (m?.season ?? 0) > 0 ? m!.season : g.season
-        c.episode = (m?.episode ?? 0) > 0 ? m!.episode : g.episode
-        c.overview = m?.overview ?? ""
-        form = c
+        form = await match.custom()
     }
 
     private func save() {
         isSaving = true
         Task {
-            do {
-                let v = try await Backend.shared.metaSaveCustom(match.key, c: form)
-                MetaStore.shared.set(match.key, v)
-                // The other episodes of a show: the same show, their own numbers.
-                for o in match.request.others {
-                    let g = try await Backend.shared.metaGuess(MetaStore.fileName(o.path)), old = MetaStore.shared.known(o), k = MetaStore.key(o)
-                    var c = form
-                    (c.season, c.episode) = (old?.season ?? g.season, (old?.episode ?? 0) > 0 ? old!.episode : g.episode)
-                    MetaStore.shared.set(k, try await Backend.shared.metaSaveCustom(k, c: c))
-                }
-                Toast.show(L("match.customSavedToast"), icon: .check)
-                done()
-            } catch { withMotion(.layout) { self.error = MatchSource.words(error) } }
+            do { try await match.save(form); done() } catch { withMotion(.layout) { self.error = MatchSource.words(error) } }
             isSaving = false
         }
     }

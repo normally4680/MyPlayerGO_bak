@@ -50,6 +50,37 @@ export function routeFor(item: MSItem): MSRoute {
   }
 }
 
+/* An item's page asked for from outside a server's pages (正在播放). */
+let wanted: { serverId: string; route: MSRoute } | null = null;
+const wantedBy = new Set<() => void>();
+
+/** Has the server's page open an item over itself; the caller goes to that page. */
+export function openOnServer(item: MSItem) {
+  const show = item.type === 'Episode' && item.seriesId;
+  wanted = { serverId: item.serverId, route: show ? { kind: 'series', serverId: item.serverId, id: item.seriesId!, seasonId: item.seasonId || undefined } : routeFor(item) };
+  wantedBy.forEach((f) => f());
+}
+
+/** Takes what was asked of the server `id`. */
+function useWanted(id: string | undefined, open: (r: MSRoute) => void) {
+  const run = useRef(open);
+  run.current = open;
+  useEffect(() => {
+    if (!id) return;
+    // After the stack's own first effect (which empties it).
+    const look = () =>
+      window.setTimeout(() => {
+        if (wanted?.serverId !== id) return;
+        const { route } = wanted;
+        wanted = null;
+        run.current(route);
+      }, 0);
+    look();
+    wantedBy.add(look);
+    return () => void wantedBy.delete(look);
+  }, [id]);
+}
+
 /**
  * Hosts a stack of media-server pages over a root page (a server's home, the
  * hybrid home): opening an item pushes its page; back (the button, Backspace,
@@ -59,7 +90,7 @@ export function routeFor(item: MSItem): MSRoute {
  * mounted, hidden): page effects such as the dark theme follow it. */
 const MSVisibleContext = createContext(true);
 
-export const MSStack: React.FC<{ root: React.ReactNode; render: (r: MSRoute) => React.ReactNode; resetKey?: string }> = ({ root, render, resetKey }) => {
+export const MSStack: React.FC<{ root: React.ReactNode; render: (r: MSRoute) => React.ReactNode; resetKey?: string; serverId?: string }> = ({ root, render, resetKey, serverId }) => {
   const [stack, setStack] = useState<MSRoute[]>([]);
   // Where each level was scrolled to (index 0: the root), so back returns
   // to the same place. Pages under the top stay mounted (hidden): going
@@ -77,6 +108,7 @@ export const MSStack: React.FC<{ root: React.ReactNode; render: (r: MSRoute) => 
     }),
     [stack.length],
   );
+  useWanted(serverId, nav.push);
   useBack(nav.back, stack.length > 0);
   // A new page starts at the top; going back restores where that level was.
   const depthSeen = useRef(-1);

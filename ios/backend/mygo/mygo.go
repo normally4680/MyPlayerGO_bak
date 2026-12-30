@@ -6,6 +6,10 @@
 //
 // ios/backend/go.mod puts it in mygo's place; the Windows and macOS apps
 // never see it.
+//
+// The names of its types, fields and constants and the signatures of its
+// functions are those of mygo v0.10.0, which is under the MIT License (LICENSE
+// in this folder); what the functions do here is our own.
 package mygo
 
 import (
@@ -359,6 +363,15 @@ func (*Tray) Destroy()                    {}
 type ScreenModule struct{}
 
 func (ScreenModule) CursorScreenPoint() Point { return Point{} }
+
+// Display is a screen of a computer.
+type Display struct {
+	WorkArea    Rectangle
+	ScaleFactor float64
+}
+
+// DisplayMatching: there are no windows to be on one.
+func (ScreenModule) DisplayMatching(Rectangle) Display { return Display{} }
 
 var Screen ScreenModule
 

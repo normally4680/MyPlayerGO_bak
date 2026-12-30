@@ -228,7 +228,48 @@ Good to know about `UITabBarController` (iOS 27.2): every tab at the root needs 
 - SMB: main counts a server's credits, and takes an encrypted connection that is lost again and again for a server that stands fewer. The phone ends its connections itself after a change of network: once is no sign (`TestDropConnectionsKeepsSpeed`).
 - `PlaybackProofTests.testPlaysWhileBrowsing`: folders read while a large film plays and is moved about in.
 
+## Cloud drives
+
+The drives are opened in the app (`internal/clouddrive`), without OpenList. The desktop keeps OpenList.
+
+- To the app a drive stays a WebDAV server at `quark-….drive.invalid`; `drives.Inside` answers for it. History, scraping, downloads, search and the home page know nothing of it. Read only: nothing is written to a drive, so it can't hold a cloud account.
+- 夸克 and UC: a code (`uop.quark.cn`, `api.open.uc.cn`) or, on the phone, the drive's own page for phones, which posts a ticket. The sign-in is in `data/drives/signins.json`, nowhere else: not in the state, an export, the account sync or a log.
+- 115: a code only, signed in as a kind of device few people use (`SignInAs`). On the phone the code can be saved to Photos, from where 115's app reads it. Links are bound to the user agent; 500 ms between questions.
+- 百度: its page asks to allow OpenList, whose service (`api.oplist.org`, as on the desktop) turns the answer into tokens and renews them.
+- 迅雷 and PikPak are one service (`xbase.go`): a code (`/v1/auth/device/code`), no password. 迅雷's is read by its app only; PikPak's is a page, which the phone opens in the app (`SFSafariViewController`: Google's sign-in works there). A code nobody confirmed runs out by our clock, the service never says so.
+- 天翼 as its app for televisions speaks (`tianyi.go`): the code is a page for phones, too. 123 (`pan123.go`): the code is read by 123's app or WeChat; its token can't be renewed, and one signs in again when it ends.
+- 阿里 (`aliyun.go`) goes through OpenList's service as on the desktop (`oplist.go`, shared with 百度), by a code of the drive's app, and shows 资源库; the choice of 备份文件 is the desktop's only. It may allow one connection to files at once: when it refuses another, the one read from longest ago is closed, and whoever reads it goes on with a new one.
+- Nobody of us has an account with any of them: what comes after a real confirmation has only been tried against look-alikes (`internal/clouddrive/*_test.go`, the lab).
+- A film is read over one connection from where it begins to its end, at most two at once (`internal/vfs/hostdrive.go`). It goes on with a new link after a break. A folder is asked for at most every 20 s. The covers of folders (`FolderCovers`) give way to a folder that is opened, one look at a time: on 123 and 115, whose questions keep a distance, it took over 4 s otherwise, now about 1 s in the lab.
+- Kinds only the desktop opens say so.
+- `lab.sh start drives`: a look-alike of the services over the lab's films, with links that run out, breaks and signing out (`/control`). Tests: `DriveTests` , `internal/clouddrive`, `hostdrive_test.go`.
+- Never tried with a real account: everything after a code was scanned or a number confirmed. UC's address in the code comes from no page of theirs.
+- With a real account: the page on the phone; a film of 20 GB or more, its start and jumps; whether one connection is fast enough for it (the desktop's OpenList uses three); ten minutes in the background, paused; the next day; a download; whether the sign-in on the computer lives on beside it.
+
+## 飞牛影视, Trakt, Bangumi, 日历, 自定义刮削源, 模糊成人海报 (28 December)
+
+The Go side is the desktop's, from v0.2.3.
+
+- 飞牛影视 is a media server like the others (`ServerKind.feiniu`): add, edit, wall, films, shows, playing, what was watched. A server that came from the computer shows as what it is. It sorts by name, added, premiere and rating only: other orders aren't offered.
+- Its films come through the gateway at an address without an extension. The backend takes a film whose tracks are all sound for music, and left it out of Trakt and of skipping: `PlayerSession.report` names the picture's track, too.
+- Trakt and Bangumi (`Shared/Core/Account/WatchAccount.swift`, a page each under 账户): Trakt by a code; Bangumi by an access token. State, sign-out, the switch for media servers. What is played is recorded by the backend from the player's state. The sign-ins are the backend's files (`accounts/<id>/trakt|bangumi`), they stay there.
+- 日历 (`Shared/Core/Library/CalendarStore.swift`): the week, 在看 for somebody signed in to Bangumi, a show's page with its episodes, playing what is here. In 我的 a row of today's; `myplayergo://calendar`.
+- 自定义刮削源 (`Shared/Core/Settings/OwnSources.swift`): below the usual ones in 资料来源: add, test, edit, switch, order, remove. One that refuses isn't kept. They can be picked in 修正匹配, whose search asks them too when no source is chosen, as on the desktop.
+- 模糊成人海报 (`Shared/Design/Veil.swift`): pictures whose address the backend marked are shown out of focus in `RemoteImage` and the home page's large pictures; a film's own page (`DetailPage`) shows them as they are. Tickets and the picture on the lock screen aren't blurred.
+- `lab.sh start online`: look-alikes of 飞牛影视, Trakt, Bangumi and a source of one's own (`testlab/cmd/onlinelab`); `HostOnlineLab` points the backend at them; only `DebugSetup` calls it, and it takes an address of this computer only. Tests: `FeiniuTests`, `WatchingTests`, `CalendarTests`, `OwnSourceTests` .
+- Never tried with a real account, a real 飞牛 server or MetaTube: any of it.
+
+## On v0.2.4 of the desktop (29 December)
+
+- Merged without conflicts; the types are generated anew. What a PC set and the phone doesn't show stays (`ServerTests.testKeepsWhatAPCSet`): that needs the generated types to know every setting, so `gen-api.sh` after each merge.
+- Emby's play session (#60) is made where it is reported, so the phone has it, too (`TestHostReportsWithASession`).
+- 资料存到影片旁 is never done by the phone, even when the configuration of a PC that has it on is imported (`newNfoQueue`).
+- A subtitle of a media server may have 128 MB here, 256 on a PC: read by the engine and by libass it takes seven times its size for a moment.
+- Not on the phone: the server's own previews over the progress bar, the opacity of subtitle text, the calendar's regions.
+
 ## Open
+
+- Fixed after v0.2.2 (issue 62): a folder picked in 这台设备 or on the 欢迎页 was played as a film. `fileImporter` sets `isPresented` to false before it hands over what was picked: what the picker is for never hangs on that binding. `SourcesTests.testPicksAFolder…` go through the system's picker.
 
 - `LiveTests/testPlays` on a phone waits up to four minutes and fails in about one of three runs since the tabs are UIKit's (never in six runs before): the fading of the list's refresh ring under the open player doesn't end, and XCTest waits for it. The app is idle meanwhile (seen with `lldb` and `sample`), nothing of it shows.
 - Six of the `LiveTests` are written for a phone and fail on the iPad, before the new tabs too.
@@ -241,4 +282,4 @@ Good to know about `UITabBarController` (iOS 27.2): every tab at the root needs 
 - A Keychain key around the backend's data.
 - Not looked at: the small iPhone lying down, large text on the iPad, the pointer, single frames of the transitions; TVmaze when matching by hand.
 - Shared with the desktop and still wrong there: who waited for a sign-in that failed tries again, one after the other.
-- Infuse has and we don't: Trakt, widgets, Spotlight and Shortcuts, collections and people for files, a choice of posters, trailers.
+- Infuse has and we don't: widgets, Spotlight and Shortcuts, collections and people for files, a choice of posters, trailers.

@@ -36,10 +36,96 @@ func audioOutArgs(s store.SoftwareSettings) []string {
 	if s.AudioPassthrough {
 		args = append(args, "--audio-spdif="+spdifCodecs())
 	}
+	if canExclusive && s.AudioExclusive {
+		args = append(args, "--audio-exclusive=yes")
+	}
 	if l := channelLayouts[s.AudioChannels]; l != "" {
 		args = append(args, "--audio-channels="+l)
 	}
 	return args
+}
+
+// canExclusive: the sound may take a device for itself, past the system's
+// mixer (WASAPI). Nothing else is heard from it meanwhile.
+const canExclusive = runtime.GOOS == "windows"
+
+// ApplyExclusive gives mpv 独占模式 as set.
+func (c *Controller) ApplyExclusive() {
+	on := canExclusive && c.store.Snapshot().Settings.AudioExclusive
+	c.mu.Lock()
+	c.exclusive, c.exclusiveOff, c.dirty = on, false, true
+	c.sound.tries, c.sound.next = 0, time.Time{}
+	c.mu.Unlock()
+	_ = c.send("set_property", "audio-exclusive", on)
+	c.flushNow()
+}
+
+// soundWatch brings back the sound mpv gave up. When a device can't be
+// opened (another program has it for itself, or it refuses 独占模式), mpv
+// drops the track and plays on in silence for good.
+type soundWatch struct {
+	path  string
+	last  int // the track that played
+	looks int // in a row without a track
+	tries int
+	next  time.Time
+}
+
+// soundTries: each try holds the picture up for a moment, so they get rarer
+// (5, 10, 20 … seconds apart) and end.
+const soundTries = 7
+
+// look says whether to choose a track again, and which (0: mpv's choice).
+// off: the user chose none.
+func (w *soundWatch) look(path string, aid int, tracks []TrackInfo, off bool, now time.Time) (id int, again bool) {
+	if path != w.path {
+		*w = soundWatch{path: path}
+	}
+	if aid > 0 {
+		// Back, when it lasts: a try that fails shows its track for a moment.
+		if w.last, w.looks = aid, 0; now.After(w.next) {
+			w.tries = 0
+		}
+		return 0, false
+	}
+	if off || !slices.ContainsFunc(tracks, func(t TrackInfo) bool { return t.Type == "audio" }) {
+		w.looks = 0
+		return 0, false
+	}
+	if w.looks++; w.looks < 2 || w.tries >= soundTries || now.Before(w.next) {
+		return 0, false
+	}
+	w.next = now.Add(5 * time.Second << w.tries)
+	w.tries++
+	return w.last, true
+}
+
+// watchSound is called about every 0.7 s.
+func (c *Controller) watchSound() {
+	c.mu.Lock()
+	s := &c.snap
+	if !s.Running || !s.Playing || s.Loading || s.Image || c.currentReq.BlurayMenu || c.cmdc == nil {
+		c.mu.Unlock()
+		return
+	}
+	cc := c.cmdc
+	id, again := c.sound.look(s.Path, s.AudioID, s.Tracks, c.soundOff, time.Now())
+	share := again && c.exclusive && !c.exclusiveOff
+	if share {
+		c.exclusiveOff, c.dirty = true, true
+	}
+	c.mu.Unlock()
+	if !again {
+		return
+	}
+	if share {
+		_, _ = cc.call(2*time.Second, "set_property", "audio-exclusive", false)
+	}
+	if id > 0 {
+		_, _ = cc.call(2*time.Second, "set_property", "aid", id)
+	} else {
+		_, _ = cc.call(2*time.Second, "set_property", "aid", "auto")
+	}
 }
 
 // channelLayouts are the layouts mpv may send for each choice of 声道: the

@@ -64,6 +64,29 @@ func dimColor(hex string, f float64) string {
 	return fmt.Sprintf("#%02X%02X%02X", ch(v>>16&0xFF), ch(v>>8&0xFF), ch(v&0xFF))
 }
 
+// textAlpha is an alpha byte (00 opaque .. FF clear) under the style's
+// opacity of the text; base is the part's own.
+func textAlpha(sub store.SubtitleStyleSettings, base int) int {
+	if op := sub.TextOpacity; op > 0 && op < 100 {
+		return 255 - int(math.Round(float64(255-base)*float64(op)/100))
+	}
+	return base
+}
+
+// faded is a #RRGGBB colour with the text's opacity, as mpv takes it.
+func faded(sub store.SubtitleStyleSettings, hex string) string {
+	a := textAlpha(sub, 0)
+	if a == 0 || len(hex) != 7 {
+		return hex
+	}
+	return fmt.Sprintf("#%02X%s", 255-a, hex[1:])
+}
+
+// textColorOpt is mpv's sub-color.
+func textColorOpt(sub store.SubtitleStyleSettings, targetPeak float64) string {
+	return faded(sub, dimColor(subColor(sub.TextColor, "#FFFFFF"), textDim(sub, targetPeak)))
+}
+
 func subColor(v, fallback string) string {
 	if len(v) == 7 && v[0] == '#' {
 		if _, err := strconv.ParseUint(v[1:], 16, 32); err == nil {
@@ -99,7 +122,7 @@ func mpvAssOverrideValue(scope string) string {
 
 // shadowColor is the drop shadow's colour: black at 60%, soft enough to
 // read as depth rather than a second outline.
-const shadowColor = "#99000000"
+const shadowAlpha = 0x66
 
 func fontSize(sub store.SubtitleStyleSettings) float64 {
 	if sub.FontSize <= 0 {
@@ -165,7 +188,7 @@ func textStyleOpts(sub store.SubtitleStyleSettings, targetPeak float64) [][2]str
 	}
 	// The background box: one translucent box per line in the back colour
 	// (the outline width becomes its padding, the shadow is dropped).
-	border, back := "outline-and-shadow", shadowColor
+	border, back := "outline-and-shadow", fmt.Sprintf("#%02X000000", 255-textAlpha(sub, shadowAlpha))
 	if sub.Background {
 		border = "background-box"
 		back = fmt.Sprintf("#%02X000000", 255-boxAlpha(sub))
@@ -175,8 +198,8 @@ func textStyleOpts(sub store.SubtitleStyleSettings, targetPeak float64) [][2]str
 		{"sub-font", subFont(sub)},
 		{"sub-font-size", fmt.Sprintf("%.1f", fontSize(sub))},
 		{"sub-scale", fmt.Sprintf("%.2f", globalScale(sub))},
-		{"sub-color", dimColor(subColor(sub.TextColor, "#FFFFFF"), textDim(sub, targetPeak))},
-		{"sub-outline-color", subColor(sub.OutlineColor, "#000000")},
+		{"sub-color", textColorOpt(sub, targetPeak)},
+		{"sub-outline-color", faded(sub, subColor(sub.OutlineColor, "#000000"))},
 		{"sub-border-style", border},
 		{"sub-outline-size", fmt.Sprintf("%.2f", outline)},
 		{"sub-shadow-offset", fmt.Sprintf("%.2f", shadow)},
@@ -411,9 +434,9 @@ func (c *Controller) drawOwnText(text string) {
 		sy = 100
 	}
 	font := strings.NewReplacer("\\", "", "}", "", "{", "").Replace(subFont(st))
-	tags := fmt.Sprintf(`{\an2\pos(%.0f,%.0f)\fn%s\fs%.1f\b%d\i%d\bord%.2f\shad%.2f\1c&H%s&\3c&H%s&\4c&H000000&\4a&H66&\fscx%d\fscy%d\fsp%.1f}`,
+	tags := fmt.Sprintf(`{\an2\pos(%.0f,%.0f)\fn%s\fs%.1f\b%d\i%d\bord%.2f\shad%.2f\1c&H%s&\3c&H%s&\1a&H%02X&\3a&H%02X&\4c&H000000&\4a&H%02X&\fscx%d\fscy%d\fsp%.1f}`,
 		resX/2, y, font, fontSize(st)*globalScale(st), b2i(st.Bold), b2i(st.Italic), outline, shadow,
-		bgr(st.TextColor, "#FFFFFF"), bgr(st.OutlineColor, "#000000"), sx, sy, st.LetterSpacing)
+		bgr(st.TextColor, "#FFFFFF"), bgr(st.OutlineColor, "#000000"), textAlpha(st, 0), textAlpha(st, 0), textAlpha(st, shadowAlpha), sx, sy, st.LetterSpacing)
 	_ = c.send(map[string]any{
 		"name": "osd-overlay", "id": ownTextOverlay, "format": "ass-events",
 		"data": tags + ownLineASS(text), "res_x": int(resX), "res_y": int(resY), "z": 0,
@@ -687,7 +710,7 @@ func renderASS(cues []textCue, sub store.SubtitleStyleSettings) string {
 	marginV := int(math.Round(float64(100-sub.VerticalPos) * 7.2))
 	// BorderStyle 4 is libass' background box (one box per line in the back
 	// colour, padded by the outline width), as mpv's background-box.
-	borderStyle, back := 1, "&H66000000"
+	borderStyle, back := 1, fmt.Sprintf("&H%02X000000", textAlpha(sub, shadowAlpha))
 	if sub.Background {
 		borderStyle, back = 4, fmt.Sprintf("&H%02X000000", boxAlpha(sub))
 		outline, shadow = boxPadding, 0
@@ -697,7 +720,7 @@ func renderASS(cues []textCue, sub store.SubtitleStyleSettings) string {
 	b.WriteString("[Script Info]\nScriptType: v4.00+\nPlayResX: 1280\nPlayResY: 720\nScaledBorderAndShadow: yes\nWrapStyle: 0\n\n")
 	b.WriteString("[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n")
 	fmt.Fprintf(&b, "Style: Default,%s,%.1f,%s,%s,%s,%s,%d,%d,0,0,%d,%d,%.1f,0,%d,%.2f,%.2f,2,40,40,%d,1\n\n",
-		font, fontSize(sub), assColor(sub.TextColor, 0), assColor(sub.TextColor, 0), assColor(sub.OutlineColor, 0), back,
+		font, fontSize(sub), assColor(sub.TextColor, textAlpha(sub, 0)), assColor(sub.TextColor, textAlpha(sub, 0)), assColor(sub.OutlineColor, textAlpha(sub, 0)), back,
 		b2i(sub.Bold), b2i(sub.Italic), scaleX, scaleY, sub.LetterSpacing, borderStyle, outline, shadow, max(0, marginV))
 	b.WriteString("[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n")
 	for _, c := range cues {

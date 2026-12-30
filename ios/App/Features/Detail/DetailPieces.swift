@@ -51,12 +51,6 @@ struct ChipFlow: View {
     }
 }
 
-struct PersonTile: Identifiable, Hashable {
-    var id: String
-    var name: String, role: String, image: String
-    var route: Route?
-}
-
 /// The faces of the cast and crew.
 struct PeopleShelf: View {
     let people: [PersonTile]
@@ -145,68 +139,28 @@ struct FactRows: View {
     }
 }
 
+extension FactRows {
+    init(_ facts: [Fact], router: Router, layout: DetailLayout) {
+        self.init(rows: facts.map { f in Row(label: f.label, values: f.values.map { v in (v.0, v.1.map { r in { router.push(r) } }) }) }, layout: layout)
+    }
+}
+
 /// What the file is made of, in four lines of one panel, however many tracks
 /// it has; a press shows every one of them with all that is known.
 struct MediaInfoSection: View {
-    struct Card: Identifiable { var id: String, title: String, tag = "", rows: [(String, String)] }
-    /// One line: what counts most, the rest smaller below, how many there are.
-    struct Line: Identifiable { var id: String, icon: IconName, label: String, main: String, more: [String] = [], count = 0 }
-    let name: String
-    var cards: [Card]
-    var lines: [Line] = []
+    let info: MediaInfo
     let layout: DetailLayout
     var target: MediaInfoTarget?
     @Environment(Router.self) private var router: Router?
 
-    init(source: API.MSSource, layout: DetailLayout, target: MediaInfoTarget? = nil) {
-        self.layout = layout; self.target = target
-        name = source.path.split { $0 == "/" || $0 == "\\" }.last.map(String.init) ?? source.name
-        func all(_ type: String) -> [(offset: Int, element: API.MSStream)] { Array(source.streams.filter { $0.type == type }.enumerated()) }
-        cards = [Card(id: "file", title: L("detail.fileInfo"), rows: [(L("detail.container"), MediaNames.container(source.container)), (L("detail.size"), source.size > 0 ? Bytes.text(source.size) : ""), (L("ms.streamBitrate"), source.bitrate > 0 ? MediaNames.rate(source.bitrate) : "")])]
-        cards += all("Video").map { Card(id: "video\($0.offset)", title: L("ms.streamVideo"), rows: Self.picture($0.element)) }
-        cards += all("Audio").map { Card(id: "audio\($0.offset)", title: MediaNames.track($0.element), tag: $0.element.isDefault ? L("media.flagDefault") : "", rows: Self.sound($0.element)) }
-        let subs = all("Subtitle").map(\.element), sounds = all("Audio").map(\.element)
-        if !subs.isEmpty { cards.append(Card(id: "subtitles", title: L("ms.subtitlesCount", ["count": subs.count]), rows: subs.map { (MediaNames.track($0), MediaNames.trackDetail($0)) })) }
-        if let v = all("Video").first?.element {
-            lines.append(.init(id: "video", icon: .film, label: L("ms.streamVideo"), main: [v.width > 0 ? "\(v.width) × \(v.height)" : "", Self.short(MediaNames.range(v))].filter { !$0.isEmpty }.joined(separator: "  "),
-                               more: [Self.short(MediaNames.video(v.codec, profile: "")), v.bitDepth > 0 ? "\(v.bitDepth) bit" : "", v.frameRate > 0 ? String(format: "%g fps", v.frameRate) : "", v.bitRate > 0 ? MediaNames.rate(v.bitRate) : ""]))
-        }
-        lines += Self.sounds(sounds.map { (MediaNames.track($0), Self.short(MediaNames.audio($0)), Self.short(MediaNames.channels($0.channels, layout: $0.channelLayout)), $0.isDefault) })
-        lines += Self.words(subs.map { PlayerText.language($0.language) ?? MediaNames.track($0) })
-        lines.append(Self.file(MediaNames.container(source.container), source.size, 0, source.bitrate))
-    }
-
-    /// "HEVC (H.265)" is HEVC where there is little room.
-    static func short(_ s: String) -> String { String(s.prefix { $0 != "(" && $0 != "（" }).trimmingCharacters(in: .whitespaces) }
-
-    static func sounds(_ all: [(name: String, codec: String, channels: String, isDefault: Bool)]) -> [Line] {
-        guard let first = all.first(where: \.isDefault) ?? all.first else { return [] }
-        var seen: Set = [first.name], others: [String] = []
-        for t in all where seen.insert(t.name).inserted { others.append(t.name) }
-        return [.init(id: "audio", icon: .audioLines, label: L("detail.audio"), main: [first.codec, first.channels].filter { !$0.isEmpty }.joined(separator: "  "), more: [first.name] + some(others, 2), count: all.count)]
-    }
-
-    /// Subtitles by their languages, each once.
-    static func words(_ all: [String]) -> [Line] {
-        guard !all.isEmpty else { return [] }
-        var seen = Set<String>()
-        let names = all.filter { seen.insert($0).inserted }
-        return [.init(id: "subtitles", icon: .subtitles, label: L("detail.subtitles"), main: names.prefix(2).joined(separator: "  "), more: some(Array(names.dropFirst(2)), 4), count: all.count)]
-    }
-
-    static func file(_ container: String, _ size: Int, _ length: Double, _ rate: Int) -> Line {
-        .init(id: "file", icon: .fileVideo, label: L("detail.fileInfo"), main: [size > 0 ? Bytes.text(size) : "", rate > 0 ? MediaNames.rate(rate) : ""].filter { !$0.isEmpty }.joined(separator: "  "),
-              more: [container, length > 0 ? PlayerText.time(length) : ""])
-    }
-
-    private static func some(_ l: [String], _ n: Int) -> [String] { l.count > n + 1 ? l.prefix(n) + ["+\(l.count - n)"] : l }
+    init(_ info: MediaInfo, layout: DetailLayout, target: MediaInfoTarget? = nil) { self.info = info; self.layout = layout; self.target = target }
 
     var body: some View {
         let action: (() -> Void)? = target == nil ? nil : { open() }
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
                 SectionTitle(L("detail.mediaInfo"), action: action)
-                if !name.isEmpty { Text(verbatim: name).font(.footnote).foregroundStyle(.ink3).lineLimit(2).textSelection(.enabled) }
+                if !info.name.isEmpty { Text(verbatim: info.name).font(.footnote).foregroundStyle(.ink3).lineLimit(2).textSelection(.enabled) }
             }
             Button { open() } label: {
                 panel.background(.white.opacity(0.06), in: .rect(cornerRadius: 18, style: .continuous)).contentShape(.rect(cornerRadius: 18))
@@ -218,7 +172,7 @@ struct MediaInfoSection: View {
     }
 
     @ViewBuilder private var panel: some View {
-        let shown = lines.filter { l in !l.main.isEmpty || l.more.contains { !$0.isEmpty } }
+        let shown = info.lines.filter { l in !l.main.isEmpty || l.more.contains { !$0.isEmpty } }
         let half = (shown.count + 1) / 2
         if layout.isWide {
             HStack(alignment: .top, spacing: 0) {
@@ -232,7 +186,7 @@ struct MediaInfoSection: View {
 
     private func open() { if let target { router?.sheet = .mediaInfo(target) } }
 
-    private func column(_ l: [Line]) -> some View {
+    private func column(_ l: [MediaInfo.Line]) -> some View {
         VStack(spacing: 0) {
             ForEach(l) { x in
                 if x.id != l.first?.id { Rectangle().fill(.white.opacity(0.08)).frame(height: 0.5).padding(.leading, 52) }
@@ -242,7 +196,7 @@ struct MediaInfoSection: View {
         .frame(maxWidth: .infinity, alignment: .top)
     }
 
-    private func row(_ x: Line) -> some View {
+    private func row(_ x: MediaInfo.Line) -> some View {
         HStack(alignment: .top, spacing: 14) {
             Icon(x.icon, size: 22).foregroundStyle(.ink2).frame(width: 24)
             VStack(alignment: .leading, spacing: 3) {
@@ -258,23 +212,6 @@ struct MediaInfoSection: View {
         .padding(.horizontal, 14).padding(.vertical, 13)
         .accessibilityElement(children: .combine)
         .accessibilityLabel([x.label, x.main].joined(separator: " ") + " " + x.more.joined(separator: " "))
-    }
-
-    private static func picture(_ s: API.MSStream) -> [(String, String)] {
-        [(L("ms.streamCodec"), MediaNames.video(s.codec, profile: s.profile)),
-         (L("ms.streamRes"), s.width > 0 ? "\(s.width) × \(s.height)" : ""),
-         (L("ms.streamRange"), MediaNames.range(s)),
-         (L("ms.streamAspect"), Feature.ratio(s.width, s.height)?.label ?? "16:9"),
-         (L("ms.streamBitDepth"), s.bitDepth > 0 ? "\(s.bitDepth) bit" : ""),
-         (L("ms.streamGamut"), s.colorPrimaries.isEmpty ? "" : MediaNames.gamut(s.colorPrimaries)),
-         (L("ms.streamFps"), s.frameRate > 0 ? String(format: "%g fps", s.frameRate) : ""),
-         (L("ms.streamBitrate"), s.bitRate > 0 ? MediaNames.rate(s.bitRate) : "")]
-    }
-
-    private static func sound(_ s: API.MSStream) -> [(String, String)] {
-        [(L("ms.streamCodec"), MediaNames.audio(s)), (L("ms.streamChannels"), MediaNames.channels(s.channels, layout: s.channelLayout)),
-         (L("ms.streamSampleRate"), s.sampleRate > 0 ? String(format: "%g kHz", Double(s.sampleRate) / 1000) : ""),
-         (L("ms.streamBitrate"), s.bitRate > 0 ? MediaNames.rate(s.bitRate) : "")]
     }
 }
 
@@ -334,6 +271,8 @@ struct EpisodeRow<M: View>: View {
     var progress = 0.0
     var watched = false
     var isNext = false
+    /// Nothing there to play: the picture alone.
+    var canPlay = true
     let play: () -> Void
     let open: () -> Void
     @ViewBuilder let menu: () -> M
@@ -347,9 +286,10 @@ struct EpisodeRow<M: View>: View {
             Button(action: play) {
                 Artwork(image: image, shape: .thumb, icon: .tv, progress: progress, watched: watched, radius: 10)
                     .frame(width: stacked ? nil : 148)
-                    .overlay { PlayMark() }
+                    .overlay { if canPlay { PlayMark() } }
+                    .opacity(canPlay ? 1 : 0.55)
             }
-            .buttonStyle(PressStyle())
+            .buttonStyle(PressStyle()).allowsHitTesting(canPlay)
             .accessibilityLabel(L("detail.playAria", ["title": title]))
             Button(action: open) {
                 VStack(alignment: .leading, spacing: 4) {

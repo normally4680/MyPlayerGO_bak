@@ -463,10 +463,10 @@ func fnReadSub(ctx context.Context, srv store.MountServer, guid string) ([]byte,
 		if err := fnNoFile(resp); err != nil {
 			return err
 		}
-		if b, err = io.ReadAll(io.LimitReader(resp.Body, serverSubMax+1)); err != nil {
+		if b, err = io.ReadAll(io.LimitReader(resp.Body, ServerSubMax+1)); err != nil {
 			return err
 		}
-		if len(b) == 0 || len(b) > serverSubMax {
+		if len(b) == 0 || len(b) > ServerSubMax {
 			return fmt.Errorf("subtitle of %d bytes", len(b))
 		}
 		return nil

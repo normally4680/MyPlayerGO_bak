@@ -219,6 +219,8 @@ type pxPart struct {
 	Size      pxInt      `json:"size"`
 	Container string     `json:"container"`
 	Stream    []pxStream `json:"Stream"`
+	// Indexes names the preview pictures the server made ("sd").
+	Indexes string `json:"indexes"`
 }
 
 type pxMedia struct {

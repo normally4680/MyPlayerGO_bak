@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/store"
 )
@@ -43,5 +44,56 @@ func TestChannels(t *testing.T) {
 		if !IsChannels(m) || !strings.HasSuffix(l, "stereo") {
 			t.Error(m, l)
 		}
+	}
+}
+
+// A track mpv dropped is chosen again, ever more rarely; one the user turned
+// off isn't, nor is a film without sound asked for one.
+func TestSoundWatch(t *testing.T) {
+	audio := []TrackInfo{{Type: "video", ID: 1}, {Type: "audio", ID: 1}, {Type: "audio", ID: 3}}
+	var w soundWatch
+	now := time.Unix(1e9, 0)
+	look := func(aid int, tr []TrackInfo, off bool) (int, bool) {
+		now = now.Add(700 * time.Millisecond)
+		return w.look("a.mkv", aid, tr, off, now)
+	}
+	for range 5 {
+		if _, again := look(0, audio[:1], false); again {
+			t.Fatal("a silent film")
+		}
+		if _, again := look(0, audio, true); again {
+			t.Fatal("turned off by the user")
+		}
+	}
+	look(3, audio, false)
+	if _, again := look(0, audio, false); again {
+		t.Fatal("after one look")
+	}
+	if id, again := look(0, audio, false); !again || id != 3 {
+		t.Fatalf("lost: %d %v", id, again)
+	}
+	n := 1
+	for range 3000 { // 35 minutes without a device; each try shows its track once
+		if _, again := look(0, audio, false); again {
+			n++
+			look(3, audio, false)
+		}
+	}
+	if n != soundTries {
+		t.Errorf("%d tries", n)
+	}
+	for range 3 {
+		look(3, audio, false)
+	}
+	look(0, audio, false)
+	if _, again := look(0, audio, false); !again {
+		t.Error("lost again after it was back")
+	}
+	w.look("b.mkv", 0, audio, false, now)
+	if id, again := w.look("b.mkv", 0, audio, false, now); !again || id != 0 {
+		t.Errorf("a film that began without a device: %d %v", id, again)
+	}
+	if a := audioOutArgs(store.SoftwareSettings{AudioExclusive: true}); len(a) == 1 != canExclusive {
+		t.Error(a)
 	}
 }

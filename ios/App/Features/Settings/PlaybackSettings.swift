@@ -89,12 +89,6 @@ struct SeekRow: View {
     private func name(_ n: Int) -> String { n > 0 ? L("settings.playback.seekSeconds", ["n": n]) : L("settings.playback.seekKeyframe") }
 }
 
-enum TrackLanguages {
-    static let all = ["orig", "zh-Hans", "zh-Hant", "yue", "en", "ja", "ko", "fr", "de", "es", "it", "ru", "th", "pt"]
-    static func name(_ id: String) -> String { all.contains(id) ? L("media.langs.\(id)") : id }
-    static func summary(_ ids: [String]) -> String { ids.isEmpty ? L("settings.playback.followFileDefault") : ids.map(name).joined(separator: L("common.listSep")) }
-}
-
 /// Preferred languages in their order: drag, remove, add.
 struct LanguageOrder: View {
     let title: String

@@ -8,18 +8,19 @@ Rules for everybody who works on `ios/`. The owner settled them; they are not up
 | --- | --- |
 | `ios/backend` | Go module of its own: the desktop app's services (`internal/service`, `internal/vfs` …) as a C archive. `mygo/` stands in for mygo. |
 | `ios/Packages/PlayerEngine` | Swift package: the `PlaybackEngine` protocol and its AetherEngine implementation. The only place that imports AetherEngine. |
-| `ios/App` | The SwiftUI app. `Core/` bridge, models, stores; `Design/` theme, icons, shared views; `Features/<Name>/` one folder per area. |
+| `ios/Shared` | What the app is made of: `Core/` bridge, models, stores, playback; `Design/` colours, icons, movements, pictures; `Player/` subtitles; `Resources/` texts, icons. It doesn't know the app: downloads and files of the device it is told of when the app starts. |
+| `ios/App` | The iPhone and iPad app: `Core/` downloads, folders and files of the device; `Design/` its shared views; `Features/<Name>/` one folder per area. |
 | `ios/Tests`, `ios/UITests` | Unit tests, XCUITest flows. |
 | `ios/scripts` | Building, dependencies, IPA, install. |
 | `ios/patches` | Patches of the dependencies, kept apart (AetherEngine is LGPL). |
 
-Xcode's synchronized folders are used: a new file in `ios/App` belongs to the app without touching the project.
+Xcode's synchronized folders are used: a new file in `ios/App` or `ios/Shared` belongs to the app without touching the project.
 
 Swift 6 toolchain, Swift 5 language mode with `@MainActor` as default isolation in the app, `@Observable` stores, async/await, SwiftUI first (UIKit where SwiftUI can't). Minimum iOS 26. iPhone first, iPad along with it.
 
 ## Text
 
-- Chinese is the first language, English and Traditional Chinese (Taiwanese terms) complete. Every string goes through `L("key")` (tables in `App/Core/Strings`), and says the same as the desktop's `frontend/src/i18n` where that has it.
+- Chinese is the first language, English and Traditional Chinese (Taiwanese terms) complete. Every string goes through `L("key")` (tables in `Shared/Resources/Strings`), and says the same as the desktop's `frontend/src/i18n` where that has it.
 - Never the middle dot 「·」 as a separator (in either language). Use a gap, a line break, or separate views.
 - No text that explains, reassures or describes what happens behind the scenes. A label, a value, an error that says what to do.
 - Media information uses full names (Dolby Vision Profile 5, HEVC (H.265), Dolby Digital Plus (E-AC-3) + Dolby Atmos). Short forms only on badges.

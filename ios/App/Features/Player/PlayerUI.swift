@@ -342,36 +342,10 @@ final class PlayerUI {
         }
     }
 
-    enum Sleep: Hashable { case minutes(Int), end }
     /// 睡眠定时器, and when it ends.
-    var sleep: Sleep? { session.stopsAfterThis ? .end : timer }
-    private var timer: Sleep?
-    private(set) var sleepsAt: Date?
-    @ObservationIgnored private var sleeping: Task<Void, Never>?
-
-    func setSleep(_ new: Sleep?) {
-        sleeping?.cancel()
-        timer = new == .end ? nil : new; sleepsAt = nil
-        session.stopsAfterThis = new == .end
-        guard case .minutes(let n) = new else { return }
-        let at = Date.now.addingTimeInterval(Double(n) * 60)
-        sleepsAt = at
-        sleeping = Task {
-            try? await Task.sleep(until: .now + .seconds(at.timeIntervalSinceNow), clock: .continuous)
-            guard !Task.isCancelled else { return }
-            // Quieter and quieter, then a pause.
-            let before = engine.volume
-            for i in stride(from: 1.0, through: 0, by: -0.05) {
-                engine.volume = before * i
-                try? await Task.sleep(for: .milliseconds(250))
-                // Still awake: it plays on as before.
-                if Task.isCancelled { engine.volume = before; return }
-            }
-            engine.pause()
-            engine.volume = before
-            timer = nil; sleepsAt = nil
-        }
-    }
+    var sleep: SleepTimer.Choice? { session.sleepTimer.choice }
+    var sleepsAt: Date? { session.sleepTimer.endsAt }
+    func setSleep(_ new: SleepTimer.Choice?) { session.sleepTimer.set(new) }
 
     // MARK: Moving in time
 

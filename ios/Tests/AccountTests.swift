@@ -155,10 +155,9 @@ final class AccountTests: XCTestCase {
         XCTAssertEqual(now.host, "away.example")
 
         // In the editor the address in use is changed: it stays the second one.
-        var edited = now
-        (edited.host, edited.scheme, edited.port) = ("cdn.example", "https", 0)
-        edited.changeLine(from: now)
-        now = try await b.upsertServer(edited)
+        let draft = ServerDraft(now, isNew: false)
+        (draft.server.host, draft.server.scheme, draft.server.port) = ("cdn.example", "https", 0)
+        now = try await draft.save()
         XCTAssertEqual(now.lines.map(\.host), ["home.example", "cdn.example"])
         XCTAssertEqual(now.lines.map(\.name), ["Home", "Away"])
         XCTAssertEqual(now.host, "cdn.example")

@@ -376,10 +376,23 @@ var local = &http.Transport{
 	ResponseHeaderTimeout: 45 * time.Second,
 }
 
+// Insider opens the drives inside the process, where no other program can
+// run beside the app (iOS, tvOS: package clouddrive).
+type Insider interface {
+	http.RoundTripper
+	Remove(host string)
+}
+
+// Inside is that one, nil where OpenList is.
+var Inside Insider
+
 func (t Transport) RoundTrip(r *http.Request) (*http.Response, error) {
 	host := r.URL.Hostname()
 	if !IsHost(host) {
 		return t.Base.RoundTrip(r)
+	}
+	if Inside != nil {
+		return Inside.RoundTrip(r)
 	}
 	m := Default.Load()
 	if m == nil {

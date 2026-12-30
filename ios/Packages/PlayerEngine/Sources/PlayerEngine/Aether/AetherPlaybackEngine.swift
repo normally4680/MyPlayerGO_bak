@@ -4,6 +4,9 @@ import Combine
 import Foundation
 import MediaPlayer
 import UIKit
+#if os(tvOS)
+import AVKit
+#endif
 
 /// `PlaybackEngine` over AetherEngine.
 @MainActor @Observable
@@ -18,7 +21,12 @@ public final class AetherPlaybackEngine: PlaybackEngine {
     public internal(set) var canSeek = false
 
     public internal(set) var scrub: ScrubState?
+    #if os(tvOS)
+    /// Seen large, from the sofa.
+    public let thumbnails = ThumbnailProvider(width: 480, capacity: 60)
+    #else
     public let thumbnails = ThumbnailProvider()
+    #endif
 
     public internal(set) var audioTracks: [AudioTrack] = []
     public internal(set) var selectedAudioTrack: Int?
@@ -42,6 +50,11 @@ public final class AetherPlaybackEngine: PlaybackEngine {
     public internal(set) var rateRange: ClosedRange<Double> = 0.25...2
 
     // MARK: Settings
+
+    /// The engine stands still until a read is back; see `holdIfStarved`.
+    var starved: Task<Void, Never>?
+    /// It runs again, but nothing has come yet.
+    var isDry = false
 
     var storedRate = 1.0
     public var rate: Double {
@@ -149,6 +162,10 @@ public final class AetherPlaybackEngine: PlaybackEngine {
     public init() throws {
         engine = try AetherEngine()
         engine.nativeAudioSessionActivationEnabled = true
+        #if os(tvOS)
+        // Nothing else sounds in the app, and a receiver would repeat the last of an Atmos film.
+        engine.deactivatesAudioSessionOnStop = true
+        #endif
         engine.ownsVideoNowPlayingSession = true
         engine.ownsVideoNowPlayingCommands = true
         engine.ownsSoftwareNowPlaying = true
@@ -208,6 +225,7 @@ public final class AetherPlaybackEngine: PlaybackEngine {
     /// stored values and in `request`.
     func open(_ loaded: LoadedSource, at position: Double, ticket mine: Int, carrying carry: Carry?) async throws {
         guard var request else { throw CancellationError() }
+        endHold()
         request.felHandling = felHandling
         isOpening = true
         ownFailure = nil
@@ -306,6 +324,11 @@ public final class AetherPlaybackEngine: PlaybackEngine {
         #endif
         o.softwarePathHardwareDecode = true
         o.transcodesVideoForAirPlayReceiver = true
+        #if os(tvOS)
+        // 匹配内容 in the system's settings: whether the television follows the film.
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+        o.matchContentEnabled = windows.first?.avDisplayManager.isDisplayCriteriaMatchingEnabled ?? true
+        #endif
 
         if loaded.isLive {
             o.isLive = true
@@ -335,6 +358,7 @@ public final class AetherPlaybackEngine: PlaybackEngine {
 
     /// Everything that belongs to one film.
     private func resetFilm() {
+        endHold()
         releasePosition()
         foregroundCheck?.cancel()
         playedBeforeFailure = false
@@ -518,7 +542,7 @@ public final class AetherPlaybackEngine: PlaybackEngine {
             return
         } else if engine.needsForegroundVideoRestore {
             Task { try? await rebuild { $0.autoplay = true } }
-        } else {
+        } else if starved == nil {
             engine.play()
             applyRate()
         }
@@ -575,7 +599,8 @@ public final class AetherPlaybackEngine: PlaybackEngine {
     public func seekToLive() async { await engine.seekToLiveEdge() }
 
     public func applyRate() {
-        guard request != nil else { return }
+        // The engine would start to run with it.
+        guard request != nil, starved == nil else { return }
         // 2 for a film, 3 for music. Beyond 2 AVPlayer shows keyframes alone
         // on a phone (the simulator doesn't), which looks like a stuck picture.
         engine.setRate(Float(min(storedRate, Double(engine.maxSupportedRate))))

@@ -1,8 +1,12 @@
 package main
 
 import (
+	"strings"
+
 	"github.com/egoist/mygo"
 
+	"github.com/WhiteBr1ck/MyPlayerGO/internal/clouddrive"
+	"github.com/WhiteBr1ck/MyPlayerGO/internal/service"
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/vfs"
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/winx"
 )
@@ -17,6 +21,8 @@ var extra = map[string]any{
 	"HostDiskCacheSize": HostDiskCacheSize,
 	"HostClearCache":    HostClearCache,
 	"HostTerminate":     HostTerminate,
+	"HostDriveLab":      HostDriveLab,
+	"HostOnlineLab":     HostOnlineLab,
 }
 
 // HostPick answers the next file dialog of a service: pick the file first,
@@ -46,3 +52,18 @@ func HostClearCache() { vfs.ClearHostDiskCache(diskCacheDir()) }
 
 // HostTerminate runs what the desktop app does as it quits.
 func HostTerminate() { mygo.App.WillTerminate() }
+
+// HostDriveLab has the cloud drives opened at a pretended service on this
+// computer: tests (ios/testlab/cmd/drivelab).
+func HostDriveLab(base string) {
+	if strings.HasPrefix(base, "http://127.0.0.1:") {
+		clouddrive.UseLab(base)
+	}
+}
+
+// HostOnlineLab does the same for Trakt and Bangumi (ios/testlab/cmd/onlinelab).
+func HostOnlineLab(base string) {
+	if strings.HasPrefix(base, "http://127.0.0.1:") {
+		service.HostOnlineLab(api, base)
+	}
+}

@@ -228,7 +228,7 @@ final class PictureInPictureController: NSObject, @MainActor AVPictureInPictureC
     var onActivity: ((Bool) -> Void)?
     var onRestore: (() async -> Void)?
     var startsAutomatically = false {
-        didSet { controller?.canStartPictureInPictureAutomaticallyFromInline = startsAutomatically }
+        didSet { applyAutomatic() }
     }
 
     private let log = Logger(subsystem: "io.github.whitebr1ck.myplayergo", category: "pip")
@@ -251,12 +251,19 @@ final class PictureInPictureController: NSObject, @MainActor AVPictureInPictureC
             }
         }
         controller?.delegate = self
-        controller?.canStartPictureInPictureAutomaticallyFromInline = startsAutomatically
+        applyAutomatic()
         possible = controller?.observe(\.isPictureInPicturePossible, options: [.initial]) { [weak self] _, _ in
             Task { @MainActor in self?.update() }
         }
         log.info("controller for \(software != nil ? "software" : layer != nil ? "layer" : "nothing", privacy: .public): made \(self.controller != nil), supported \(AVPictureInPictureController.isPictureInPictureSupported()), automatic \(self.startsAutomatically)")
         update()
+    }
+
+    /// Leaving the app doesn't start it on an Apple TV.
+    private func applyAutomatic() {
+        #if !os(tvOS)
+        controller?.canStartPictureInPictureAutomaticallyFromInline = startsAutomatically
+        #endif
     }
 
     func start() {

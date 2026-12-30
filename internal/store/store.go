@@ -250,7 +250,9 @@ type SubtitleStyleSettings struct {
 	AssOverrideScope string  `json:"assOverrideScope"`
 	DelayMs          int     `json:"delayMs"`
 	// TextColor and OutlineColor are #rrggbb.
-	TextColor    string `json:"textColor"`
+	TextColor string `json:"textColor"`
+	// TextOpacity is the text's, its outline's and shadow's, in percent (0 = 100).
+	TextOpacity  int    `json:"textOpacity,omitempty"`
 	OutlineColor string `json:"outlineColor"`
 	Bold         bool   `json:"bold"`
 	Italic       bool   `json:"italic"`
@@ -322,8 +324,10 @@ type SoftwareSettings struct {
 	CacheSizeMb      int    `json:"cacheSizeMb"`
 	PrefetchThreads  int    `json:"prefetchThreads"`
 	ScraperSource    string `json:"scraperSource"`
-	WriteNfo         bool   `json:"writeNfo"`
-	JavaHomePath     string `json:"javaHomePath"`
+	// WriteNfo never did anything, yet every state holds it switched on:
+	// SaveNfo is the switch.
+	WriteNfo     bool   `json:"writeNfo"`
+	JavaHomePath string `json:"javaHomePath"`
 	// Accent is the accent colour: "graphite" (the default neutral ink),
 	// a preset name, or a #rrggbb colour.
 	Accent string `json:"accent"`
@@ -344,8 +348,8 @@ type SoftwareSettings struct {
 	// PlayerGlass blurs the picture under the full-screen player's buttons
 	// and menus; off, they are only darkened, which costs nothing.
 	PlayerGlass bool `json:"playerGlass,omitempty"`
-	// ScrubPreview shows a frame over the progress bar: "auto" (local files
-	// only, no extra network traffic), "on" or "off".
+	// ScrubPreview shows a frame over the progress bar: "auto" (local files,
+	// and films whose media server has made the pictures), "on" or "off".
 	ScrubPreview string `json:"scrubPreview"`
 	// FrameThumbs makes stills for files without artwork: "auto" (files on
 	// this PC only), "on" or "off".
@@ -391,6 +395,11 @@ type SoftwareSettings struct {
 	// buttons, the arrow keys, J and L), which replaced the two above.
 	SeekForwardSec int `json:"seekForwardSec"`
 	SeekBackSec    int `json:"seekBackSec"`
+	// HoldSpeed is the speed while a seek key is held down (0: 2.5, the
+	// default; -1: off, the key repeats).
+	HoldSpeed float64 `json:"holdSpeed,omitempty"`
+	// CalendarHide are the regions 日历 leaves out (jp, cn, west, other).
+	CalendarHide []string `json:"calendarHide,omitempty"`
 	// ScrapeEnabled matches films on the user's shares with TMDB (needs
 	// TmdbKey, a v3 API key or a v4 read token).
 	ScrapeEnabled bool   `json:"scrapeEnabled"`
@@ -459,6 +468,9 @@ type SoftwareSettings struct {
 	// ScrapeNFOOnline fills what an NFO next to a film lacks (artwork, cast,
 	// story) from the network; off, the NFO is used as it is.
 	ScrapeNFOOnline bool `json:"scrapeNfoOnline"`
+	// SaveNfo writes what was scraped next to the films (NFOs, posters), into
+	// the user's own folders.
+	SaveNfo bool `json:"saveNfo,omitempty"`
 	// ScrapeLanguage is the language of scraped titles and overviews
 	// ("zh-CN", "zh-TW", "zh-HK", "en-US", "ja-JP", "ko-KR"; "" = zh-TW with
 	// the interface in it, zh-CN with any other).
@@ -531,6 +543,8 @@ type SoftwareSettings struct {
 	AudioDevice      string `json:"audioDevice,omitempty"`
 	AudioDeviceName  string `json:"audioDeviceName,omitempty"`
 	AudioPassthrough bool   `json:"audioPassthrough,omitempty"`
+	// AudioExclusive takes the device for itself (WASAPI, Windows only).
+	AudioExclusive bool `json:"audioExclusive,omitempty"`
 	// AudioChannels is 声道: "" (as the device says), "stereo", "5.1", "7.1".
 	AudioChannels string `json:"audioChannels,omitempty"`
 	// RememberSpeed (记住播放速度, this PC's) starts films at PlayerSpeed, the
@@ -572,7 +586,7 @@ type SoftwareSettings struct {
 func (s *SoftwareSettings) KeepPlayerOwn(cur SoftwareSettings) {
 	s.PlayerVolume, s.AudioLeveling = cur.PlayerVolume, cur.AudioLeveling
 	s.AudioDevice, s.AudioDeviceName, s.AudioPassthrough = cur.AudioDevice, cur.AudioDeviceName, cur.AudioPassthrough
-	s.AudioChannels, s.PlayerSpeed = cur.AudioChannels, cur.PlayerSpeed
+	s.AudioChannels, s.PlayerSpeed, s.AudioExclusive = cur.AudioChannels, cur.PlayerSpeed, cur.AudioExclusive
 	s.Danmaku, s.DanmakuServer, s.DanmakuOff = cur.Danmaku, cur.DanmakuServer, cur.DanmakuOff
 	s.SpeechLang, s.SpeechTranslate = cur.SpeechLang, cur.SpeechTranslate
 	s.ScrapeSources, s.ScrapeTokens = cur.ScrapeSources, cur.ScrapeTokens

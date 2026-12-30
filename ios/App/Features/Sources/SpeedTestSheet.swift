@@ -4,15 +4,14 @@ import SwiftUI
 /// How fast this phone reads from a server or a folder of it.
 struct SpeedTestSheet: View {
     let target: SpeedTarget
-    @State private var now = API.SpeedTestProgress()
-    @State private var samples: [Sample] = []
-    @State private var id = 0
+    @State private var test = SpeedTest()
     @State private var run = 0
     @State private var picked: Double?
     @Environment(\.accent) private var accent
 
-    private struct Sample: Identifiable, Hashable { var at: Double, speed: Double; var id: Double { at } }
-    private var isDone: Bool { now.phase == "done" || now.phase == "error" }
+    private var now: API.SpeedTestProgress { test.now }
+    private var samples: [SpeedTest.Sample] { test.samples }
+    private var isDone: Bool { test.isDone }
 
     var body: some View {
         SheetPage(L("servers.speedTest")) {
@@ -32,9 +31,9 @@ struct SpeedTestSheet: View {
                     chart
                     if now.phase == "error" { ErrorLine(now.error.isEmpty ? L("tools.phases.error") : now.error.withoutTrace) }
                     HStack(spacing: 10) {
-                        tile(L("speed.rate"), now.mbps > 0 ? "\(Int((now.mbps * 8.388608).rounded()))" : "—", "Mbps")
-                        tile(L("speed.peak"), now.peakMbps > 0 ? text(now.peakMbps) : "—", "MB/s")
-                        tile(L("tools.latency"), now.latencyMs > 0 ? (now.latencyMs < 10 ? String(format: "%.1f", now.latencyMs) : "\(Int(now.latencyMs.rounded()))") : "—", "ms")
+                        tile(L("speed.rate"), test.rate, "Mbps")
+                        tile(L("speed.peak"), test.peak, "MB/s")
+                        tile(L("tools.latency"), test.latency, "ms")
                     }
                     PrimaryButton(L("tools.retest"), icon: .rotateCw) { run += 1 }.frame(maxWidth: .infinity).disabled(!isDone).opacity(isDone ? 1 : 0.4).motion(.quick, value: isDone).accessibilityIdentifier("speed.again")
                 }
@@ -43,11 +42,11 @@ struct SpeedTestSheet: View {
             .scrollBounceBehavior(.basedOnSize).background(.canvas)
         }
         .presentationDetents([.large])
-        .task(id: run) { await measure() }
-        .onDisappear { Task { try? await Backend.shared.speedTestCancel() } }
+        .task(id: run) { picked = nil; await test.run(target) }
+        .onDisappear { test.stop() }
     }
 
-    private func text(_ v: Double) -> String { v >= 100 ? "\(Int(v.rounded()))" : String(format: "%.1f", v) }
+    private func text(_ v: Double) -> String { SpeedTest.text(v) }
 
     /// One line of six seconds: how evenly it comes.
     private var chart: some View {
@@ -86,23 +85,4 @@ struct SpeedTestSheet: View {
         .padding(12).frame(maxWidth: .infinity, alignment: .leading).background(.raised, in: .rect(cornerRadius: 16, style: .continuous))
         .accessibilityElement(children: .combine)
     }
-
-    private func measure() async {
-        withMotion(.quick) { now = API.SpeedTestProgress(); samples = []; picked = nil }
-        let events = Backend.shared.events(API.Events.speedTest)
-        do { id = try await Backend.shared.speedTestStart(target.server, path: target.path, isFile: target.isFile) } catch { now.phase = "error"; now.error = error.localizedDescription; return }
-        var last = (bytes: 0, ms: 0)
-        for await p in events where p.id == id {
-            withMotion(.quick) { now = p }
-            if p.phase == "reading" || p.phase == "done", p.elapsedMs - last.ms >= 200 {
-                // What came since the last look, not the mean so far.
-                samples.append(.init(at: min(6, Double(p.elapsedMs) / 1000), speed: Double(p.bytes - last.bytes) / 1_048_576 / (Double(p.elapsedMs - last.ms) / 1000)))
-                last = (p.bytes, p.elapsedMs)
-            }
-            if p.phase == "done" { Haptics.success(); return }
-            if p.phase == "error" { Haptics.error(); return }
-        }
-    }
 }
-
-struct SpeedTarget: Hashable { var label: String, server: String, path = "/", isFile = false }

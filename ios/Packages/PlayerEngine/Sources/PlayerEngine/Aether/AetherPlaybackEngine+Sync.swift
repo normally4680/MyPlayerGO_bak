@@ -60,7 +60,7 @@ extension AetherPlaybackEngine {
     func sync() {
         guard request != nil else { return }
 
-        if !isOpening, ownFailure == nil {
+        if !isOpening, ownFailure == nil, starved == nil {
             switch engine.state {
             case .playing: set(\.wantsToPlay, true)
             case .paused, .ended: set(\.wantsToPlay, false)
@@ -121,10 +121,11 @@ extension AetherPlaybackEngine {
         if let ownFailure { return .failed(ownFailure) }
         let loading = PlaybackState.loading(wasOpen ? .reopening : Mapping.phase(engine.startupProgress))
         if isOpening { return loading }
+        if starved != nil, engine.state == .paused { return wantsToPlay ? .buffering(progress: nil) : .paused }
         switch engine.playbackPhase {
         case .idle: return engine.needsForegroundVideoRestore ? .paused : loading
         case .loading: return loading
-        case .playing: return .playing
+        case .playing: return isDry ? .buffering(progress: nil) : .playing
         case .paused: return .paused
         case .seeking: return .seeking
         case .rebuffering: return .buffering(progress: engine.rebufferProgress?.fraction)
@@ -195,6 +196,7 @@ extension AetherPlaybackEngine {
         }
 
         updateOrigin()
+        holdIfStarved()
 
         let buffered = max(now, clock.bufferedPosition)
         if abs(buffered - timeline.bufferedPosition) >= 0.5 { timeline.bufferedPosition = buffered }
@@ -210,6 +212,46 @@ extension AetherPlaybackEngine {
             }
         }
         showSubtitles()
+    }
+
+    /// What it decodes itself, the engine reads and times on one thread: while a read
+    /// hangs (a server that is gone) nothing stops its clock. The picture stands, but it
+    /// says it plays, and the time runs on. So the clock is stopped here until the read
+    /// is back, with bytes or with an error, which the engine then finds by itself.
+    private func holdIfStarved() {
+        guard starved == nil, engine.videoRoute == .software else { return }
+        let ahead = engine.clock.bufferedPosition - engine.currentTime
+        if isDry, ahead >= 0.2 || engine.isSeeking {
+            isDry = false
+            scheduleSync()
+        }
+        // The next try after one that failed is known to be one.
+        guard engine.state == .playing, !timeline.isLive, !engine.isSeeking, engine.hasFirstFrameReadyForDisplay, ahead < 0.2,
+              let read = source?.pendingRead, read.seconds > (isDry ? 0.2 : 1) else { return }
+        let mine = ticket
+        starved = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(100))
+                guard let self, mine == self.ticket, !Task.isCancelled else { return }
+                if self.source?.pendingRead?.serial == read.serial { continue }
+                self.starved = nil
+                self.isDry = true
+                if self.wantsToPlay, self.engine.state == .paused {
+                    self.engine.play()
+                    self.applyRate()
+                }
+                self.sync()
+                return
+            }
+        }
+        engine.pause()
+        sync()
+    }
+
+    func endHold() {
+        starved?.cancel()
+        starved = nil
+        isDry = false
     }
 
     /// Only while both clocks stand for the same picture.

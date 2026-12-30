@@ -11,12 +11,12 @@ struct SkipPill: View {
 
     var body: some View {
         ZStack {
-            if let s = session.segment {
+            if session.segment != nil {
                 HStack(spacing: 8) {
                     Button { Haptics.tap(); session.skipSegment() } label: {
                         HStack(spacing: 9) {
                             if let c = session.skipCountdown { Ring(value: c).blurFade() } else { Icon(.skipForward, style: .solid, size: 19).blurFade() }
-                            Text(verbatim: title(s)).font(.system(.subheadline, weight: .semibold)).contentTransition(.opacity)
+                            Text(verbatim: session.segmentTitle).font(.system(.subheadline, weight: .semibold)).contentTransition(.opacity)
                         }
                         .foregroundStyle(.white).padding(.horizontal, 18).frame(height: 44)
                         .playerBed(Capsule(), isInteractive: true).contentShape(.capsule)
@@ -46,11 +46,6 @@ struct SkipPill: View {
         // In one place, whether the controls show or not: clear of the subtitles.
         .padding(.bottom, max(metrics.bottom, room) + 12)
         .onChange(of: ui.controlsTop, initial: true) { _, top in if top < metrics.size.height { room = min(metrics.size.height - top, metrics.size.height / 2) } }
-    }
-
-    private func title(_ s: API.Segment) -> String {
-        if session.segmentPlaysNext { return L("skip.next") }
-        return L(["intro", "recap", "outro", "preview"].contains(s.kind) ? "skip.\(s.kind)" : "skip.intro")
     }
 }
 

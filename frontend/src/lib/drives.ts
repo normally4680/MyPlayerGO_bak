@@ -51,6 +51,7 @@ export const DRIVES: DriveMeta[] = [
   kind('tianyi', '天', '#e0452f', 'qr', { logo: tianyiLogo }),
   kind('pan123', '123', '#3b82f6', 'form', { logo: pan123Logo }),
   kind('uc', 'UC', '#f07b16', 'qr', { otherWays: true, logo: ucLogo }),
+  kind('guangyapan', '鸭', '#f5b301', 'qr', { otherWays: true }),
 ];
 
 /** Names of the other drives (tw where it differs from zh), by the kind in their address; the common ones first. Any not here shows OpenList's name. */
@@ -63,7 +64,6 @@ const OTHERS: Record<string, [zh: string, en: string, tw?: string]> = {
   thunder: ['迅雷云盘', 'Thunder', '迅雷雲盤'],
   pikpak: ['PikPak', 'PikPak'],
   weiyun: ['腾讯微云', 'Weiyun', '騰訊微雲'],
-  guangyapan: ['光鸭云盘', 'Guangya Pan', '光鴨雲盤'],
   meganz: ['MEGA', 'MEGA'],
   terabox: ['TeraBox', 'TeraBox'],
   yandexdisk: ['Yandex Disk', 'Yandex Disk'],

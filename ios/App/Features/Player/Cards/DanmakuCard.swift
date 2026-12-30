@@ -30,21 +30,8 @@ struct DanmakuCard: View {
         }
     }
 
-    private var isBusy: Bool { state.on && (state.phase == "matching" || state.phase == "loading") }
-    private var line: String {
-        guard state.on else { return L("danmaku.off") }
-        return switch state.phase {
-        case "matching": L("danmaku.matching")
-        case "loading": L("danmaku.loading")
-        case "ready": L("danmaku.count", ["count": state.count])
-        case "none": L("pl.danmaku.none")
-        case "error": state.error
-        default: ""
-        }
-    }
-
     @ViewBuilder private var main: some View {
-        let name = state.file.isEmpty ? [state.anime, state.episode].filter { !$0.isEmpty }.joined(separator: "  ") : (state.file as NSString).lastPathComponent
+        let name = state.name
         VStack(spacing: 0) {
             Toggle(isOn: Binding { state.on } set: { on in Haptics.select(); run { try await Backend.shared.danmakuSetOn(on) } }) {
                 Text(verbatim: L("danmaku.title")).font(.system(.headline, weight: .semibold)).foregroundStyle(.white)
@@ -58,8 +45,8 @@ struct DanmakuCard: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(verbatim: name.isEmpty ? L("danmaku.noMatch") : name).font(.system(.callout, weight: .medium)).foregroundStyle(.white).lineLimit(2)
                         HStack(spacing: 6) {
-                            if isBusy { Spinner(size: 13).blurFade() }
-                            Text(verbatim: line).monospacedDigit().contentTransition(.opacity)
+                            if state.isBusy { Spinner(size: 13).blurFade() }
+                            Text(verbatim: state.line).monospacedDigit().contentTransition(.opacity)
                         }
                         .font(.caption).foregroundStyle(state.phase == "error" && state.on ? Color(hex: "#FFB86B") : .white.opacity(0.62))
                     }

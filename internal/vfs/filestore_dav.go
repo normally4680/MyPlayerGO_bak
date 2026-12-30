@@ -51,9 +51,9 @@ func davSend(srv store.MountServer, method, target string, body []byte, header .
 func davWriteStatus(code int) error {
 	switch code {
 	case http.StatusForbidden:
-		return &UserError{Message: i18n.T("vfs.err.noWritePermission"), Detail: "HTTP 403"}
+		return &UserError{Message: i18n.T("vfs.err.noWritePermission"), Detail: "HTTP 403", refused: true}
 	case http.StatusInsufficientStorage:
-		return &UserError{Message: i18n.T("vfs.err.diskFull"), Detail: "HTTP 507"}
+		return &UserError{Message: i18n.T("vfs.err.diskFull"), Detail: "HTTP 507", refused: true}
 	}
 	return httpStatusErr(code, "WebDAV")
 }
@@ -117,7 +117,11 @@ func davStoreList(srv store.MountServer, p string) ([]string, error) {
 }
 
 func davStoreGet(srv store.MountServer, p string) ([]byte, error) {
-	req, err := http.NewRequest(http.MethodGet, davItemURL(srv, p), nil)
+	return davGetURL(srv, davItemURL(srv, p))
+}
+
+func davGetURL(srv store.MountServer, target string) ([]byte, error) {
+	req, err := http.NewRequest(http.MethodGet, target, nil)
 	if err != nil {
 		return nil, userErr(i18n.T("vfs.err.badAddress"), err)
 	}
@@ -145,19 +149,25 @@ func davGivesUp(code int) bool {
 	return code == http.StatusUnauthorized || code == http.StatusInsufficientStorage
 }
 
-// davStorePut writes the file beside its place and moves it there. Servers in
-// front of cloud drives often refuse a part of that, some with a 500: a name
-// that begins with a dot, a move onto a file. They get it in place.
 func davStorePut(srv store.MountServer, p string, data []byte) error {
-	target := davItemURL(srv, p)
-	tmp := davItemURL(srv, storeTempName(p))
+	return davPutURL(srv, davItemURL(srv, p), davItemURL(srv, storeTempName(p)), data, func() error {
+		_, err := davMkcols(srv, p[:strings.LastIndex(p, "/")+1])
+		return err
+	})
+}
+
+// davPutURL writes the file beside its place and moves it there. Servers in
+// front of cloud drives often refuse a part of that, some with a 500: a name
+// that begins with a dot, a move onto a file. They get it in place. mkdir
+// makes a missing folder; nil leaves it missing.
+func davPutURL(srv store.MountServer, target, tmp string, data []byte, mkdir func() error) error {
 	code, err := davSend(srv, http.MethodPut, tmp, data)
 	if err != nil {
 		return err
 	}
-	if code == http.StatusConflict || code == http.StatusNotFound {
+	if (code == http.StatusConflict || code == http.StatusNotFound) && mkdir != nil {
 		// The folder is missing: make it and its parents, then try again.
-		if _, err := davMkcols(srv, p[:strings.LastIndex(p, "/")+1]); err != nil {
+		if err := mkdir(); err != nil {
 			return err
 		}
 		if code, err = davSend(srv, http.MethodPut, tmp, data); err != nil {
@@ -187,7 +197,7 @@ func davStorePut(srv store.MountServer, p string, data []byte) error {
 			return davWriteStatus(code)
 		}
 	}
-	if code, err = davPutWhole(srv, p, data); err != nil {
+	if code, err = davPutWhole(srv, target, data); err != nil {
 		return err
 	}
 	if code < 400 {
@@ -207,7 +217,7 @@ func davStorePut(srv store.MountServer, p string, data []byte) error {
 	if code, err = move(); err == nil && code < 400 {
 		return nil
 	}
-	if code, err = davPutWhole(srv, p, data); err != nil {
+	if code, err = davPutWhole(srv, target, data); err != nil {
 		return err
 	}
 	if code >= 400 {
@@ -218,12 +228,12 @@ func davStorePut(srv store.MountServer, p string, data []byte) error {
 
 // davPutWhole writes a file in place and reads it back: a lost connection
 // leaves a part of it there, which is written once more.
-func davPutWhole(srv store.MountServer, p string, data []byte) (code int, err error) {
+func davPutWhole(srv store.MountServer, target string, data []byte) (code int, err error) {
 	for range 2 {
-		if code, err = davSend(srv, http.MethodPut, davItemURL(srv, p), data); err == nil && code >= 400 {
+		if code, err = davSend(srv, http.MethodPut, target, data); err == nil && code >= 400 {
 			return code, nil
 		}
-		if got, gerr := davStoreGet(srv, p); gerr == nil && bytes.Equal(got, data) {
+		if got, gerr := davGetURL(srv, target); gerr == nil && bytes.Equal(got, data) {
 			return http.StatusOK, nil
 		} else if err == nil && gerr != nil {
 			return code, nil // taken, but not to be read yet: some drives need a moment

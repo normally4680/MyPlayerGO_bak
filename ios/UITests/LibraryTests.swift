@@ -330,7 +330,9 @@ final class LibraryTests: XCTestCase {
     }
 
     /// What Jellyfin says of the app's session: the device, and what it plays.
-    nonisolated private func session() -> (device: String, id: String, plays: Bool, paused: Bool)? {
+    /// Not those of `others`: the server lets a film go on for minutes when the
+    /// app of an earlier test was ended while it played.
+    nonisolated private func session(besides others: Set<String> = []) -> (device: String, id: String, plays: Bool, paused: Bool)? {
         func ask(_ path: String, _ token: String, _ body: [String: String]? = nil) -> Any? {
             var r = URLRequest(url: URL(string: "http://127.0.0.1:18096" + path)!, timeoutInterval: 5)
             r.setValue(#"MediaBrowser Client="UITest", Device="UITest", DeviceId="uitest", Version="1""# + (token.isEmpty ? "" : #", Token="\#(token)""#), forHTTPHeaderField: "Authorization")
@@ -343,7 +345,7 @@ final class LibraryTests: XCTestCase {
         }
         guard let me = ask("/Users/AuthenticateByName", "", ["Username": "test", "Pw": "test123"]) as? [String: Any], let token = me["AccessToken"] as? String,
               let all = ask("/Sessions?ActiveWithinSeconds=600", token) as? [[String: Any]] else { return nil }
-        let ours = all.filter { $0["Client"] as? String == "MyPlayerGO" }.max { ($0["LastActivityDate"] as? String ?? "") < ($1["LastActivityDate"] as? String ?? "") }
+        let ours = all.filter { $0["Client"] as? String == "MyPlayerGO" && !others.contains($0["DeviceId"] as? String ?? "") }.max { ($0["LastActivityDate"] as? String ?? "") < ($1["LastActivityDate"] as? String ?? "") }
         guard let s = ours else { return nil }
         return (s["DeviceName"] as? String ?? "", s["DeviceId"] as? String ?? "", s["NowPlayingItem"] != nil, (s["PlayState"] as? [String: Any])?["IsPaused"] as? Bool ?? false)
     }
@@ -351,6 +353,8 @@ final class LibraryTests: XCTestCase {
     /// The server hears of a pause, of going on and of the end within seconds,
     /// from a device with a name and an id of its own.
     func testServerHearsOfPause() {
+        var others = Set<String>()
+        while let s = session(besides: others) { others.insert(s.id) }
         let app = start(["-show", "lab-jellyfin/银翼杀手2049"])
         app.buttons["detail.play"].appear(60).settled().tap()
         XCTAssertTrue(plays(app))
@@ -358,7 +362,7 @@ final class LibraryTests: XCTestCase {
         func hears(_ what: String, _ ok: (String, String, Bool, Bool) -> Bool) {
             let end = Date.now.addingTimeInterval(8)
             var last = ""
-            while Date.now < end { if let s = session() { last = "\(s)"; if ok(s.device, s.id, s.plays, s.paused) { return } }; usleep(400_000) }
+            while Date.now < end { if let s = session(besides: others) { last = "\(s)"; if ok(s.device, s.id, s.plays, s.paused) { return } }; usleep(400_000) }
             XCTFail("\(what): \(last)")
         }
         controls(app, "player.play").tap()
@@ -878,7 +882,7 @@ final class LibraryTests: XCTestCase {
     func testKeyboardOnPad() throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad)
         let app = start(lab: "Jellyfin")
-        app.buttons.matching(contains("银翼杀手2049")).firstMatch.appear(40)
+        app.buttons.matching(contains("银翼杀手2049")).firstMatch.found(in: app, 40)
         let field = app.searchFields.firstMatch
         for _ in 0..<4 where !field.exists { sleep(1); app.typeKey("f", modifierFlags: .command); _ = field.waitForExistence(timeout: 4) }
         if !(field.value(forKey: "hasKeyboardFocus") as? Bool ?? false) { field.tap() }
@@ -895,7 +899,7 @@ final class LibraryTests: XCTestCase {
         app.typeKey("p", modifierFlags: .command)
         XCTAssertTrue(plays(app), "⌘P doesn't play")
         app.typeKey("1", modifierFlags: .command)
-        app.buttons.matching(contains("银翼杀手2049")).firstMatch.appear(10)
+        app.buttons.matching(contains("银翼杀手2049")).firstMatch.found(in: app, 20)
         XCUIDevice.shared.orientation = .landscapeLeft
         sleep(3)
         snap("pad-landscape")

@@ -38,6 +38,7 @@ import type {
   MetaGuess,
   MetaSuggestion,
   MetaView,
+  NfoStatus,
   ScrapeStatus,
   MSQuery,
   MSUser, MSViewCount,
@@ -158,6 +159,16 @@ export interface NowPlaying {
   timePos: number;
   duration: number;
   mediaId: string;
+  /** Where it lies in the library, by name (playingPlace leads there). */
+  place?: string;
+}
+
+/** Where the playing file lies (Go: service.PlayingPlace). */
+export interface PlayingPlace {
+  kind: '' | 'shortcut' | 'server' | 'item' | 'file';
+  id: string;
+  path: string;
+  item: string;
 }
 
 /** An extra player process (multiple players allowed), as the library
@@ -345,6 +356,8 @@ export interface PlayerPrefs {
   hdrSplash: boolean;
   seekForwardSec: number;
   seekBackSec: number;
+  /** The speed while a seek key is held, 0 for off. */
+  holdSpeed?: number;
   keyframeSeek: boolean;
   language?: 'zh-CN' | 'zh-TW' | 'en-US';
   /** 关闭模糊: no blur anywhere (solid panels, no blur under the islands). */
@@ -510,6 +523,7 @@ export const desktopBridge = {
   metaSourceUp: (id: string) => rpc<void>('MetaSourceUp', id),
   mpvSetLeveling: (mode: string) => rpc<void>('MpvSetLeveling', mode),
   mpvSetChannels: (mode: string) => rpc<void>('MpvSetChannels', mode),
+  setAudioExclusive: (on: boolean) => rpc<void>('SetAudioExclusive', on),
   audioOutputs: () => rpc<AudioOutput>('AudioOutputs'),
   setAudioOutput: (device: string, passthrough: boolean) => rpc<void>('SetAudioOutput', device, passthrough),
   playerLoopAB: (from: number, to: number) => rpc<void>('PlayerLoopAB', from, to),
@@ -532,6 +546,8 @@ export const desktopBridge = {
   metaScrapeStatus: () => rpc<ScrapeStatus>('MetaScrapeStatus'),
   metaScrapeStop: () => rpc<void>('MetaScrapeStop'),
   metaRetryFailed: () => rpc<number>('MetaRetryFailed'),
+  nfoStatus: () => rpc<NfoStatus>('NfoStatus'),
+  nfoStop: () => rpc<void>('NfoStop'),
   setCaptionDark: (dark: boolean) => rpc<void>('SetCaptionDark', dark),
   msSetPlayed: (serverId: string, id: string, played: boolean) => rpc<void>('MSSetPlayed', serverId, id, played),
   msSetFavorite: (serverId: string, id: string, fav: boolean) => rpc<void>('MSSetFavorite', serverId, id, fav),
@@ -633,6 +649,7 @@ export const desktopBridge = {
   mpvSetVolume: (vol: number, muted: boolean) => rpc<void>('MpvSetVolume', vol, muted),
   mpvFrameStep: (back: boolean) => rpc<void>('MpvFrameStep', back),
   mpvSetSpeed: (speed: number) => rpc<void>('MpvSetSpeed', speed),
+  mpvHold: (dir: 0 | 1 | -1) => rpc<void>('MpvHold', dir),
   mpvSetReverse: (on: boolean) => rpc<void>('MpvSetReverse', on),
   mpvSetTrack: (kind: 'audio' | 'sub' | 'sub2', id: number) => rpc<void>('MpvSetTrack', kind, id),
   mpvAddSubtitle: (subPath: string) => rpc<void>('MpvAddSubtitle', subPath),
@@ -713,6 +730,7 @@ export const desktopBridge = {
   showMainWindow: () => rpc<void>('ShowMainWindow'),
   showPlayer: () => rpc<void>('ShowPlayer'),
   getNowPlaying: () => rpc<NowPlaying>('GetNowPlaying'),
+  playingPlace: () => rpc<PlayingPlace>('PlayingPlace'),
   /** The extra players; updates come as 'myplayergo:players'. */
   getPlayers: () => rpc<InstancePlayer[]>('GetPlayers'),
   playerCommand: (id: string, cmd: 'toggle' | 'show' | 'stop') => rpc<void>('PlayerCommand', id, cmd),

@@ -23,12 +23,6 @@ struct EmptyState: View {
     }
 }
 
-enum Loadable<Value> {
-    case loading, loaded(Value), failed(String)
-    var value: Value? { if case .loaded(let v) = self { v } else { nil } }
-    fileprivate var phase: Int { switch self { case .loading: 0; case .loaded: 1; case .failed: 2 } }
-}
-
 /// Content that has to be fetched: nothing for 250 ms, then `skeleton` in the
 /// layout of the real content, then a fade. An error shows with a retry.
 struct LoadingContent<Value, Content: View, Skeleton: View>: View {

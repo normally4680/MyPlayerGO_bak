@@ -6,6 +6,7 @@ import (
 	"crypto/sha1"
 	"encoding/hex"
 	"encoding/xml"
+	"errors"
 	"io"
 	"net/url"
 	"os"
@@ -126,6 +127,9 @@ type nfoDoc struct {
 
 	// From a URL-only NFO (or links after the XML).
 	linkIMDB, linkTMDB, linkKind string
+
+	// own is set when the app wrote the file and nobody changed it since.
+	own *ownMark
 }
 
 type nfoRate struct {
@@ -169,7 +173,8 @@ func parseNFO(b []byte) *nfoDoc {
 	if m := reIMDB.Find(b); m != nil {
 		d.linkIMDB = string(m)
 	}
-	if d.XMLName.Local == "" && d.linkIMDB == "" && d.linkTMDB == "" {
+	d.own = readMark(b)
+	if d.XMLName.Local == "" && d.linkIMDB == "" && d.linkTMDB == "" && d.own == nil {
 		return nil
 	}
 	return d
@@ -390,6 +395,19 @@ type localInfo struct {
 	// photo finds an actor's picture in the .actors folder of the film or
 	// the show (tinyMediaManager, Kodi); "" if there is none.
 	photo func(name string) string
+	// chosen is what the file's own NFO of ours, left out by besideUse.rematch,
+	// says the user chose (its hand is set), nil if nothing.
+	chosen *ownMark
+}
+
+// besideUse says what of the app's own files next to a film counts.
+type besideUse struct {
+	// rematch: none of it, the file is matched anew.
+	rematch bool
+	// offline: the show's NFO of ours will do for an episode without one.
+	// Otherwise such an episode is matched as if there were none, which gets
+	// it its title and picture.
+	offline bool
 }
 
 func (li *localInfo) hasArt() bool {
@@ -518,9 +536,35 @@ func actorKey(s string) string {
 	}, norm.NFC.String(s))
 }
 
+// discFolder: a Blu-ray disc on a share is named like a file. It is the
+// folder itself, as on this PC, unless what belongs to it lies beside it.
+func (sc *Scraper) discFolder(dir Folder, file string, n names, since time.Time) (Folder, names, bool) {
+	e, ok := n[normName(file)]
+	if file == "" || !ok || !e.Dir || n.file(file+".nfo") != "" || n.image(file+"-poster", file+"-cover") != "" {
+		return nil, nil, false
+	}
+	sub := dir.Sub(e.Name)
+	es, err := sc.list(sub, since)
+	if err != nil {
+		return nil, nil, false
+	}
+	return sub, indexNames(es), true
+}
+
+// showFolder is where the tvshow.nfo of a season folder's show lies.
+func showFolder(dir Folder) (Folder, bool) {
+	if _, in := seasonDir(dir.Name()); !in {
+		if n, title, ok := SeasonFolder(dir.Name()); !ok || n != 0 || title != "" {
+			return nil, false
+		}
+	}
+	p := dir.Parent()
+	return p, p != nil
+}
+
 // local reads the NFOs and artwork around key's file. since: listings
 // older than this are read again.
-func (sc *Scraper) local(key string, g Guess, since time.Time) localInfo {
+func (sc *Scraper) local(key string, g Guess, since time.Time, use besideUse) localInfo {
 	li := localInfo{photo: func(string) string { return "" }}
 	if sc.Locate == nil {
 		return li
@@ -534,6 +578,23 @@ func (sc *Scraper) local(key string, g Guess, since time.Time) localInfo {
 		return li
 	}
 	n := indexNames(es)
+	if d, dn, ok := sc.discFolder(dir, file, n, since); ok {
+		dir, n, file = d, dn, ""
+	}
+	use.rematch = use.rematch || sc.unwanted(key)
+	// leaveOut takes an NFO of ours and the pictures it lists out of the
+	// folder's names.
+	leaveOut := func(f Folder, n names, d *nfoDoc, base string) {
+		for kind, a := range d.own.art {
+			name := n.file(artFile(base, kind, a.ext))
+			if name == "" {
+				continue
+			}
+			if b, err := f.Read(name); err == nil && shaOf(b) == a.sha {
+				delete(n, normName(name))
+			}
+		}
+	}
 	readNFO := func(f Folder, name string) *nfoDoc {
 		if name == "" {
 			return nil
@@ -543,6 +604,18 @@ func (sc *Scraper) local(key string, g Guess, since time.Time) localInfo {
 			return nil
 		}
 		return parseNFO(b)
+	}
+	// readOwn is readNFO for the file's own.
+	readOwn := func(name, base string) *nfoDoc {
+		d := readNFO(dir, name)
+		if d == nil || d.own == nil || !use.rematch && !d.own.cut {
+			return d
+		}
+		leaveOut(dir, n, d, base)
+		if d.own.hand != "" && !d.own.cut {
+			li.chosen = d.own
+		}
+		return nil
 	}
 
 	base := ""
@@ -555,10 +628,10 @@ func (sc *Scraper) local(key string, g Guess, since time.Time) localInfo {
 	single := file == "" || n.videos() <= 1 && !isExtra(file) // the folder is this film's own
 	var own *nfoDoc
 	if base != "" {
-		own = readNFO(dir, n.file(base+".nfo"))
+		own = readOwn(n.file(base+".nfo"), base+"-")
 	}
 	if own == nil && single {
-		own = readNFO(dir, n.file("movie.nfo", dir.Name()+".nfo"))
+		own = readOwn(n.file("movie.nfo", dir.Name()+".nfo"), "")
 	}
 	if own != nil {
 		switch own.root() {
@@ -574,19 +647,31 @@ func (sc *Scraper) local(key string, g Guess, since time.Time) localInfo {
 	// The show folder: this one (tvshow.nfo), or the parent of a season folder.
 	var showDir Folder
 	var showNames names
-	_, inSeason := seasonDir(dir.Name())
+	// readShow is readNFO for the show's.
+	readShow := func(f Folder, n names, name string) *nfoDoc {
+		d := readNFO(f, name)
+		if d == nil || d.own == nil {
+			return d
+		}
+		if !use.rematch && !d.own.cut && (li.episode != nil || use.offline && g.Episode > 0) {
+			return d
+		}
+		leaveOut(f, n, d, "")
+		return nil
+	}
+	up, inSeason := showFolder(dir)
 	if f := n.file("tvshow.nfo"); f != "" {
 		showDir, showNames = dir, n
 		if li.show == nil {
-			li.show = readNFO(dir, f)
+			li.show = readShow(dir, n, f)
 		}
-	} else if inSeason && dir.Parent() != nil {
-		p := dir.Parent()
+	} else if inSeason {
+		p := up
 		if pes, err := sc.list(p, since); err == nil {
 			pn := indexNames(pes)
 			showDir, showNames = p, pn
 			if li.show == nil {
-				li.show = readNFO(p, pn.file("tvshow.nfo"))
+				li.show = readShow(p, pn, pn.file("tvshow.nfo"))
 			}
 		}
 	}
@@ -725,11 +810,37 @@ func (sc *Scraper) fromNFO(ctx context.Context, li *localInfo, g Guess, localOnl
 	if showTitle == "" && li.episode != nil {
 		showTitle = strings.TrimSpace(li.episode.ShowTitle)
 	}
+	mark := li.mark()
+	if mark != nil && li.episode != nil && !mark.of(li.show) {
+		// An episode of ours without its show's NFO, or beside that of another
+		// entry (Bangumi has one for each season): it names its own.
+		if !localOnly && mark.id > 0 {
+			m, err := sc.fetchMarked(ctx, mark, season, episode)
+			switch {
+			case err == nil:
+				li.overlayEpisode(&m)
+				if t := strings.TrimSpace(li.episode.ShowTitle); t != "" && mark.hand == handOwn {
+					m.Title = t
+				}
+				m.Own, m.Adult = true, m.Adult || mark.adult
+				return m, true
+			case !errors.Is(err, errNotFound) && !errors.Is(err, errNoEntry):
+				return Meta{}, false // matched by name, or again later
+			}
+		}
+		main, showTitle = nil, strings.TrimSpace(li.episode.ShowTitle)
+	}
 	online := !localOnly && (showTitle == "" || sc.config().NFOOnline)
 	var m Meta
 	fetched := false
 	if main != nil && online {
-		m, fetched = sc.byNFOIDs(ctx, main, kind, season, episode)
+		if main.own != nil && main.own.id > 0 {
+			var err error
+			m, err = sc.fetchMarked(ctx, main.own, season, episode)
+			fetched = err == nil
+		} else {
+			m, fetched = sc.byNFOIDs(ctx, main, kind, season, episode)
+		}
 	}
 	if !fetched && showTitle == "" {
 		return Meta{}, false // only ids we can't use: match by name instead
@@ -758,6 +869,18 @@ func (sc *Scraper) fromNFO(ctx context.Context, li *localInfo, g Guess, localOnl
 	if kind == "tv" {
 		m.Season, m.Episode = season, episode
 		li.overlayEpisode(&m)
+	}
+	if mark == nil && li.movie == nil && li.show != nil {
+		mark = li.show.own // the show's alone (besideUse.offline)
+	}
+	if mark != nil {
+		m.Own, m.Adult = true, m.Adult || mark.adult
+		if !fetched {
+			mark.name(sc, &m)
+		}
+		if mark.hand == handOwn && li.movie == nil && li.episode != nil {
+			m.Title = firstNonEmpty(strings.TrimSpace(li.episode.ShowTitle), m.Title)
+		}
 	}
 	m.Local = true
 	m.FetchedAt = sc.nowMs()

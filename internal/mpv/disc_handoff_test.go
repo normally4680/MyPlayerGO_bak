@@ -103,6 +103,17 @@ func TestHandoffRearmsForNextTitle(t *testing.T) {
 	}
 }
 
+// Once the player is closed nothing plays any more, whoever asks.
+func TestStopEndsPlayback(t *testing.T) {
+	c := &Controller{}
+	c.cmd = &exec.Cmd{}
+	c.snap.Running, c.snap.Playing, c.snap.Path = true, true, "a.mkv"
+	c.Stop()
+	if s := c.Snapshot(); s.Running {
+		t.Errorf("still running: %+v", s)
+	}
+}
+
 // The player closed while a handover was armed: the disc doesn't open again.
 func TestHandoffDroppedOnStop(t *testing.T) {
 	got := make(chan string, 1)
@@ -141,5 +152,16 @@ func TestHandoffWantedPicked(t *testing.T) {
 	c.snap.DiscMenuActive = true
 	if c.handoffWanted() {
 		t.Error("not while the menu is up")
+	}
+}
+
+func TestStartWithin(t *testing.T) {
+	for _, c := range []struct{ pos, dur, want float64 }{
+		{0, 7405, 0}, {-2, 7405, 0}, {63, 7405, 63}, {7000, 7405, 7000}, {7396, 7405, 0}, {7405, 7405, 0}, {9100, 7405, 0},
+		{12, 40, 12}, {37, 40, 0}, {300, 0, 300}, {math.NaN(), 7405, 0},
+	} {
+		if got := StartWithin(c.pos, c.dur); got != c.want {
+			t.Errorf("%v of %v: got %v, want %v", c.pos, c.dur, got, c.want)
+		}
 	}
 }

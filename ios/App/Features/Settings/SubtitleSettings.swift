@@ -53,11 +53,7 @@ struct SubtitleSettings: View {
             }
             Section { SettingsToggle(L("settings.playback.autoExternalSubLabel"), isOn: $model.settings.autoLoadExternalSub).setting("settings.playback.autoExternalSubLabel") }
             Section {
-                SettingsAction(L("common.restoreDefault"), icon: .rotateCcw) {
-                    await model.saveNow()
-                    let fresh = try await Backend.shared.settingsReset("subtitle")
-                    withMotion(.layout) { model.receive(fresh) }
-                }
+                SettingsAction(L("common.restoreDefault"), icon: .rotateCcw) { try await model.resetSubtitleStyle() }
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
@@ -127,20 +123,8 @@ private struct FontList: View {
         .searchable(text: $query)
         .navigationTitle(L("player.subStyle.font")).navigationBarTitleDisplayMode(.inline)
         .task {
-            var all = (try? await Backend.shared.subtitleFonts()) ?? []
-            let known = Set(all.map { $0.family.lowercased() })
-            for f in UIFont.familyNames.sorted(by: { a, b in (Self.isChinese(a) ? 0 : 1, a) < (Self.isChinese(b) ? 0 : 1, b) }) where !known.contains(f.lowercased()) {
-                var s = API.SubtitleFont(); s.family = f; s.label = f; all.append(s)
-            }
-            fonts = all
+            fonts = await SubtitleFonts.all()
         }
-    }
-
-    private static func isChinese(_ family: String) -> Bool {
-        guard let n = UIFont.fontNames(forFamilyName: family).first else { return false }
-        let f = CTFontCreateWithName(n as CFString, 12, nil)
-        var c: [UniChar] = Array("永".utf16), g: [CGGlyph] = [0]
-        return CTFontGetGlyphsForCharacters(f, &c, &g, 1)
     }
 
     private func row(_ id: String, _ label: String) -> some View {

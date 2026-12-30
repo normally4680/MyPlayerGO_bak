@@ -82,7 +82,7 @@ func (a *AppAPI) addServerSubs(req mpv.PlayRequest, stream string, picked bool) 
 	}
 	used := map[string]bool{}
 	for i, sub := range list {
-		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
 		b, err := vfs.ReadServerSub(ctx, srv, sub)
 		cancel()
 		s, on := now()

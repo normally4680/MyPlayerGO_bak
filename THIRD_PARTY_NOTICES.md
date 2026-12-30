@@ -47,8 +47,11 @@ The Linux packages hold mpv built by `build/mpv/linux/build-mpv.sh` (mpv ec87451
 | scheduler | 0.28.0 | MIT |
 | kubai-icons-react | 0.24.0 | MIT |
 
+## Data
+The tables of pinyin and of Traditional and Simplified characters for the search (`frontend/src/lib/search/cjkData.ts`, `ios/Shared/Core/Library/Search/cjk.txt`) are made from the Unihan Database of the Unicode Character Database (Unicode License v3, https://www.unicode.org/license.txt).
+
 ## The iOS app (`ios/`)
-The iOS app compiles in the Go modules above (without mygo, for which `ios/backend/mygo` stands in) and brings these components. Their full texts are in the app (关于 › 致谢) and in `ios/App/Resources/Licenses.json`, which `ios/tools/gen-licenses.py` writes.
+The iOS app compiles in the Go modules above (of mygo only the names and signatures of its types, in `ios/backend/mygo`, which stands in for it) and brings these components. Their full texts are in the app (关于 › 致谢) and in `ios/App/Resources/Licenses.json`, which `ios/tools/gen-licenses.py` writes.
 
 | Component | License | Source |
 |---|---|---|
@@ -65,6 +68,10 @@ The iOS app compiles in the Go modules above (without mygo, for which `ios/backe
 | libunibreak 6.1 | zlib | https://github.com/adah1972/libunibreak |
 | FriBidi 1.0.18 | LGPL-2.1-or-later | https://github.com/fribidi/fribidi |
 | Kubai Icons | MIT | https://www.npmjs.com/package/kubai-icons-react |
+| 115driver 1.3.5 (the cipher in `internal/clouddrive/m115.go` is a port of its) | MIT | https://github.com/SheltonZhu/115driver |
+| OpenList 4.2.10 (see below) | AGPL-3.0 | https://github.com/OpenListTeam/OpenList |
+
+The iOS app opens cloud drives itself, with the package `internal/clouddrive`. It was written after reading the drivers of OpenList, whose steps, addresses and constants it follows; the head of each file names the driver. The package is therefore licensed under the GNU Affero General Public License, version 3 (`internal/clouddrive/LICENSE`), except `m115.go`, which is under the MIT license. Section 13 of the GNU GPL, version 3, allows the two to be combined. The programs for Windows, macOS and Linux don't contain this package.
 
 libdovi is a static library made by cargo. These Rust crates are in it, as LibDovi's own build record (`BUILD-INFO.txt`) and the library itself list them; those with a choice of licences are used under the MIT license:
 
@@ -113,7 +120,7 @@ FFmpeg, dav1d, zimg and libzvbi are used unchanged as dynamic frameworks of thei
 | Google Sans Flex (subset, instanced) | SIL Open Font License 1.1, https://openfontlicense.org. Copyright 2015 Google LLC. "Google Sans" is a trademark of Google. |
 | OPPO Sans 4.0 (CJK subset) | Copyright 2019-2024 OPPO, all rights reserved; OPPO offers it free for personal and commercial use under its own terms (https://open.oppomobile.com). Bundled as a subset of its characters; glyph outlines are unchanged. |
 | Jellyfin logo | CC BY-SA 4.0, copyright the Jellyfin contributors (https://github.com/jellyfin/jellyfin-ux). |
-| Emby, Dolby, DTS, HDR10+, the cloud drives' and other marks | Trademarks of their owners, shown only to name the server type or the format of a file. |
+| Emby, Dolby, DTS, HDR10+, fnOS (飞牛), the cloud drives' and other marks | Trademarks of their owners, shown only to name the server type or the format of a file. |
 | Kubai Icons | MIT (see below). |
 | Landscape in the previews of the iOS settings | CC0 1.0, "Open Water During Sunset" by Ruston Youngblood (https://commons.wikimedia.org/wiki/File:Open_Water_During_Sunset_(Unsplash).jpg), cropped. |
 
@@ -664,3 +671,99 @@ GNU LGPL 2.1: https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html
 GNU GPL 2.0: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html  
 GNU GPL 3.0: see LICENSE  
 Temurin: `runtime\bdj\jre\legal\` (GPL-2.0 with the Classpath Exception and third-party notices)
+
+### Unicode data
+
+```text
+UNICODE LICENSE V3
+
+COPYRIGHT AND PERMISSION NOTICE
+
+Copyright © 1991-2026 Unicode, Inc.
+
+NOTICE TO USER: Carefully read the following legal agreement. BY
+DOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING DATA FILES, AND/OR
+SOFTWARE, YOU UNEQUIVOCALLY ACCEPT, AND AGREE TO BE BOUND BY, ALL OF THE
+TERMS AND CONDITIONS OF THIS AGREEMENT. IF YOU DO NOT AGREE, DO NOT
+DOWNLOAD, INSTALL, COPY, DISTRIBUTE OR USE THE DATA FILES OR SOFTWARE.
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of data files and any associated documentation (the "Data Files") or
+software and any associated documentation (the "Software") to deal in the
+Data Files or Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, and/or sell
+copies of the Data Files or Software, and to permit persons to whom the
+Data Files or Software are furnished to do so, provided that either (a)
+this copyright and permission notice appear with all copies of the Data
+Files or Software, or (b) this copyright and permission notice appear in
+associated Documentation.
+
+THE DATA FILES AND SOFTWARE ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY
+KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF
+THIRD PARTY RIGHTS.
+
+IN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS NOTICE
+BE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT OR CONSEQUENTIAL DAMAGES,
+OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,
+WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,
+ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THE DATA
+FILES OR SOFTWARE.
+
+Except as contained in this notice, the name of a copyright holder shall
+not be used in advertising or otherwise to promote the sale, use or other
+dealings in these Data Files or Software without prior written
+authorization of the copyright holder.
+
+SPDX-License-Identifier: Unicode-3.0
+```
+
+### 115driver
+
+```text
+**SPECIAL NOTICE - POLICY STATEMENT**
+
+While this software is licensed under MIT License (see below), I, SheltonZhu,
+the copyright holder, explicitly oppose and refuse use of this software by:
+
+- **AlistGo organization** (the official Alist maintainers)
+- **Any entity controlled by or controlling AlistGo**
+
+**Reason:** Alist's commercialization plans include collecting user hardware data (CPU, GPU,
+memory, storage) without transparent consent. This practice violates user privacy and
+principles of open-source software. See: https://github.com/AlistGo/alist/issues/9142
+
+I understand that under the MIT License below, I cannot legally prevent the use of this
+software. However, this notice serves as my explicit opposition to AlistGo's use of my work.
+
+**I strongly advise against using 115driver in the official Alist maintained by AlistGo.**
+
+**Note: This opposition does NOT apply to:**
+- Community-maintained forks (e.g., OpenList)
+- Other commercial users and organizations
+- Any entity that respects user privacy and open-source principles
+
+---
+
+MIT License
+
+Copyright (c) 2022-2024 SheltonZhu
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

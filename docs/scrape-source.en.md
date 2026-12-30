@@ -72,4 +72,4 @@ For series only; answer `404` without one.
 - A picture's address may be relative (to the address entered) or complete, but must be on the same server; others are ignored.
 - Redirects to another server aren't followed.
 - JSON up to 4 MB, pictures up to 16 MB; requests are at least half a second apart and time out after 60 seconds.
-- The address is synced with the account; the token stays on the computer it was entered on.
+- The address is synced with the account; the token isn't and stays on the computer it was entered on. An exported config file contains it.

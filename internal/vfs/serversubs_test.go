@@ -32,6 +32,12 @@ func TestMediaServerSubs(t *testing.T) {
 		}
 		_, _ = w.Write([]byte("[Script Info]"))
 	})
+	mux.HandleFunc("/Videos/i1/v2/Subtitles/1/Stream.srt", func(w http.ResponseWriter, _ *http.Request) {
+		part := make([]byte, 1<<20)
+		for range 100 { // fonts and all
+			_, _ = w.Write(part)
+		}
+	})
 	s := httptest.NewServer(mux)
 	defer s.Close()
 	u, _ := url.Parse(s.URL)
@@ -46,6 +52,9 @@ func TestMediaServerSubs(t *testing.T) {
 	}
 	if b, err := ReadServerSub(context.Background(), srv, l[0]); err != nil || string(b) != "[Script Info]" {
 		t.Errorf("%q %v", b, err)
+	}
+	if b, err := ReadServerSub(context.Background(), srv, l[1]); err != nil || len(b) != 100<<20 {
+		t.Errorf("a large one: %d bytes, %v", len(b), err)
 	}
 	if l, _ = MediaServerSubs(srv, "i1", ""); len(l) != 1 || l[0].Name != "Other.srt" {
 		t.Errorf("first version: %+v", l)

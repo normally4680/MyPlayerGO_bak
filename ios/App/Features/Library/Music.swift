@@ -21,9 +21,7 @@ struct ArtistsShelf: View {
         }
         .task {
             guard artists.isEmpty else { return }
-            var q = API.MSQuery()
-            (q.parentId, q.types, q.recursive, q.sortBy, q.limit) = (library.id, ["MusicArtist"], true, "name", 200)
-            if let p = try? await MediaServers.shared.items(library.serverId, q) { withMotion(.fade) { artists = p.items } }
+            if let l = try? await MusicLibrary.artists(in: library) { withMotion(.fade) { artists = l } }
         }
     }
 }
@@ -67,11 +65,8 @@ struct AlbumScreen: View {
     }
 
     private func load() async {
-        var q = API.MSQuery()
-        (q.parentId, q.types, q.recursive, q.limit, q.sortBy) = (item.id, ["Audio"], true, 500, "name")
         do {
-            let p = try await MediaServers.shared.items(item.serverId, q)
-            let sorted = p.items.sorted { ($0.parentIndex, $0.index) < ($1.parentIndex, $1.index) }
+            let sorted = try await MusicLibrary.tracks(of: item)
             if sorted != tracks { withMotion(.fade) { tracks = sorted } }
         } catch is CancellationError {} catch { if tracks.isEmpty { withMotion(.fade) { self.error = error.localizedDescription } } }
     }
@@ -115,8 +110,6 @@ struct ArtistScreen: View {
         .task { await load() }
     }
     private func load() async {
-        var q = API.MSQuery()
-        (q.parentId, q.types, q.recursive, q.limit, q.sortBy, q.sortOrder) = (item.id, ["MusicAlbum"], true, 200, "premiere", "desc")
-        if let p = try? await MediaServers.shared.items(item.serverId, q), p.items != albums { withMotion(.fade) { albums = p.items } }
+        if let l = try? await MusicLibrary.albums(of: item), l != albums { withMotion(.fade) { albums = l } }
     }
 }

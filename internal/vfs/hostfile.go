@@ -114,6 +114,10 @@ func OpenHostFile(srv store.MountServer, itemPath string, workers int) (*HostFil
 		if !ok {
 			return nil, ErrSideUnsupported
 		}
+		if IsDrive(srv) {
+			d := driveFile(srv, itemPath, size)
+			return newHostFile(&hostSource{raw: d, key: b.file, size: size, release: d.Close}, workers), nil
+		}
 		return newHostFile(&hostSource{raw: b.src, key: b.file, size: size}, workers), nil
 	}
 	f, err := os.Open(itemPath)
@@ -236,6 +240,9 @@ func (f *HostFile) load(idx int64, stop <-chan struct{}) error {
 	got := make(chan hostBlock, 1)
 	go func() {
 		d, done, err := cachedBlock(f.src.key, idx, f.src.fill(idx))
+		for try := 0; try < 4 && errors.Is(err, errDriveSkipped); try++ {
+			d, done, err = cachedBlock(f.src.key, idx, f.src.fill(idx))
+		}
 		got <- hostBlock{d, done, err}
 	}()
 	f.readAhead(idx)

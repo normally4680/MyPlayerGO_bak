@@ -129,6 +129,7 @@ export interface AudioOutput {
   device: string;
   name: string;
   passthrough: boolean;
+  exclusive: boolean;
   devices: { name: string; description: string }[];
 }
 
@@ -545,6 +546,8 @@ export interface CalendarItem {
   seen: number;
   /** Something to play is in the library or on a media server. */
   have: boolean;
+  /** Where it is from: jp, cn, west or other. */
+  region: string;
 }
 
 export interface CalendarState {
@@ -934,6 +937,8 @@ export interface SubtitleStyleSettings {
   outlineColor: string;
   bold: boolean;
   italic: boolean;
+  /** The text's opacity with its border and shadow, in percent (unset = 100). */
+  textOpacity?: number;
   /** The border and the drop shadow of text subtitles (widths in mpv's units). */
   outline: boolean;
   shadow: boolean;
@@ -1084,6 +1089,8 @@ export interface SoftwareSettings {
   playerGlass?: boolean;
   /** The home's posters go downwards instead of sideways. */
   homeWrap?: boolean;
+  /** The regions 日历 leaves out. */
+  calendarHide?: string[];
   /** The sidebar's own entries: their order, and those not shown. */
   sidebarMain?: SidebarEntry[];
   sidebarHide?: SidebarEntry[];
@@ -1113,6 +1120,8 @@ export interface SoftwareSettings {
   /** 快进 and 快退 (buttons, arrow keys, J and L), in seconds. */
   seekForwardSec: number;
   seekBackSec: number;
+  /** The speed while a seek key is held; 0 or none: 2.5, -1: off. */
+  holdSpeed?: number;
   /** Jumps land on keyframes: instant, a little less exact. */
   keyframeSeek: boolean;
   /** Closing the library window keeps the app in the notification area. */
@@ -1164,6 +1173,8 @@ export interface SoftwareSettings {
   scrapeAuto: boolean;
   /** Fill what an NFO next to a film lacks from the network; off = the NFO as it is. */
   scrapeNfoOnline?: boolean;
+  /** Write what was scraped next to the films, into the user's folders (this PC's). */
+  saveNfo?: boolean;
   /** Language of scraped titles/overviews ('' = zh-TW with the interface in it, else zh-CN) and preferred release country ('' = none). */
   scrapeLanguage: string;
   scrapeRegion: string;
@@ -1327,6 +1338,9 @@ export interface MpvLiveSnapshot {
   leveling: string;
   /** 声道: "" (as the device says), "stereo", "5.1" or "7.1". */
   channelMode: string;
+  /** 独占模式 as set; exclusiveOff: the device refused it, the film plays in shared mode. */
+  audioExclusive: boolean;
+  exclusiveOff?: boolean;
   /** The A-B loop's points in seconds, -1 for none. */
   loopA: number;
   loopB: number;
@@ -1536,7 +1550,7 @@ export interface EnhanceSettings {
   /** 插帧: off, mpv's own in step with the display, AMD's driver or XeSS (twice the film's rate), or NVIDIA AI 插帧. */
   interp: '' | 'motion' | 'amd' | 'xess' | 'nvidia';
   /** How many times the film's rate NVIDIA AI 插帧 makes (4: up to 1080p), and the least mpv's own does. */
-  interpRate?: 2 | 4;
+  interpRate?: 1 | 2 | 4;
 }
 
 export interface GpuAdapter {
@@ -1593,4 +1607,14 @@ export interface ScrapeStatus {
   lastError?: string;
   /** Failed files (source errors) that can be retried. */
   retryable?: number;
+}
+
+/** Writing the NFOs and posters next to the films (saveNfo). */
+export interface NfoStatus {
+  /** The films matched before it was switched on are being written. */
+  running: boolean;
+  total: number;
+  done: number;
+  /** Servers and disks that can't be written to. */
+  refused: string[];
 }

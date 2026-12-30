@@ -139,5 +139,5 @@ func (a *AppAPI) tagScan(items []vfs.MediaItem) {
 // wasFilm: a match made by itself, as a film. What the user chose, wrote or
 // has next to the file stays.
 func wasFilm(m scrape.Meta) bool {
-	return m.Kind == "movie" && !m.Locked && !m.Custom && m.Source != "nfo" && m.Source != "local" && m.Source != "custom"
+	return m.Kind == "movie" && !m.Locked && !m.Custom && !m.Own && m.Source != "nfo" && m.Source != "local" && m.Source != "custom"
 }

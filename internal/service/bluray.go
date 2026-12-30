@@ -368,6 +368,7 @@ func applyDirectDisc(req mpv.PlayRequest, info *vfs.DiscInfo, clipURL func(clip 
 	req.BlurayMenu = false
 	req.ForceDirect = true
 	req.DiscPlaylist = t.Playlist
+	req.StartSec = mpv.StartWithin(req.StartSec, t.Duration)
 	req.Path = vfs.DiscTarget(t, clipURL)
 	req.DiscStreams = toDiscStreamMetas(t.Streams)
 	if len(t.Chapters) > 0 {

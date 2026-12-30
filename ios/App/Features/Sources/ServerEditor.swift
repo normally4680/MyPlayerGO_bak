@@ -3,48 +3,44 @@ import UniformTypeIdentifiers
 
 /// A server's address and sign-in: new, or one that exists.
 struct ServerEditor: View {
-    @State var server: API.MountServer
-    let isNew: Bool
+    @State private var draft: ServerDraft
     let onSave: (API.MountServer) -> Void
-    /// As it was opened: which of several addresses the one in use is.
-    private let before: API.MountServer
-
-    init(server: API.MountServer, isNew: Bool, onSave: @escaping (API.MountServer) -> Void) {
-        _server = State(initialValue: server)
-        (before, self.isNew, self.onSave) = (server, isNew, onSave)
-    }
-
-    @Environment(AppModel.self) private var model
-    @State private var result: API.TestResult?
-    @State private var isTesting = false
     @State private var showsDetail = false
     @State private var showsAdvanced = false
     @State private var picksKey = false
     @FocusState private var focus: Field?
 
     private enum Field { case host, port, path, user, password }
-    private var kind: ServerKind { .of(server.protocol) }
+
+    init(server: API.MountServer, isNew: Bool, onSave: @escaping (API.MountServer) -> Void) {
+        _draft = State(initialValue: ServerDraft(server, isNew: isNew))
+        self.onSave = onSave
+    }
+
+    private var server: API.MountServer { get { draft.server } nonmutating set { draft.server = newValue } }
+    private var kind: ServerKind { draft.kind }
+    private var isNew: Bool { draft.isNew }
 
     var body: some View {
         Form {
-            if server.protocol == "Plex" { PlexSignIn(server: $server) }
+            if server.protocol == "Plex" { PlexSignIn(draft: draft) }
             address
             if server.protocol != "Plex", server.protocol != "NFS" { account }
-            Section { field("servers.editor.name", text: $server.name, prompt: server.host.isEmpty ? kind.id : server.host, id: "name").autocorrectionDisabled(false) }
+            Section { field("servers.editor.name", text: $draft.server.name, prompt: server.host.isEmpty ? kind.id : server.host, id: "name").autocorrectionDisabled(false) }
             advanced
             Section {
-                if let result { ResultRows(result: result, showsDetail: $showsDetail) { share in
+                if let result = draft.result { ResultRows(result: result, showsDetail: $showsDetail) { share in
                     server.path = share
                     test()
                 } }
                 Button(action: test) {
                     HStack {
-                        Text(L(isTesting ? "servers.editor.testing" : "servers.editor.testConnection"))
+                        Text(L(draft.isTesting ? "servers.editor.testing" : "servers.editor.testConnection"))
                         Spacer()
-                        if isTesting { Spinner(size: 18) }
+                        if draft.isTesting { Spinner(size: 18) }
                     }
                 }
-                .disabled(isTesting || server.host.isEmpty)
+                .disabled(draft.isTesting || server.host.isEmpty)
                 .accessibilityIdentifier("server.test")
             }
         }
@@ -60,7 +56,6 @@ struct ServerEditor: View {
             }
         }
         .onAppear { if isNew, server.host.isEmpty, server.protocol != "Plex" { focus = .host } }
-        .onChange(of: server) { old, new in if old.address == new.address, result != nil, !isTesting, old.name == new.name { withMotion(.layout) { result = nil } } }
         .fileImporter(isPresented: $picksKey, allowedContentTypes: [.data, .text]) { r in
             guard case .success(let u) = r else { return }
             let access = u.startAccessingSecurityScopedResource()
@@ -73,25 +68,25 @@ struct ServerEditor: View {
 
     private var address: some View {
         Section(L("servers.editor.sectionAddress")) {
-            field("servers.editor.host", text: $server.host, prompt: kind.id == "WebDAV" ? "dav.example.com" : "nas.local", id: "host", field: .host)
+            field("servers.editor.host", text: $draft.server.host, prompt: kind.id == "WebDAV" ? "dav.example.com" : "nas.local", id: "host", field: .host)
                 .keyboardType(.URL)
-                .onSubmit(split)
+                .onSubmit { Task { await draft.split() } }
             LabeledContent(L("servers.editor.port")) {
-                TextField(String(kind.defaultPort(server.scheme)), text: number($server.port))
+                TextField(String(kind.defaultPort(server.scheme)), text: ServerDraft.digits($draft.server.port))
                     .keyboardType(.digits).multilineTextAlignment(.trailing).focused($focus, equals: .port)
                     .accessibilityIdentifier("server.port")
             }
-            field(kind.pathLabel, text: $server.path, prompt: kind.pathPrompt.isEmpty ? L("common.optional") : kind.pathPrompt, id: "path", field: .path)
-            if kind.usesHTTP { Toggle(L("sources.https"), isOn: scheme("https", "http")) }
-            if kind.id == "FTP" { Toggle(L("sources.ftps"), isOn: scheme("ftps", "ftp")) }
+            field(kind.pathLabel, text: $draft.server.path, prompt: kind.pathPrompt.isEmpty ? L("common.optional") : kind.pathPrompt, id: "path", field: .path)
+            if kind.usesHTTP { Toggle(L("sources.https"), isOn: draft.scheme("https", "http")) }
+            if kind.id == "FTP" { Toggle(L("sources.ftps"), isOn: draft.scheme("ftps", "ftp")) }
         }
     }
 
     private var account: some View {
         Section(L("servers.editor.sectionAccount")) {
-            field("servers.editor.username", text: $server.username, prompt: L("common.optional"), id: "user", field: .user)
-            LabeledContent(L(kind.isMedia ? "servers.editor.passwordOrApiKey" : "servers.editor.password")) {
-                SecureField(L("common.optional"), text: $server.password)
+            field("servers.editor.username", text: $draft.server.username, prompt: kind.needsPassword ? "" : L("common.optional"), id: "user", field: .user)
+            LabeledContent(L(kind.isMedia && !kind.needsPassword ? "servers.editor.passwordOrApiKey" : "servers.editor.password")) {
+                SecureField(kind.needsPassword ? "" : L("common.optional"), text: $draft.server.password)
                     .textContentType(.oneTimeCode).multilineTextAlignment(.trailing).focused($focus, equals: .password)
                     .submitLabel(.go).onSubmit(test)
                     .accessibilityIdentifier("server.password")
@@ -104,7 +99,7 @@ struct ServerEditor: View {
                     .foregroundStyle(.ink1)
                 }
                 if !server.privateKey.isEmpty {
-                    LabeledContent(L("servers.editor.keyPassphrase")) { SecureField(L("common.optional"), text: $server.keyPassphrase).multilineTextAlignment(.trailing) }
+                    LabeledContent(L("servers.editor.keyPassphrase")) { SecureField(L("common.optional"), text: $draft.server.keyPassphrase).multilineTextAlignment(.trailing) }
                     Button(L("servers.editor.clear"), role: .destructive) { withMotion(.layout) { server.privateKey = ""; server.keyPassphrase = "" } }
                 }
             }
@@ -114,12 +109,12 @@ struct ServerEditor: View {
     @ViewBuilder private var advanced: some View {
         Section {
             DisclosureGroup(L("sources.advanced"), isExpanded: $showsAdvanced) {
-                if kind.usesHTTP || kind.id == "FTP" { Toggle(L("servers.editor.skipTls"), isOn: $server.skipTlsVerify) }
-                if kind.usesHTTP { field("User-Agent", text: $server.userAgent, prompt: L("common.default"), id: "agent", isKey: false) }
+                if kind.usesHTTP || kind.id == "FTP" { Toggle(L("servers.editor.skipTls"), isOn: $draft.server.skipTlsVerify) }
+                if kind.usesHTTP { field("User-Agent", text: $draft.server.userAgent, prompt: L("common.default"), id: "agent", isKey: false) }
                 if kind.id == "NFS" {
-                    numberRow("UID", $server.uid, "0")
-                    numberRow("GID", $server.gid, "0")
-                    numberRow(L("servers.editor.mountPort"), $server.mountPort, L("servers.editor.auto"))
+                    numberRow("UID", $draft.server.uid, "0")
+                    numberRow("GID", $draft.server.gid, "0")
+                    numberRow(L("servers.editor.mountPort"), $draft.server.mountPort, L("servers.editor.auto"))
                 }
                 if kind.id == "SFTP", !server.hostKey.isEmpty {
                     LabeledContent(L("servers.editor.hostKey")) {
@@ -127,7 +122,7 @@ struct ServerEditor: View {
                     }
                     Button(L("servers.editor.clear"), role: .destructive) { server.hostKey = "" }
                 }
-                field("servers.editor.remark", text: $server.remark, prompt: L("common.optional"), id: "remark")
+                field("servers.editor.remark", text: $draft.server.remark, prompt: L("common.optional"), id: "remark")
             }
             .tint(.primary)
         }
@@ -145,76 +140,28 @@ struct ServerEditor: View {
     }
 
     private func numberRow(_ title: String, _ value: Binding<Int>, _ prompt: String) -> some View {
-        LabeledContent(title) { TextField(prompt, text: number(value)).keyboardType(.digits).multilineTextAlignment(.trailing) }
-    }
-
-    private func number(_ v: Binding<Int>) -> Binding<String> {
-        Binding { v.wrappedValue == 0 ? "" : String(v.wrappedValue) } set: { v.wrappedValue = min(Int($0.filter(\.isNumber)) ?? 0, 65535) }
-    }
-
-    private func scheme(_ on: String, _ off: String) -> Binding<Bool> {
-        Binding { server.scheme == on } set: { server.scheme = $0 ? on : off }
+        LabeledContent(title) { TextField(prompt, text: ServerDraft.digits(value)).keyboardType(.digits).multilineTextAlignment(.trailing) }
     }
 
     // MARK: Doing
 
-    /// A whole address in the host field is split into its parts.
-    private func split() {
-        guard server.host.contains("/") || server.host.contains(":") || server.host.contains("\\") else { return }
-        let raw = server.host
-        Task {
-            guard let p = try? await Backend.shared.parseServerAddress(server.protocol, address: raw), !p.host.isEmpty else { return }
-            server.host = p.host
-            if p.port > 0 { server.port = p.port }
-            if !p.path.isEmpty { server.path = p.path }
-            if !p.scheme.isEmpty { server.scheme = p.scheme }
-        }
-    }
-
     private func test() {
         focus = nil
-        guard !server.host.isEmpty, !isTesting else { return }
-        isTesting = true
-        let s = server
-        Task {
-            let r = (try? await Backend.shared.testServer(s)) ?? API.TestResult()
-            if r.ok, !r.hostKey.isEmpty, server.hostKey.isEmpty { server.hostKey = r.hostKey }
-            r.ok ? Haptics.success() : Haptics.error()
-            withMotion(.layout) { isTesting = false; result = r; showsDetail = false }
-        }
+        Task { if await draft.test() != nil { showsDetail = false } }
     }
 
     private func save() {
         focus = nil
-        var s = server
-        s.host = s.host.trimmingCharacters(in: .whitespaces)
-        if s.name.trimmingCharacters(in: .whitespaces).isEmpty { s.name = s.host }
-        s.changeLine(from: before)
         Task {
             do {
-                let saved = try await Backend.shared.upsertServer(s)
-                await model.refresh()
+                let saved = try await draft.save()
                 // An empty field: iOS would ask to save the password, over
                 // the server that opens now.
-                (server.username, server.password) = ("", "")
+                (draft.server.username, draft.server.password) = ("", "")
                 try? await Task.sleep(for: .milliseconds(60))
                 onSave(saved)
             } catch { Toast.error(error.localizedDescription) }
         }
-    }
-}
-
-extension API.MountServer {
-    /// A server with several addresses keeps them all in `lines`; the one in
-    /// use, changed here, is changed there too. The backend would go back to the
-    /// first address otherwise.
-    nonisolated mutating func changeLine(from old: API.MountServer) {
-        func same(_ l: API.ServerLine) -> Bool {
-            func path(_ p: String) -> String { p.trimmingCharacters(in: CharacterSet(charactersIn: "/")) }
-            return l.scheme == old.scheme && l.host.lowercased() == old.host.lowercased() && l.port == old.port && path(l.path) == path(old.path)
-        }
-        guard let i = lines.firstIndex(where: same) else { return }
-        (lines[i].scheme, lines[i].host, lines[i].port, lines[i].path) = (scheme, host, port, path)
     }
 }
 
@@ -254,7 +201,7 @@ struct EditServerSheet: View {
     var body: some View {
         NavigationStack {
             if let s = model.servers.first(where: { $0.id == id }) {
-                ServerEditor(server: s, isNew: false) { _ in dismiss() }
+                Group { if s.driveKind != nil { DriveEditor(server: s) { dismiss() } } else { ServerEditor(server: s, isNew: false) { _ in dismiss() } } }
                     .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } } }
             }
         }

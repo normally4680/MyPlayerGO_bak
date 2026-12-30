@@ -210,7 +210,7 @@ private struct ServersHead: View {
     var body: some View {
         VStack(spacing: 24) {
             HStack(spacing: 10) {
-                ForEach(["SMB", "WebDAV", "Jellyfin", "Emby", "Plex"], id: \.self) { p in
+                ForEach(["SMB", "WebDAV", "Jellyfin", "Emby", "Plex", ServerKind.feiniu], id: \.self) { p in
                     let k = ServerKind.of(p)
                     Group { if let m = k.mark { Image(m).resizable().scaledToFit().frame(width: 28, height: 28) } else { Icon(k.icon, size: 27).foregroundStyle(.ink1) } }
                         .dynamicTypeSize(.large)

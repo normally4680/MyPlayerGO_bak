@@ -32,8 +32,9 @@ export const SectionHead: React.FC<{ title: React.ReactNode; meta?: React.ReactN
 );
 
 /** A horizontal row that scrolls by pages with round arrows on hover. */
-/** bleed: the page's side padding, which the row scrolls into. */
-export const Shelf: React.FC<{ children: React.ReactNode; gap?: number; bleed?: number }> = ({ children, gap = 16, bleed = 24 }) => {
+/** bleed: the page's side padding, which the row scrolls into. focus: the card
+ * the row stands at (-1: none); it opens there, and glides when that moves. */
+export const Shelf: React.FC<{ children: React.ReactNode; gap?: number; bleed?: number; focus?: number }> = ({ children, gap = 16, bleed = 24, focus = -1 }) => {
   const t = useT();
   const ref = useRef<HTMLDivElement | null>(null);
   const [edges, setEdges] = useState({ start: true, end: false });
@@ -52,6 +53,25 @@ export const Shelf: React.FC<{ children: React.ReactNode; gap?: number; bleed?: 
   useLayoutEffect(() => {
     if (at.current) ref.current?.scrollTo({ left: at.current, behavior: 'instant' });
   }, []);
+  // The card still to go to: a hidden row has no width to do it in.
+  const goal = useRef(-1);
+  const stood = useRef(false);
+  const toGoal = () => {
+    const el = ref.current;
+    const card = el?.children[goal.current];
+    if (!el || !card || !el.clientWidth) return false;
+    const a = el.getBoundingClientRect();
+    const b = card.getBoundingClientRect();
+    const left = el.scrollLeft + b.left - a.left - (a.width - b.width) / 2;
+    goal.current = -1;
+    el.scrollTo({ left, behavior: stood.current ? 'smooth' : 'instant' });
+    stood.current = true;
+    return true;
+  };
+  useLayoutEffect(() => {
+    goal.current = focus;
+    toGoal();
+  }, [focus]);
   useEffect(update, [children]);
   useEffect(() => {
     const el = ref.current;
@@ -62,7 +82,7 @@ export const Shelf: React.FC<{ children: React.ReactNode; gap?: number; bleed?: 
         hidden = true;
         return;
       }
-      if (hidden) el.scrollTo({ left: at.current, behavior: 'instant' });
+      if (hidden && !toGoal()) el.scrollTo({ left: at.current, behavior: 'instant' });
       hidden = false;
       update();
     });

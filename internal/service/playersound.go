@@ -100,13 +100,14 @@ type AudioOutput struct {
 	Device      string            `json:"device"`
 	Name        string            `json:"name"`
 	Passthrough bool              `json:"passthrough"`
+	Exclusive   bool              `json:"exclusive"`
 	Devices     []mpv.AudioDevice `json:"devices"`
 }
 
 // AudioOutputs is the choice and what there is to choose from.
 func (a *AppAPI) AudioOutputs() AudioOutput {
 	s := a.store.Snapshot().Settings
-	out := AudioOutput{Device: s.AudioDevice, Name: s.AudioDeviceName, Passthrough: s.AudioPassthrough, Devices: a.mpv.AudioOutputs()}
+	out := AudioOutput{Device: s.AudioDevice, Name: s.AudioDeviceName, Passthrough: s.AudioPassthrough, Exclusive: s.AudioExclusive, Devices: a.mpv.AudioOutputs()}
 	out.Devices = slices.DeleteFunc(slices.Clone(out.Devices), func(d mpv.AudioDevice) bool { return d.Name == "auto" })
 	return out
 }
@@ -133,6 +134,16 @@ func (a *AppAPI) SetAudioOutput(device string, passthrough bool) error {
 	a.playerSetting()
 	if a.mpv.IsRunning() {
 		return a.mpv.UseAudioOutput(device, passthrough)
+	}
+	return err
+}
+
+// SetAudioExclusive turns 独占模式 on or off (Windows).
+func (a *AppAPI) SetAudioExclusive(on bool) error {
+	err := a.store.Update(func(st *store.State) { st.Settings.AudioExclusive = on })
+	a.playerSetting()
+	if a.mpv.IsRunning() {
+		a.mpv.ApplyExclusive()
 	}
 	return err
 }

@@ -62,7 +62,7 @@ for (const name of spec.twoTone) {
 }
 if (missing.length) console.warn('not in Kubai:', missing.join(' '));
 
-const out = path.join(app, 'Resources/Assets.xcassets/Icons');
+const out = path.join(app, '../Shared/Resources/Shared.xcassets/Icons');
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mpg-icons-'));

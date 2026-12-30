@@ -256,7 +256,7 @@ export const MediaServerView: React.FC<{ server: MountServer; onEditServer: (s: 
       </div>,
       slot,
       )}
-      <MSStack key={`${server.id}:${tab}`} resetKey={String(resetSeq)} root={body} render={renderMSRoute} />
+      <MSStack key={`${server.id}:${tab}`} resetKey={String(resetSeq)} root={body} render={renderMSRoute} serverId={server.id} />
     </div>
   );
 };

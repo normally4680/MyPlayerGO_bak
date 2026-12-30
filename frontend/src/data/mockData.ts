@@ -319,6 +319,7 @@ export const INITIAL_SOFTWARE_SETTINGS: SoftwareSettings = {
   showScrapedTitle: true,
   scrapeAuto: true,
   scrapeNfoOnline: false,
+  saveNfo: false,
   scrapeLanguage: 'zh-CN',
   scrapeRegion: '',
   blurayMenuEnabled: false,

@@ -11,6 +11,7 @@ package mpv
 
 import (
 	"encoding/json"
+	"log"
 	"regexp"
 	"strconv"
 	"time"
@@ -210,6 +211,16 @@ func (c *Controller) checkHandoff() {
 	c.disc.timer = time.AfterFunc(handoffSettle, func() { c.fireHandoff(pl, seq) })
 }
 
+// StartWithin is pos, or 0 when a title of dur seconds (0: unknown) can't
+// start there: mpv opened at or past the end is at once done with the file.
+// The position of a menu's title isn't always the title's own.
+func StartWithin(pos, dur float64) float64 {
+	if !(pos > 0) || dur > 0 && pos > dur-min(10, dur/10) {
+		return 0
+	}
+	return pos
+}
+
 func (c *Controller) fireHandoff(playlist string, seq int64) {
 	c.mu.Lock()
 	if c.disc.timerPL != playlist {
@@ -222,9 +233,9 @@ func (c *Controller) fireHandoff(playlist string, seq int64) {
 		return
 	}
 	c.disc.done = true
-	pos, dur := c.snap.TimePos, c.snap.Duration
-	if pos < 0 || (dur > 0 && pos > dur) {
-		pos = 0
+	pos := StartWithin(StartWithin(c.snap.TimePos, c.snap.Duration), c.disc.dur)
+	if pos != c.snap.TimePos {
+		log.Printf("disc menu: position %.1f doesn't fit title %s (%.1f of %.1f s), starting it over", c.snap.TimePos, playlist, c.snap.Duration, c.disc.dur)
 	}
 	pid := 0
 	for _, t := range c.snap.Tracks {

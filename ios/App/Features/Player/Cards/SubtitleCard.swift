@@ -182,37 +182,24 @@ private struct TranslationPage: View {
     /// missed the last one, and the card never said that it was done.
     private var state: API.SubTransState { session.translation }
     @State private var refused: String?
-    private static let languages = [("zh-CN", "zhCN"), ("zh-TW", "zhTW"), ("en", "en"), ("ja", "ja"), ("ko", "ko"), ("fr", "fr"), ("de", "de"), ("es", "es"), ("ru", "ru"), ("pt", "pt"), ("it", "it"), ("vi", "vi"), ("th", "th")]
 
-    private var isBusy: Bool { state.phase == "reading" || state.phase == "translating" }
-    /// What a translation needs comes once, at the first one.
-    private var loading: Double? { Extensions.shared.progress[.subtitleTranslation] }
-    private var part: Double { loading ?? (state.total > 0 ? Double(state.done) / Double(state.total) : 0) }
-    private var note: (String, Bool)? {
-        if let refused { return (refused, true) }
-        if loading != nil { return (L("subTrans.preparing"), false) }
-        switch state.phase {
-        case "error": return (state.error, true)
-        case "reading": return (L("subTrans.reading"), false)
-        case "translating": return (L("subTrans.progress", ["done": state.done, "total": state.total]), false)
-        case "done": return (L("subTrans.done"), false)
-        default: return nil
-        }
-    }
+    private var isBusy: Bool { SubtitleTranslation.isBusy(state) }
+    private var loading: Double? { SubtitleTranslation.loading }
+    private var note: (text: String, isError: Bool)? { refused.map { ($0, true) } ?? SubtitleTranslation.note(state) }
 
     var body: some View {
         VStack(spacing: 2) {
             CardBack(title: L("subTrans.title"), action: back)
             Menu {
-                MenuChoice(L("subTrans.target"), Binding { state.lang } set: { l in run { try await Backend.shared.subTransOptions(l, both: state.both) } }, Self.languages.map { ($0.0, L("subTrans.lang.\($0.1)")) })
+                MenuChoice(L("subTrans.target"), Binding { state.lang } set: { l in run { try await Backend.shared.subTransOptions(l, both: state.both) } }, SubtitleTranslation.languages.map { ($0.0, L("subTrans.lang.\($0.1)")) })
             } label: {
-                CardLinkLabel(title: L("subTrans.target"), value: Self.languages.first { $0.0 == state.lang }.map { L("subTrans.lang.\($0.1)") } ?? state.lang, mark: .chevronsUpDown)
+                CardLinkLabel(title: L("subTrans.target"), value: SubtitleTranslation.name(state.lang), mark: .chevronsUpDown)
             }
             CardToggle(title: L("subTrans.both"), isOn: state.both) { b in run { try await Backend.shared.subTransOptions(state.lang, both: b) } }
             HStack {
-                Text(verbatim: state.engine == "ai" ? (state.model.isEmpty ? L("subTrans.custom") : state.model) : L("subTrans.microsoft")).font(.footnote).foregroundStyle(.white.opacity(0.62)).lineLimit(1)
+                Text(verbatim: SubtitleTranslation.service(state)).font(.footnote).foregroundStyle(.white.opacity(0.62)).lineLimit(1)
                 Spacer(minLength: 12)
-                Button { run { isBusy ? try await Backend.shared.subTransStop() : try await start() } } label: {
+                Button { run { isBusy ? try await Backend.shared.subTransStop() : try await SubtitleTranslation.start() } } label: {
                     PlayerCapsuleLabel(title: L(isBusy ? "common.stop" : state.phase == "error" ? "common.retry" : "subTrans.start"))
                 }
                 .buttonStyle(PressStyle()).disabled(loading != nil).opacity(loading != nil ? 0.5 : 1).accessibilityIdentifier("player.translate.start")
@@ -221,7 +208,7 @@ private struct TranslationPage: View {
             if isBusy || loading != nil {
                 GeometryReader { g in
                     Capsule().fill(.white.opacity(0.18)).overlay(alignment: .leading) {
-                        Capsule().fill(.white).frame(width: g.size.width * part)
+                        Capsule().fill(.white).frame(width: g.size.width * SubtitleTranslation.part(state))
                     }
                 }
                 .frame(height: 5).padding(.horizontal, 20).padding(.top, 4).blurFade()
@@ -232,11 +219,6 @@ private struct TranslationPage: View {
         .motion(.layout, value: state)
         .motion(.layout, value: loading == nil)
         .task(id: session.request?.displayPath) { try? await session.translation { try await Backend.shared.subTransGet() } }
-    }
-
-    private func start() async throws -> API.SubTransState {
-        try await Extensions.shared.need(.subtitleTranslation)
-        return try await Backend.shared.subTransStart()
     }
 
     private func run(_ work: @escaping () async throws -> API.SubTransState) {

@@ -17,14 +17,15 @@ struct LibrarySettings: View {
                     SettingsToggle(L("settings.scrape.nfoOnlineLabel"), icon: .cloudDownload, isOn: $model.settings.scrapeNfoOnline).setting("settings.scrape.nfoOnlineLabel")
                 }
                 SettingsToggle(L("settings.scrape.showTitleLabel"), icon: .type, isOn: $model.settings.showScrapedTitle).setting("settings.scrape.showTitleLabel")
+                SettingsToggle(L("settings.scrape.blurAdultLabel"), icon: .eyeOff, isOn: $model.settings.blurAdult).setting("settings.scrape.blurAdultLabel").accessibilityIdentifier("library.blurAdult")
             }
             if model.settings.scrapeEnabled {
                 Section {
-                    SettingsLink(L("prefs.sources"), icon: .layers, value: model.settings.scrapeProviders.map(name).joined(separator: L("common.listSep"))) { SourceOrder(providers: providers, name: name) }.setting("prefs.sources")
+                    SettingsLink(L("prefs.sources"), icon: .layers, value: (model.settings.scrapeProviders.map(name) + model.settings.scrapeSources.filter { !$0.off }.map(\.title)).joined(separator: L("common.listSep"))) { SourceOrder(providers: providers, name: name) }.setting("prefs.sources").accessibilityIdentifier("library.sources")
                     SettingsPicker(L("settings.scrape.langLabel"), icon: .languages, selection: Binding { model.settings.scrapeLanguage.isEmpty ? (model.settings.language == "zh-TW" ? "zh-TW" : "zh-CN") : model.settings.scrapeLanguage } set: { model.settings.scrapeLanguage = $0 },
-                                   [("zh-CN", "简体中文"), ("zh-TW", "繁體中文（台灣）"), ("zh-HK", "繁體中文（香港）"), ("en-US", "English"), ("ja-JP", "日本語"), ("ko-KR", "한국어")]).setting("settings.scrape.langLabel")
+                                   MetaSources.languages).setting("settings.scrape.langLabel")
                     SettingsPicker(L("settings.scrape.regionLabel"), icon: .globe, selection: $model.settings.scrapeRegion,
-                                   [("", L("settings.scrape.regions.any"))] + ["CN", "HK", "TW", "US", "GB", "JP", "KR"].map { ($0, L("settings.scrape.regions.\($0)")) }).setting("settings.scrape.regionLabel")
+                                   [("", L("settings.scrape.regions.any"))] + MetaSources.regions.map { ($0, L("settings.scrape.regions.\($0)")) }).setting("settings.scrape.regionLabel")
                 }
                 Section {
                     SettingsLink(L("settings.mirrors.title"), icon: .globe, value: hasMirrors ? L("common.on") : nil) { MirrorSettings() }.setting("settings.mirrors.title")
@@ -67,7 +68,7 @@ struct LibrarySettings: View {
     private var hasMirrors: Bool { let s = model.settings; return ![s.tmdbApiUrl, s.tmdbImageUrl, s.bangumiApiUrl, s.bangumiImageUrl].allSatisfy(\.isEmpty) }
     private func measure() async { if let c = try? await Backend.shared.metaCacheInfo() { withMotion(.quick) { cache = c } } }
     private func count() async { if let n = try? await Backend.shared.searchIndexCount() { withMotion(.quick) { indexed = n } } }
-    private func name(_ id: String) -> String { providers.first { $0.id == id }?.name ?? (id == "tmdb" ? "TMDB" : id == "bangumi" ? "Bangumi" : id == "tvmaze" ? "TVmaze" : id == "itunes" ? "iTunes" : id) }
+    private func name(_ id: String) -> String { MetaSources.name(id, providers) }
 }
 
 /// Where a film's data comes from: the first that knows it wins.
@@ -76,30 +77,134 @@ private struct SourceOrder: View {
     let name: (String) -> String
     @Environment(AppModel.self) private var model
     @State private var order: [String] = []
+    /// The user's own, in the order they are moved to; the backend follows.
+    @State private var own: [String] = []
+    @State private var opened: Opened?
+    private struct Opened: Hashable { var id: String }
 
     var body: some View {
         List {
-            ForEach(order, id: \.self) { id in
-                let info = providers.first { $0.id == id }
-                SettingsToggle(name(id), isOn: Binding { model.settings.scrapeProviders.contains(id) } set: { on in
-                    // The last one stays: without a source nothing is found.
-                    let next = order.filter { $0 == id ? on : model.settings.scrapeProviders.contains($0) }
-                    if !next.isEmpty { model.settings.scrapeProviders = next }
-                })
-                .disabled(info.map { $0.needsKey && !$0.ready } ?? false)
+            Section {
+                ForEach(order, id: \.self) { id in
+                    let info = providers.first { $0.id == id }
+                    SettingsToggle(name(id), isOn: Binding { model.settings.scrapeProviders.contains(id) } set: { on in
+                        // The last one stays: without a source nothing is found.
+                        let next = order.filter { $0 == id ? on : model.settings.scrapeProviders.contains($0) }
+                        if !next.isEmpty { model.settings.scrapeProviders = next }
+                    })
+                    .disabled(info.map { $0.needsKey && !$0.ready } ?? false)
+                }
+                .onMove { from, to in
+                    order.move(fromOffsets: from, toOffset: to)
+                    model.settings.scrapeProviders = order.filter { model.settings.scrapeProviders.contains($0) }
+                }
             }
-            .onMove { from, to in
-                order.move(fromOffsets: from, toOffset: to)
-                model.settings.scrapeProviders = order.filter { model.settings.scrapeProviders.contains($0) }
+            Section {
+                ForEach(own, id: \.self) { id in
+                    if let s = model.settings.scrapeSources.first(where: { $0.id == id }) { OwnSourceRow(source: s) { opened = Opened(id: id) } }
+                }
+                .onMove { from, to in
+                    own.move(fromOffsets: from, toOffset: to)
+                    let all = own
+                    Task { do { try await model.orderSources(all) } catch { Toast.error(error.localizedDescription); own = model.settings.scrapeSources.map(\.id) } }
+                }
+                Button { opened = Opened(id: "") } label: { RowLabel(L("settings.sources.add"), icon: .plus).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect) }
+                    .buttonStyle(.borderless).accessibilityIdentifier("source.add")
             }
         }
+        .onChange(of: model.settings.scrapeSources.map(\.id), initial: true) { old, now in if old == now { own = now } else { withMotion(.layout) { own = now } } }
+        .navigationDestination(item: $opened) { SourceEditor(id: $0.id) }
         .kitForm()
         .environment(\.editMode, .constant(.active))
         .navigationTitle(L("prefs.sources")).navigationBarTitleDisplayMode(.inline)
         .onAppear {
-            let on = model.settings.scrapeProviders, all = providers.isEmpty ? ["tmdb", "bangumi", "tvmaze", "itunes"] : providers.map(\.id)
+            let on = model.settings.scrapeProviders, all = providers.isEmpty ? MetaSources.all : providers.map(\.id)
             order = on + all.filter { !on.contains($0) }
         }
+    }
+}
+
+/// One of the user's own: its name leads to its page.
+private struct OwnSourceRow: View {
+    let source: API.ScrapeSource
+    let open: () -> Void
+    @Environment(AppModel.self) private var model
+    @Environment(\.accent) private var accent
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Button(action: open) {
+                HStack(spacing: 8) { Text(verbatim: source.title).foregroundStyle(.ink1).lineLimit(1); Icon(.pencil, size: 17).foregroundStyle(.ink3); Spacer(minLength: 0) }.contentShape(.rect)
+            }
+            .buttonStyle(.borderless).accessibilityLabel(source.title).accessibilityIdentifier("source.own.\(source.title)")
+            Toggle(source.title, isOn: Binding { !source.off } set: { on in
+                Task { do { try await model.switchSource(source.id, on: on) } catch { Toast.error(error.localizedDescription) } }
+            })
+            .labelsHidden().tint(accent.control).accessibilityIdentifier("source.switch.\(source.title)")
+        }
+    }
+}
+
+/// 自定义刮削源: the address of a server of the user's own, asked before it is kept.
+private struct SourceEditor: View {
+    let id: String
+    @State private var form = SourceForm()
+    @State private var kept = SourceForm()
+    @State private var hasFilled = false
+    /// What the server said when it was asked.
+    @State private var answer = ""
+    @FocusState private var isTyping: Bool
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        List {
+            Section {
+                field("address", $form.address, "http://").keyboardType(.URL)
+                field("token", $form.token, "", isSecret: true)
+                field("name", $form.name, "")
+            }
+            .focused($isTyping)
+            Section {
+                SettingsAction(L("settings.sources.test"), icon: .activity, value: answer.isEmpty ? nil : answer) {
+                    isTyping = false
+                    withMotion(.quick) { answer = "" }
+                    let n = try await model.testSource(form)
+                    withMotion(.quick) { answer = L("settings.sources.works", ["name": n]) }
+                    Haptics.success()
+                }
+                .disabled(!form.isReady).accessibilityIdentifier("source.test")
+                SettingsAction(L("common.save"), icon: .check) {
+                    isTyping = false
+                    try await model.saveSource(form)
+                    Haptics.success()
+                    Toast.show(L(id.isEmpty ? "settings.sources.added" : "settings.sources.saved"), icon: .check)
+                    // Left with something in it the system would ask to keep the token as a password.
+                    form.token = ""
+                    try? await Task.sleep(for: .milliseconds(60))
+                    dismiss()
+                }
+                .disabled(!form.isReady || !id.isEmpty && form == kept).accessibilityIdentifier("source.save")
+            }
+            if !id.isEmpty {
+                Section { SettingsAction(L("common.remove"), icon: .trash, role: .destructive, confirm: L("prefs.removeSourceAsk")) { try await model.removeSource(id); dismiss() }.accessibilityIdentifier("source.remove") }
+            }
+        }
+        .kitForm()
+        .navigationTitle(L(id.isEmpty ? "settings.sources.add" : "settings.sources.edit")).navigationBarTitleDisplayMode(.inline)
+        .scrollDismissesKeyboard(.immediately)
+        .onChange(of: form) { if !answer.isEmpty { withMotion(.quick) { answer = "" } } }
+        .onAppear { guard !hasFilled else { return }; hasFilled = true; kept = model.form(ofSource: id); form = kept }
+    }
+
+    private func field(_ key: String, _ text: Binding<String>, _ prompt: String, isSecret: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(verbatim: L("settings.sources." + key)).font(.footnote).foregroundStyle(.ink2)
+            if isSecret { SettingsSecret(L("settings.sources." + key), text: text).accessibilityIdentifier("source." + key) } else {
+                TextField(prompt, text: text).textInputAutocapitalization(.never).autocorrectionDisabled().accessibilityLabel(L("settings.sources." + key)).accessibilityIdentifier("source." + key)
+            }
+        }
+        .padding(.vertical, 2)
     }
 }
 
@@ -130,12 +235,7 @@ private struct MirrorSettings: View {
         .onAppear { now = kept }
     }
 
-    private var kept: API.MetaMirrors {
-        var m = API.MetaMirrors()
-        let s = model.settings
-        (m.tmdbApi, m.tmdbImage, m.bangumiApi, m.bangumiImage) = (s.tmdbApiUrl, s.tmdbImageUrl, s.bangumiApiUrl, s.bangumiImageUrl)
-        return m
-    }
+    private var kept: API.MetaMirrors { model.mirrors }
 
     private func field(_ id: String, _ text: Binding<String>, _ own: String) -> some View {
         VStack(alignment: .leading, spacing: 5) {
@@ -149,33 +249,13 @@ private struct MirrorSettings: View {
     }
 
     private func save() async throws {
-        let bad = try await Backend.shared.metaSetMirrors(now)
-        withMotion(.layout) { wrong = bad.mapValues(\.withoutTrace) }
+        let bad = try await model.setMirrors(now)
+        withMotion(.layout) { wrong = bad }
         guard bad.isEmpty else { Haptics.error(); return }
-        // They were kept by the backend, tidied up.
-        let s = try await Backend.shared.getState().settings
-        (model.settings.tmdbApiUrl, model.settings.tmdbImageUrl, model.settings.bangumiApiUrl, model.settings.bangumiImageUrl) = (s.tmdbApiUrl, s.tmdbImageUrl, s.bangumiApiUrl, s.bangumiImageUrl)
         now = kept
-        MetaStore.shared.forgetAll()
         Haptics.success()
         Toast.show(L("settings.mirrors.saved"), icon: .check)
         dismiss()
-    }
-}
-
-enum Bytes {
-    /// "0 KB", "1.2 GB": the same in every language.
-    static func text(_ n: Int) -> String {
-        var v = Double(max(0, n)) / 1000, unit = 0
-        while v >= 999.5, unit < 3 { v /= 1000; unit += 1 }
-        return String(format: unit > 0 && v < 99.95 ? "%.1f %@" : "%.0f %@", v, ["KB", "MB", "GB", "TB"][unit])
-    }
-}
-
-extension View {
-    /// Follows an event of the backend while the view is there.
-    func onReceive<T>(of event: BackendEvent<T>, _ body: @escaping @MainActor (T) -> Void) -> some View {
-        task { for await v in Backend.shared.events(event) { body(v) } }
     }
 }
 
@@ -183,8 +263,6 @@ struct NetworkSettings: View {
     @Environment(AppModel.self) private var model
     @State private var used: Int?
     @State private var pictures: Int?
-
-    private static let sizes = [0, 1024, 2048, 5120, 10240, 20480, 51200]
 
     var body: some View {
         @Bindable var model = model
@@ -194,7 +272,7 @@ struct NetworkSettings: View {
                 SettingsPicker(L("prefs.limit"), icon: .hardDrive, selection: Binding { own.diskCacheMb } set: { mb in
                     own.diskCacheMb = mb
                     Task { try? await Backend.shared.hostSetDiskCache(mb); await measure() }
-                }, Self.sizes.map { ($0, $0 == 0 ? L("common.off") : "\($0 / 1024) GB") }).setting("prefs.diskCache")
+                }, Preferences.diskCacheSizes.map { ($0, $0 == 0 ? L("common.off") : "\($0 / 1024) GB") }).setting("prefs.diskCache")
                 SettingsAction(L("prefs.clearCache"), icon: .trash, role: .destructive, value: used.map(Bytes.text)) { try await Backend.shared.hostClearCache(); await measure() }.disabled((used ?? 0) == 0)
             }
             Section(L("prefs.pictures")) {

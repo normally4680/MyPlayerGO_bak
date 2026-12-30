@@ -1,27 +1,6 @@
 import PlayerEngine
 import SwiftUI
 
-/// What the page of a file looks up besides its match.
-@Observable
-final class FileFacts {
-    private var sharp: (of: String, address: String)?
-
-    /// The wide picture of a match, the large one once it is here.
-    func backdrop(of m: API.MetaView?) -> String {
-        guard let m, !m.backdropUrl.isEmpty else { return "" }
-        return sharp?.of == m.backdropUrl ? sharp!.address : m.backdropUrl
-    }
-
-    /// The match's picture at its full size.
-    func sharpen(_ key: String, _ m: API.MetaView?) async {
-        guard let small = m?.backdropUrl, !small.isEmpty, sharp?.of != small else { return }
-        if let b = try? await Backend.shared.metaBackdrop(key), !b.isEmpty {
-            _ = await ImageStore.shared.load(b, pixels: 1800)
-            if !Task.isCancelled { withMotion(.fade) { sharp = (small, b) } }
-        }
-    }
-}
-
 /// A film (every version of it), or one episode, made of files.
 struct FileFilmScreen: View {
     let item: API.MediaItem
@@ -61,7 +40,7 @@ struct FileFilmScreen: View {
         let own = model.settings.showScrapedTitle
         let still = m?.stillUrl ?? ""
         return DetailPage(title: isEpisode && own ? m!.title : i.title, backdrop: isEpisode && !still.isEmpty ? still : m?.backdropUrl.isEmpty == false ? facts.backdrop(of: m) : file.backdropUrl,
-                   poster: i.posterUrl, logo: own ? m?.logoUrl ?? "" : "", isLogoSettled: slot.isKnown, awaitsArt: awaitsMatch(file, m), icon: isEpisode ? .tv : file.hasBlurayMenu ? .disc : .film, subject: item.path) { l in
+                   poster: i.posterUrl, logo: own ? m?.logoUrl ?? "" : "", isLogoSettled: slot.isKnown, awaitsArt: file.awaitsMatch, icon: isEpisode ? .tv : file.hasBlurayMenu ? .disc : .film, subject: item.path) { l in
             Exchange(id: item.path, way: way, alignment: l.centered ? .top : .topLeading) { head(file, m, versions, isEpisode, l) }
         } content: { l in
             let story = isEpisode && !(m?.episodeOverview.isEmpty ?? true) ? m!.episodeOverview : m?.overview ?? ""
@@ -73,8 +52,8 @@ struct FileFilmScreen: View {
             }
             if let m { PeopleShelf(people: FilePeople.of(m), layout: l) }
             StillsShelf(of: slot.isKnown ? .init(file: file, m) : nil)
-            FactRows(rows: rows(file, m), layout: l)
-            MediaInfoSection(file: file, details: FileDetails.shared.slot(for: file).details, layout: l, target: .file(file))
+            FactRows(Fact.of(file: file, m), router: router, layout: l)
+            MediaInfoSection(MediaInfo(file: file, details: FileDetails.shared.slot(for: file).details), layout: l, target: .file(file))
         }
         .task(id: file.path + (m?.backdropUrl ?? "")) { if !isEpisode { await facts.sharpen(MetaStore.key(file), m) } }
         // The one shown first, then the others: their names tell them apart.
@@ -98,9 +77,9 @@ struct FileFilmScreen: View {
         }
         FactsAndScores(isWide: l.isWide) {
             FactLine(facts: [year > 0 ? String(year) : "", !l.isWide && going > 0 && length > 0 ? Clock.left(Int(Double(length) * (1 - going))) : Clock.runtime(length > 0 ? length : (m?.runtimeMin ?? 0) * 60)], certificate: m?.officialRating ?? "", centered: center)
-            ScoreLine(scores: Score.all(own: m?.rating ?? 0, from: m.map { MatchSource.name($0.source) } ?? ""), awaits: awaitsMatch(f, m), centered: center)
+            ScoreLine(scores: Score.all(own: m?.rating ?? 0, from: m.map { MatchSource.name($0.source) } ?? ""), awaits: f.awaitsMatch, centered: center)
         }
-        SpecRow(hasBadges: !FileBadges.features(f).isEmpty, hasChoices: true, isWide: l.isWide) { FileBadges(file: f, centered: center) } choices: { choices(f, versions) }
+        SpecRow(hasBadges: !f.features.isEmpty, hasChoices: true, isWide: l.isWide) { FileBadges(file: f, centered: center) } choices: { choices(f, versions) }
         ActionRow(fills: !l.isWide) {
             PlayButton(title: L(going > 0 ? "detail.resume" : "common.play"), detail: going > 0 && length > 0 ? Clock.left(Int(Double(length) * (1 - going))) : "", progress: going, wide: !l.isWide) { session.play(file: f, tracks: tracks) }
         } discs: {
@@ -121,18 +100,12 @@ struct FileFilmScreen: View {
         if model.canDownload(f) { DownloadNote(item: f) }
     }
 
-    /// The match is still looked for: its place is kept.
-    private func awaitsMatch(_ f: API.MediaItem, _ m: API.MetaView?) -> Bool {
-        let slot = MetaStore.shared.slot(for: f)
-        return m == nil && f.isScrapable && !slot.isRemoved && (!slot.isKnown || MetaStore.shared.isRunning)
-    }
-
     /// Version, audio, subtitles. 字幕 is always there (files beside the film
     /// have some too), so the line keeps its place while the file is read.
     @ViewBuilder private func choices(_ f: API.MediaItem, _ versions: [API.MediaItem]) -> some View {
         let d = FileDetails.shared.slot(for: f).details
         let audio = d?.audio ?? [], subs = d?.subtitles ?? []
-        let names = MediaNames.distinct(versions.map(name), versions.map { v in [v.path.lowercased().hasSuffix(".iso") ? "ISO" : v.hasBlurayMenu ? "BDMV" : (v.path as NSString).pathExtension.uppercased(), v.sizeBytes > 0 ? Bytes.text(v.sizeBytes) : ""] })
+        let names = API.MediaItem.names(versions)
         if versions.count > 1 {
             ChoiceIcon(icon: .layers, label: L("detail.version"), value: names[versions.firstIndex { $0.path == f.path } ?? 0], isSet: picked == f.path) {
                 ForEach(Array(zip(names, versions)), id: \.1.path) { n, v in MenuOption(n, MetaStore.fileName(v.path), isOn: v.path == f.path) { withMotion(.quick) { picked = v.path } } }
@@ -159,14 +132,8 @@ struct FileFilmScreen: View {
         switch tracks.subtitle { case .automatic: L("detail.auto"); case .off: L("detail.subtitlesOff"); case .track(let n): subs.indices.contains(n) ? PlayerText.name(subs[n]) : L("detail.subtitles"); case .beside: L("detail.subtitles") }
     }
 
-    private func name(_ f: API.MediaItem) -> String {
-        let parts = FileBadges.features(f).filter { [.imax, .resolution, .dolbyVision, .hdr10plus, .hdr10, .hlg].contains($0.kind) }.map { $0.kind == .dolbyVision ? "Dolby Vision" : $0.label }
-        let disc = f.hasBlurayMenu || f.path.lowercased().hasSuffix(".iso") ? [L("common.disc")] : []
-        return parts.isEmpty && disc.isEmpty ? (f.container.isEmpty ? (f.path as NSString).pathExtension.uppercased() : f.container) : (parts + disc).joined(separator: " ")
-    }
-
     private func unmatched(_ f: API.MediaItem, _ l: DetailLayout, isRemoved: Bool) -> some View {
-        let looks = !isRemoved && MetaStore.shared.isRunning
+        let looks = !isRemoved && f.awaitsMatch
         return VStack(alignment: l.centered ? .center : .leading, spacing: 14) {
             HStack(spacing: 10) {
                 if looks { Spinner(size: 18).blurFade() }
@@ -176,31 +143,8 @@ struct FileFilmScreen: View {
             if !looks { SoftButton(L("match.titleFix"), icon: .search) { match = .init(item: f) }.transition(.opacity) }
         }
         .motion(.fade, value: looks)
+        .task(id: "\(f.path) \(looks)") { await MetaStore.shared.follow(f) }
         .frame(maxWidth: .infinity, alignment: l.centered ? .center : .leading).padding(.horizontal, l.margin)
-    }
-
-    private func rows(_ f: API.MediaItem, _ m: API.MetaView?) -> [FactRows.Row] {
-        var out: [FactRows.Row] = []
-        if let d = m?.directors, !d.isEmpty { out.append(.init(label: L("ms.factDirector"), values: d.prefix(4).map { x in (x, { router.push(.person(server: "", id: "", name: x)) }) })) }
-        if let s = m?.studios, !s.isEmpty { out.append(.init(label: L("ms.factStudio"), values: s.prefix(4).map { ($0, nil) })) }
-        if let m, !m.originalTitle.isEmpty, m.originalTitle != m.title { out.append(.init(label: L("match.fieldOriginalTitle"), values: [(m.originalTitle, nil)])) }
-        if let m, !m.source.isEmpty, !m.isRemoved { out.append(.init(label: L("detail.source"), values: [(MatchSource.name(m.custom ? "custom" : m.source), nil)])) }
-        if let s = model.server(f.serverId) { out.append(.init(label: L("detail.location"), values: [(s.displayName, nil)])) }
-        return out
-    }
-}
-
-/// One of a few choices in a menu, with a line below its name. (A `Picker`
-/// makes two rows of it.)
-struct MenuOption: View {
-    let name: String, detail: String, isOn: Bool
-    let pick: () -> Void
-    init(_ name: String, _ detail: String = "", isOn: Bool, pick: @escaping () -> Void) { self.name = name; self.detail = detail; self.isOn = isOn; self.pick = pick }
-    var body: some View {
-        Toggle(isOn: Binding { isOn } set: { _ in pick() }) {
-            Text(verbatim: name)
-            if !detail.isEmpty { Text(verbatim: detail) }
-        }
     }
 }
 
@@ -210,12 +154,8 @@ struct FileBadges: View {
     let file: API.MediaItem
     let centered: Bool
 
-    static func features(_ f: API.MediaItem) -> [Feature] {
-        FileDetails.shared.slot(for: f).details.map { Feature.of($0, name: MetaStore.fileName(f.path)) } ?? MediaNames.features(ofFile: f)
-    }
-
     var body: some View {
-        let all = Self.features(file)
+        let all = file.features
         ZStack(alignment: centered ? .center : .leading) {
             Badge(.hdr10).hidden()
             Lines(spacing: 6, lineSpacing: 6, centered: centered) { ForEach(all) { Badge($0).transition(.opacity) } }.foregroundStyle(.white)
@@ -223,34 +163,9 @@ struct FileBadges: View {
     }
 }
 
-enum FilePeople {
-    /// The picture of an episode; sources without stills lend the show's.
-    static func still(_ m: API.MetaView?, _ f: API.MediaItem) -> String {
-        [m?.stillUrl ?? "", m?.backdropUrl ?? "", f.backdropUrl, f.posterUrl, m?.posterUrl ?? ""].first { !$0.isEmpty } ?? ""
-    }
-
-    /// Files know only the name: the page asks every media server for it.
-    static func of(_ m: API.MetaView) -> [PersonTile] {
-        m.cast.enumerated().map { n, p in PersonTile(id: "\(n)/\(p.name)", name: p.name, role: p.role, image: p.imageUrl, route: .person(server: "", id: "", name: p.name)) }
-    }
-}
-
 extension Router {
     /// The search with these words in it.
     func search(_ words: String) { query = words; go(.search) }
-}
-
-extension API.MediaItem {
-    /// The folder a file lies in, for the browser.
-    var folderRoute: Route? {
-        guard !path.isEmpty, remoteId.isEmpty else { return nil }
-        if !shortcutId.isEmpty {
-            guard let s = AppModel.shared.shortcuts.first(where: { $0.id == shortcutId }), path.hasPrefix(s.path) else { return nil }
-            return .shortcut(shortcutId, path: (path as NSString).deletingLastPathComponent)
-        }
-        guard !serverId.isEmpty, serverId != "local", !libraryPath.isEmpty else { return nil }
-        return .folder(server: serverId, path: showPath.isEmpty ? libraryPath : showPath)
-    }
 }
 
 struct FileEpisodeCard: View {
@@ -298,14 +213,5 @@ struct FileItemScreen: View {
         if item.kind == Work.showKind { FileShowScreen(item) }
         else if !item.remoteId.isEmpty { ServerFilmScreen(item.serverItem) }
         else { FileFilmScreen(item: item, isPicked: isPicked) }
-    }
-}
-
-extension API.MediaItem {
-    /// A media server's item that only the history knows.
-    var serverItem: API.MSItem {
-        var i = API.MSItem()
-        (i.id, i.serverId, i.type, i.name, i.posterUrl, i.backdropUrl) = (remoteId, serverId, "Movie", title, posterUrl, backdropUrl)
-        return i
     }
 }

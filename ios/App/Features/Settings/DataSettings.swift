@@ -87,18 +87,7 @@ struct DataSettings: View {
     }
 
     private func reset() async throws {
-        await model.saveNow()
-        let folder = model.settings.downloadDir, language = model.settings.language
-        model.receive(try await Backend.shared.settingsReset("all"))
-        // The desktop's defaults: a phone follows the system, and has its own folder.
-        // The language stays: it is synced, and the PC would switch along.
-        model.settings.theme = "system"
-        model.settings.language = language
-        model.settings.downloadDir = folder
-        model.settings.blurayMenuEnabled = false
-        await model.saveNow()
-        Preferences.shared.reset()
-        try await Backend.shared.hostSetDiskCache(Preferences.shared.diskCacheMb)
+        try await model.resetSettings()
         Toast.show(L("settings.reset.doneAll"), icon: .check)
     }
 }
@@ -139,16 +128,6 @@ struct AboutSettings: View {
         }
         .task { info = try? await Backend.shared.appInfo() }
     }
-}
-
-/// `Resources/Licenses.json`: [{"name", "license", "url", "text"}].
-nonisolated struct License: Decodable, Identifiable, Sendable {
-    var name: String
-    var license: String?
-    var url: String?
-    var text: String?
-    var id: String { name }
-    static let all: [License] = Bundle.main.url(forResource: "Licenses", withExtension: "json").flatMap { try? Data(contentsOf: $0) }.flatMap { try? JSONDecoder().decode([License].self, from: $0) } ?? []
 }
 
 private struct LicenseList: View {

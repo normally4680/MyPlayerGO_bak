@@ -102,6 +102,10 @@ type LiveSnapshot struct {
 	Leveling string `json:"leveling"`
 	// ChannelMode is 声道 as set ("", "stereo", "5.1", "7.1").
 	ChannelMode string `json:"channelMode"`
+	// AudioExclusive is 独占模式 as set, ExclusiveOff that the device
+	// refused it and this film plays in shared mode.
+	AudioExclusive bool `json:"audioExclusive"`
+	ExclusiveOff   bool `json:"exclusiveOff,omitempty"`
 	// LoopA and LoopB are the A-B loop's points in seconds, -1 for none.
 	LoopA float64 `json:"loopA"`
 	LoopB float64 `json:"loopB"`
@@ -362,9 +366,15 @@ type Controller struct {
 	leveled      string // the 音量均衡 mpv has
 	levelMode    string // and the one set
 	channelMode  string // 声道 as set
+	exclusive    bool   // 独占模式 as set, see audioout.go
+	exclusiveOff bool   // the device refused it: shared for now
+	sound        soundWatch
+	soundOff     bool // the user chose no audio track
 	spdif        spdifWatch
 	spdifBusy    atomic.Bool
 	restarts     int // playback-restart events so far
+	held         held
+	holdMu       sync.Mutex // orders Hold
 	sleepAt      int64
 	sleepEnd     bool
 	aspectMode   string
@@ -546,8 +556,25 @@ func (c *Controller) CurrentRequest() PlayRequest {
 	return c.currentReq
 }
 
-// Stop quits mpv and forgets it.
+// SetRequestForTest makes req the playing file, with no mpv behind it.
+func (c *Controller) SetRequestForTest(req PlayRequest) {
+	c.mu.Lock()
+	c.currentReq = req
+	c.mu.Unlock()
+}
+
+// Stop quits mpv and forgets it: nothing plays any more.
 func (c *Controller) Stop() {
+	c.stop()
+	c.mu.Lock()
+	if c.cmd == nil && c.proc == nil {
+		c.snap.Running = false
+	}
+	c.mu.Unlock()
+}
+
+// stop is Stop for Launch, whose next file follows at once.
+func (c *Controller) stop() {
 	c.mu.Lock()
 	cmd := c.cmd
 	proc := c.proc
@@ -726,7 +753,7 @@ func (c *Controller) Launch(req PlayRequest, wid uintptr) (LiveSnapshot, error) 
 		}
 	}
 
-	c.Stop()
+	c.stop()
 
 	st := c.store.Snapshot()
 	seq := c.sessionSeq.Add(1)
@@ -964,6 +991,8 @@ func (c *Controller) Launch(req PlayRequest, wid uintptr) (LiveSnapshot, error) 
 	c.passthrough, c.wantDevice = st.Settings.AudioPassthrough, st.Settings.AudioDevice
 	c.leveled, c.levelMode = leveled, st.Settings.AudioLeveling
 	c.channelMode = st.Settings.AudioChannels
+	c.exclusive, c.exclusiveOff = canExclusive && st.Settings.AudioExclusive, false
+	c.sound, c.soundOff = soundWatch{}, false
 	c.spdif = spdifWatch{}
 	c.aspectMode = "fit"
 	c.islandBlur = false
@@ -1333,6 +1362,7 @@ func (c *Controller) startFlusher() {
 				if n%12 == 0 {
 					go c.pollPausedCache()
 					go c.watchSpdif()
+					go c.watchSound()
 				}
 			}
 		}
@@ -1389,6 +1419,7 @@ func (c *Controller) snapshotLocked() LiveSnapshot {
 	s.AudioPassthrough = c.passthrough
 	s.Leveling = c.levelMode
 	s.ChannelMode = c.channelMode
+	s.AudioExclusive, s.ExclusiveOff = c.exclusive, c.exclusiveOff
 	s.SleepAt, s.SleepEnd = c.sleepAt, c.sleepEnd
 	s.DoviELDisabled = c.doviELDisabled
 	s.AspectMode = c.aspectMode
@@ -1744,7 +1775,7 @@ func (c *Controller) onProperty(name string, raw json.RawMessage) {
 	case "eof-reached":
 		was := s.EOF
 		s.EOF = rawBool(raw)
-		if s.EOF && !was && c.OnEOF != nil {
+		if s.EOF && !was && !s.Reverse && c.OnEOF != nil { // (backward: at the start)
 			go c.OnEOF()
 		}
 	case "media-title":
@@ -1795,7 +1826,7 @@ func (c *Controller) onProperty(name string, raw json.RawMessage) {
 				s.TargetPeak = peak
 				// Picture subtitles' brightness depends on the output's peak.
 				go c.send("set_property", "image-subs-hdr-peak", imageSubPeak(c.subStyle, peak))
-				go c.send("set_property", "sub-color", dimColor(subColor(c.subStyle.TextColor, "#FFFFFF"), textDim(c.subStyle, peak)))
+				go c.send("set_property", "sub-color", textColorOpt(c.subStyle, peak))
 				go c.applyTone()
 				go c.syncAnalysisParams()
 				c.dirty = true
@@ -2055,6 +2086,11 @@ func (c *Controller) SetTrack(kind string, id int) error {
 		prop = "sid"
 	case "sub2":
 		prop = "secondary-sid"
+	}
+	if prop == "aid" {
+		c.mu.Lock()
+		c.soundOff = id <= 0
+		c.mu.Unlock()
 	}
 	if id <= 0 {
 		return c.send("set_property", prop, "no")

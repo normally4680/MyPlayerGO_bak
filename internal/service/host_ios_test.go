@@ -2,7 +2,10 @@ package service
 
 import (
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -11,6 +14,7 @@ import (
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/fonts"
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/iptv"
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/mpv"
+	"github.com/WhiteBr1ck/MyPlayerGO/internal/scrape"
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/store"
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/vfs"
 )
@@ -210,5 +214,92 @@ func TestHostRestoreSyncServer(t *testing.T) {
 	}
 	if HostRestoreSyncServer(a) || len(a.store.Snapshot().Servers) != 1 {
 		t.Fatal("restored twice")
+	}
+}
+
+// Emby 4.9.5 refuses every report without a play session (#60): what the
+// phone plays has one from the start to the end, the same all along.
+func TestHostReportsWithASession(t *testing.T) {
+	type report struct {
+		path, session, source string
+	}
+	told := make(chan report, 20)
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch p := strings.TrimPrefix(r.URL.Path, "/emby"); {
+		case p == "/Users/AuthenticateByName":
+			_, _ = w.Write([]byte(`{"AccessToken":"t","User":{"Id":"u"}}`))
+		case p == "/Items/9/PlaybackInfo":
+			_, _ = w.Write([]byte(`{"MediaSources":[{"Id":"ms9","Path":"/films/a.mkv","Protocol":"File","Container":"mkv"}],"PlaySessionId":"given"}`))
+		case strings.HasSuffix(p, "/Items/9"):
+			_, _ = w.Write([]byte(`{"Id":"9","Path":"/films/a.mkv","MediaSources":[{"Id":"ms9","Path":"/films/a.mkv","Protocol":"File","Container":"mkv"}]}`))
+		case strings.HasPrefix(p, "/Sessions/Playing"):
+			var b struct {
+				PlaySessionID string `json:"PlaySessionId"`
+				MediaSourceID string `json:"MediaSourceId"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&b)
+			if b.PlaySessionID == "" {
+				w.WriteHeader(http.StatusBadRequest)
+			}
+			told <- report{p, b.PlaySessionID, b.MediaSourceID}
+		default:
+			_, _ = w.Write([]byte(`{}`))
+		}
+	}))
+	defer s.Close()
+	a, loads := hostApp(t)
+	srv := vfs.NormalizeServer(store.MountServer{ID: "emby", Protocol: "Emby", Address: s.URL, Username: "u", Password: "p"})
+	if err := a.store.Update(func(st *store.State) { st.Servers = []store.MountServer{srv} }); err != nil {
+		t.Fatal(err)
+	}
+	film := mpv.PlayRequest{Path: s.URL + "/Videos/9/stream?static=true&MediaSourceId=ms9", Title: "Film", ServerID: "emby", ReportItemID: "9"}
+	if err := a.HostPlay(film); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-loads:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the player wasn't asked to open the film")
+	}
+	next := func(want string) {
+		t.Helper()
+		select {
+		case r := <-told:
+			if r != (report{want, "given", "ms9"}) {
+				t.Errorf("%s: told %+v", want, r)
+			}
+		case <-time.After(5 * time.Second):
+			t.Errorf("%s: nothing was told", want)
+		}
+	}
+	path := a.mpv.Snapshot().Path
+	state := func(playing bool, pos float64) {
+		b, _ := json.Marshal(map[string]any{"path": path, "loading": false, "playing": playing, "timePos": pos, "duration": 3600, "tracks": []map[string]any{{"id": 1, "type": "video"}, {"id": 1, "type": "audio"}}})
+		if err := a.HostState(b, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	state(true, 30)
+	next("/Sessions/Playing")
+	state(false, 40)
+	next("/Sessions/Playing/Progress")
+	a.HostClose()
+	next("/Sessions/Playing/Stopped")
+}
+
+// A phone writes nothing next to the films, whatever a PC's configuration
+// that was taken over says.
+func TestHostWritesNoNfo(t *testing.T) {
+	a, _ := hostApp(t)
+	if err := a.store.Update(func(st *store.State) { st.Settings.SaveNfo = true }); err != nil {
+		t.Fatal(err)
+	}
+	q := a.meta().nfo
+	q.sync()
+	q.add("local|/films/a.mkv", scrape.BesideWrite)
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.on() || q.st.On || len(q.st.Queue) > 0 || len(q.order) > 0 {
+		t.Errorf("%+v, %v", q.st, q.order)
 	}
 }

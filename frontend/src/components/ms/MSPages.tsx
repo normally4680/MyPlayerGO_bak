@@ -17,6 +17,7 @@ import { canDownload, msKey, requestFromMS } from '../../lib/downloads';
 import { useContextMenu } from '../ui/ContextMenu';
 import { PosterArt } from '../PosterArt';
 import { Stills } from '../Stills';
+import { usePlayingId } from '../../lib/playlist';
 import { PosterFlow, SectionHead, Shelf } from '../Shelf';
 import { MSLibraryCard, MSPosterCard, MSThumbCard } from './MSCards';
 import { fmtClock, fmtRuntime, linkRoute, msArt, routeFor, useImmersive, useMSActions, useMSItem, useMSNav, useMSOverridesVersion, type MSRoute } from './msCore';
@@ -144,7 +145,7 @@ const HeroMeta: React.FC<{ item: MSItem; dark?: boolean }> = ({ item, dark = tru
 
 /* ---------- Home rows ---------- */
 
-export const MSRow: React.FC<{ title: string; meta?: React.ReactNode; onMore?: () => void; kind: 'poster' | 'thumb' | 'library'; items: MSItem[]; showTime?: boolean; episodeTitles?: boolean; bleed?: number; wrap?: boolean }> = ({ title, meta, onMore, kind, items, showTime, episodeTitles, bleed, wrap }) => {
+export const MSRow: React.FC<{ title: string; meta?: React.ReactNode; onMore?: () => void; kind: 'poster' | 'thumb' | 'library'; items: MSItem[]; showTime?: boolean; episodeTitles?: boolean; bleed?: number; wrap?: boolean; at?: number; playing?: string }> = ({ title, meta, onMore, kind, items, showTime, episodeTitles, bleed, wrap, at = -1, playing }) => {
   if (items.length === 0) return null;
   const w = kind === 'poster' ? 150 : kind === 'library' ? 290 : 310;
   return (
@@ -154,10 +155,10 @@ export const MSRow: React.FC<{ title: string; meta?: React.ReactNode; onMore?: (
         <PosterFlow count={items.length} rows={3}>
           {(i) => <MSPosterCard key={`${items[i].serverId}-${items[i].id}`} item={items[i]} index={i} />}
         </PosterFlow>
-      ) : <Shelf bleed={bleed}>
+      ) : <Shelf bleed={bleed} focus={at}>
         {items.map((it, i) => (
           <div key={`${it.serverId}-${it.id}`} className="shrink-0" style={{ width: w }}>
-            {kind === 'poster' ? <MSPosterCard item={it} index={i} /> : kind === 'library' ? <MSLibraryCard item={it} index={i} /> : <MSThumbCard item={it} index={i} showTime={showTime} episodeTitle={episodeTitles} />}
+            {kind === 'poster' ? <MSPosterCard item={it} index={i} /> : kind === 'library' ? <MSLibraryCard item={it} index={i} /> : <MSThumbCard item={it} index={i} showTime={showTime} episodeTitle={episodeTitles} current={i === at} playing={Boolean(playing) && it.media?.id === playing} />}
           </div>
         ))}
       </Shelf>}
@@ -928,7 +929,11 @@ export const MSItemPage: React.FC<{ serverId: string; id: string; seed?: MSItem 
     [serverId, item?.seriesId, item?.seasonId, after],
     [] as MSItem[],
   );
+  const playing = usePlayingId();
   if (!item) return <DetailSkeleton />;
+  // The season's row stands at the episode that plays, else at this one.
+  const live = siblings.findIndex((e) => Boolean(playing) && e.media?.id === playing);
+  const at = live >= 0 ? live : siblings.findIndex((e) => e.id === item.id);
   const dur = item.runtimeSec ?? 0;
   const pos = item.played ? 0 : item.positionSec ?? 0;
   const progress = dur > 0 && pos > 30 && pos < dur - 20 ? pos / dur : 0;
@@ -972,7 +977,7 @@ export const MSItemPage: React.FC<{ serverId: string; id: string; seed?: MSItem 
             </>
           }
         />
-        {isEp && siblings.length > 1 && <MSRow title={item.seasonName || tr('ms.thisSeason')} meta={tr('detail.series.episodesCount', { count: siblings.length })} kind="thumb" items={siblings} episodeTitles bleed={PAD} />}
+        {isEp && siblings.length > 1 && <MSRow title={item.seasonName || tr('ms.thisSeason')} meta={tr('detail.series.episodesCount', { count: siblings.length })} kind="thumb" items={siblings} episodeTitles bleed={PAD} at={at} playing={playing} />}
         <People serverId={serverId} d={d} />
         <Stills bleed={PAD} of={d && { backdrops: d.backdrops, tmdbId: d.tmdbId, kind: d.type === 'Series' ? 'tv' : 'movie' }} />
         <LaterFacts item={item} d={d} hasLeft={Boolean(d?.tagline || item.overview || (isEp && item.seriesId))} />

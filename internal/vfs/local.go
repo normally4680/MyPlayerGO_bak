@@ -405,11 +405,14 @@ func ListLocalFolder(name, root, p string) (Listing, error) {
 
 var (
 	releaseTagRe = regexp.MustCompile(`(?i)[\s.\-_\[(](2160p|1080p|720p|4k|uhd|bluray|blu-ray|bdrip|dvdrip|remux|web-?dl|webrip|hdtv|hdr10?|dv|dovi|x26[45]|h\.?26[45]|hevc|avc|truehd|atmos|dts|ddp?5\.1|aac|10bit)\b.*$`)
-	yearTailRe   = regexp.MustCompile(`^(.*\S)[\s.(\[]+((?:19|20)\d{2})(?:[\s.)\]].*)?$`)
+	yearTailRe   = regexp.MustCompile(`^(.*\S)[\s.(\[]+((?:19|20)\d{2})(?:[\s.)\]](.*))?$`)
+	// afterYearRe is the episode in what follows the year: the rest goes.
+	afterYearRe = regexp.MustCompile(`(?i)(?:^|[^a-z0-9])(s\d{1,3}[\s._-]*ep?\d{1,4}|ep?\d{1,4})(?:[^a-z0-9]|$)|(第\s*[\d一二三四五六七八九十百零]+\s*[集话話回])|^[\s)\]]*(-\s*\d{1,4})\s*$`)
 )
 
 // PrettyTitle turns a release file name into a readable title:
-// "The.Movie.2025.2160p.WEB-DL.mkv" -> "The Movie (2025)".
+// "The.Movie.2025.2160p.WEB-DL.mkv" -> "The Movie (2025)", and
+// "Show.2025.S01E02.1080p.mkv" -> "Show (2025) S01E02".
 func PrettyTitle(name string) string {
 	t := strings.TrimSpace(name)
 	if ext := filepath.Ext(t); ext != "" && len(ext) <= 5 && (videoExts[strings.ToLower(ext)] || audioExts[strings.ToLower(ext)]) {
@@ -421,8 +424,11 @@ func PrettyTitle(name string) string {
 	t = releaseTagRe.ReplaceAllString(t, "")
 	// What the cut leaves of a tag's bracket: "Show - 01 [".
 	t = strings.TrimRight(t, " .-_[(")
-	if m := yearTailRe.FindStringSubmatch(t); len(m) == 3 && len(strings.TrimSpace(m[1])) > 1 {
+	if m := yearTailRe.FindStringSubmatch(t); m != nil && len(strings.TrimSpace(m[1])) > 1 {
 		t = strings.TrimSpace(m[1]) + " (" + m[2] + ")"
+		if e := afterYearRe.FindStringSubmatch(m[3]); e != nil {
+			t += " " + e[1] + e[2] + e[3]
+		}
 	}
 	t = strings.Join(strings.Fields(t), " ")
 	if t == "" {

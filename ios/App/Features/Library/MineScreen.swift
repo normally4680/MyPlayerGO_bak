@@ -5,9 +5,9 @@ import SwiftUI
 @Observable
 final class Mine {
     static let shared = Mine()
-    enum Part: String, CaseIterable { case pins, history, tickets, favorites, downloads
-        var title: String { switch self { case .pins: L("mine.pins"); case .history: L("nav.history"); case .tickets: L("ticket.wallet.tab"); case .favorites: L("nav.favorites"); case .downloads: L("nav.downloads") } }
-        var icon: IconName { switch self { case .pins: .pin; case .history: .history; case .tickets: .ticket; case .favorites: .heart; case .downloads: .download } }
+    enum Part: String, CaseIterable { case pins, history, calendar, tickets, favorites, downloads
+        var title: String { switch self { case .pins: L("mine.pins"); case .history: L("nav.history"); case .calendar: L("nav.calendar"); case .tickets: L("ticket.wallet.tab"); case .favorites: L("nav.favorites"); case .downloads: L("nav.downloads") } }
+        var icon: IconName { switch self { case .pins: .pin; case .history: .history; case .calendar: .calendar; case .tickets: .ticket; case .favorites: .heart; case .downloads: .download } }
     }
     private(set) var order: [Part]
 
@@ -33,23 +33,6 @@ final class Mine {
         }
         do { if all != model.pins { try await model.savePins(all) }; UserDefaults.standard.removeObject(forKey: "mine.pins") } catch {}
     }
-}
-
-extension API.SidebarPin {
-    static func newId(_ n: Int = 0) -> String { "pin-" + String(Int(Date.now.timeIntervalSince1970 * 1000) + n, radix: 36) }
-    func isSame(as o: API.SidebarPin) -> Bool { kind == o.kind && serverId == o.serverId && path == o.path }
-    var route: Route { kind == "shortcut" ? .shortcut(serverId, path: path) : .folder(server: serverId, path: path) }
-}
-
-extension AppModel {
-    func isPinned(_ p: API.SidebarPin) -> Bool { pins.contains { $0.isSame(as: p) } }
-    func togglePin(_ p: API.SidebarPin) async throws {
-        var p = p
-        p.id = API.SidebarPin.newId()
-        try await savePins(isPinned(p) ? pins.filter { !$0.isSame(as: p) } : pins + [p])
-    }
-    /// Of a server that was removed there is nothing to open.
-    var shownPins: [API.SidebarPin] { pins.filter { p in p.kind == "shortcut" ? shortcuts.contains { $0.id == p.serverId } : server(p.serverId) != nil } }
 }
 
 /// 我的: the pinned folders, what was played, what one likes, what is here.
@@ -83,6 +66,7 @@ struct MineScreen: View {
                 }
                 .presentationDetents([.medium, .large])
             }
+            .task { await CalendarStore.shared.load() }
             .task { await Downloads.shared.load(); await mine.migrate(model); await LibraryStore.shared.load() }
             .accessibilityIdentifier("library")
     }
@@ -101,6 +85,9 @@ struct MineScreen: View {
             let l = model.shownPins
             return l.isEmpty ? nil : BoardSection(id: p.rawValue, title: p.title, shape: .tiles, items: l.map(\.id))
         case .history: return BoardSection(id: p.rawValue, title: p.title, shape: .shelf(.thumb), items: played.map(\.key), empty: (p.icon, L("history.emptyTitle"))) { router.push(.history) }
+        case .calendar:
+            let c = CalendarStore.shared
+            return BoardSection(id: p.rawValue, title: p.title, shape: .shelf(.poster), items: c.today.prefix(24).map { String($0.id) }, empty: (p.icon, L(c.items.isEmpty && c.isLoading ? "calendar.reading" : c.items.isEmpty && !c.error.isEmpty ? "calendar.failed" : "calendar.empty"))) { router.push(.calendar) }
         case .tickets: return BoardSection(id: p.rawValue, title: p.title, shape: .shelf(.poster), items: Tickets.shared.all.prefix(20).map(\.id), empty: (p.icon, L("ticket.wallet.emptyTitle"))) { router.push(.tickets) }
         case .favorites: return BoardSection(id: p.rawValue, title: p.title, shape: .shelf(.poster), items: HomeContent.favorites(model).prefix(24).map(\.id), empty: (p.icon, L("favorites.emptyTitle"))) { router.push(.favorites) }
         case .downloads: return BoardSection(id: p.rawValue, title: p.title, detail: downloads, shape: .shelf(.poster), items: loads.map(\.id), empty: (p.icon, L("downloads.emptyTitle"))) { router.push(.downloads) }
@@ -111,6 +98,7 @@ struct MineScreen: View {
         switch Mine.Part(rawValue: part) {
         case .pins: if let p = model.pins.first(where: { $0.id == id }) { PinTile(pin: p, place: place(p)) { router.push(p.route) } remove: { save { try await model.togglePin(p) } } }
         case .history: if let h = played.first(where: { $0.key == id }) { HistoryCard(entry: h) { save { try await model.saveHistory(model.history.filter { $0 != h }) } } }
+        case .calendar: if let i = CalendarStore.shared.items.first(where: { String($0.id) == id }) { AiringCard(item: i) }
         case .tickets: TicketCard(id: id)
         case .favorites: if let t = HomeContent.favorites(model).first(where: { $0.id == id }) { TileCard(tile: t, space: "mine") }
         case .downloads: DownloadCard(id: id)

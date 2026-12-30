@@ -6,19 +6,19 @@ struct MusicScreen: View {
     let ui: PlayerUI
     let metrics: PlayerMetrics
     @Environment(PlayerSession.self) private var session
-    @State private var info = API.MusicInfo()
-    @State private var tone: Color?
-    @State private var lyrics = SongWords()
+    @State private var song = SongPage()
     @Environment(AppModel.self) private var model
     @Namespace private var space
 
-    private var cover: String { info.coverUrl.isEmpty ? session.item?.posterUrl ?? "" : info.coverUrl }
-    private var title: String { info.title.isEmpty ? session.title : info.title }
+    private var info: API.MusicInfo { song.info }
+    private var lyrics: SongWords { song.lyrics }
+    private var cover: String { song.cover(session) }
+    private var title: String { song.title(session) }
 
     var body: some View {
         ZStack {
             Color(hex: "#17181B")
-            if let tone { tone.transition(.opacity) }
+            if let tone = song.tone { tone.transition(.opacity) }
             PlayerGestures(ui: ui)
             if metrics.pose != .flat {
                 let stage = metrics.stage, side = min(stage.width - metrics.leading * 2, stage.height - 96, 520)
@@ -65,20 +65,9 @@ struct MusicScreen: View {
             .frame(maxHeight: .infinity, alignment: .top).padding(.leading, metrics.leading).padding(.trailing, metrics.trailing).padding(.top, metrics.top)
         }
         .foregroundStyle(.white)
-        .task(id: "\(session.request?.displayPath ?? "") \(ui.engine.details != nil)") {
-            guard session.request != nil, let i = try? await Backend.shared.playerMusicInfo() else { return }
-            withMotion(.fade) { info = i }
-        }
-        .task(id: "\(session.request?.displayPath ?? "") \(ui.engine.details != nil) \(model.settings.lyricsOff)") {
-            await lyrics.follow(session.request?.displayPath ?? "", ready: ui.engine.details != nil, on: !model.settings.lyricsOff)
-        }
-        .task(id: cover) {
-            guard !cover.isEmpty, let c = await ImageStore.shared.tone(cover) else { withMotion(.fade) { tone = nil }; return }
-            // Dark enough for white words, whatever the cover.
-            var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0
-            c.getHue(&h, saturation: &s, brightness: &b, alpha: nil)
-            withAnimation(.smooth(duration: 0.6)) { tone = Color(hue: h, saturation: min(s * 1.05, 0.62), brightness: min(max(b, 0.16), 0.32)) }
-        }
+        .task(id: SongPage.mark(session)) { await song.readInfo(session) }
+        .task(id: "\(SongPage.mark(session)) \(model.settings.lyricsOff)") { await song.followWords(session, on: !model.settings.lyricsOff) }
+        .task(id: cover) { await song.takeTone(cover) }
     }
 
     private var board: some View {
@@ -113,12 +102,7 @@ struct MusicScreen: View {
     }
 
     /// "FLAC  24 bit  96 kHz".
-    private var format: String {
-        guard let t = ui.engine.audioTracks.first(where: { $0.id == ui.engine.selectedAudioTrack }) ?? ui.engine.audioTracks.first else { return " " }
-        let rate = info.sampleRate > 0 ? info.sampleRate : t.sampleRate, bits = info.bitDepth > 0 ? info.bitDepth : t.bitDepth
-        return [PlaybackText.name(t.codec), bits > 0 ? "\(bits) bit" : "", rate > 0 ? String(format: "%g kHz", Double(rate) / 1000) : "", t.channels > 2 ? PlaybackText.channels(t.channels, layout: t.layout) : ""]
-            .filter { !$0.isEmpty }.joined(separator: "  ")
-    }
+    private var format: String { PlaybackFacts.song(ui.engine, info) }
 
     private var line: some View {
         let now = ui.position, rolls = ui.scrubTime != nil || ui.isJumping

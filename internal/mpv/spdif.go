@@ -17,8 +17,12 @@ import (
 var spdifFormats = map[string]string{"spdif-ac3": "ac3", "spdif-eac3": "eac3", "spdif-dts": "dts", "spdif-dtshd": "dts-hd", "spdif-truehd": "truehd"}
 
 // spdifWithout is the list of codecs passed through, less the refused ones.
+// With dts-hd in it mpv passes plain DTS through as well, so that goes with
+// dts; a device may still take DTS that refuses dts-hd.
 func spdifWithout(refused []string) string {
-	l := slices.DeleteFunc(strings.Split(spdifCodecs(), ","), func(c string) bool { return slices.Contains(refused, c) })
+	l := slices.DeleteFunc(strings.Split(spdifCodecs(), ","), func(c string) bool {
+		return slices.Contains(refused, c) || c == "dts-hd" && slices.Contains(refused, "dts")
+	})
 	return strings.Join(l, ",")
 }
 

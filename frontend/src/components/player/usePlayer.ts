@@ -175,6 +175,7 @@ export interface PlayerController {
   /** 音量均衡: "", "on" or "strong". */
   setLeveling: (mode: string) => void;
   setChannels: (mode: string) => void;
+  setExclusive: (on: boolean) => void;
   /** The A-B loop's next step (start here, end here, off); returns what to say. */
   loopStep: () => string;
   /** Stops playback in minutes, at the file's end (-1) or never (0). */
@@ -182,6 +183,8 @@ export interface PlayerController {
   setSpeed: (s: number) => void;
   /** Plays backward or forward again. */
   setReverse: (on: boolean) => void;
+  /** Plays fast (1) or backwards (-1) while a key is held; 0 when it is let go. */
+  hold: (dir: 0 | 1 | -1) => void;
   /** 'sub2' is the second subtitle (0 turns it off). */
   setTrack: (kind: 'audio' | 'sub' | 'sub2', id: number) => void;
   setSubDelay: (ms: number) => void;
@@ -242,6 +245,7 @@ export const EMPTY_SNAPSHOT: MpvLiveSnapshot = {
   audioPassthrough: false,
   leveling: '',
   channelMode: '',
+  audioExclusive: false,
   loopA: -1,
   loopB: -1,
   audioDevices: [],
@@ -278,7 +282,7 @@ export const EMPTY_SNAPSHOT: MpvLiveSnapshot = {
 
 const EMPTY_WIN: PlayerWindowState = { fullscreen: false, maximized: false, onTop: false, focused: true };
 
-export const DEFAULT_PREFS: PlayerPrefs = { showNetSpeed: false, screenshotButton: false, seekForwardSec: 10, seekBackSec: 10, keyframeSeek: false, hdrSplash: true, language: 'zh-CN', hideChrome: '3', lyrics: true };
+export const DEFAULT_PREFS: PlayerPrefs = { showNetSpeed: false, screenshotButton: false, seekForwardSec: 10, seekBackSec: 10, holdSpeed: 2.5, keyframeSeek: false, hdrSplash: true, language: 'zh-CN', hideChrome: '3', lyrics: true };
 
 /** Browser preview: ?hide=edge. */
 const PREVIEW_PREFS: PlayerPrefs = typeof window === 'undefined' ? DEFAULT_PREFS : { ...DEFAULT_PREFS, hideChrome: (new URLSearchParams(window.location.search).get('hide') as PlayerPrefs['hideChrome']) ?? '3' };
@@ -437,6 +441,10 @@ export function useMpvPlayer(): PlayerController {
         optimisticSet({ channelMode });
         void desktopBridge.mpvSetChannels(channelMode).catch(() => {});
       },
+      setExclusive: (audioExclusive) => {
+        optimisticSet({ audioExclusive, exclusiveOff: false });
+        void desktopBridge.setAudioExclusive(audioExclusive).catch(() => {});
+      },
       loopStep: () => {
         const now = clock.now();
         const { loopA, loopB } = snap;
@@ -453,6 +461,7 @@ export function useMpvPlayer(): PlayerController {
         optimisticSet({ speed: s });
         void desktopBridge.mpvSetSpeed(s).catch(() => {});
       },
+      hold: (dir) => void desktopBridge.mpvHold(dir).catch(() => {}),
       setReverse: (on) => {
         optimisticSet({ reverse: on });
         void desktopBridge.mpvSetReverse(on).catch(() => {});
@@ -628,6 +637,7 @@ export function useSimPlayer(d: SimDeps): PlayerController {
     audioPassthrough: player.audioPassthrough,
     leveling: '',
     channelMode: '',
+    audioExclusive: false,
     loopA: -1,
     loopB: -1,
     audioDevices: player.audioDevices,
@@ -677,9 +687,11 @@ export function useSimPlayer(d: SimDeps): PlayerController {
     toggleMute: () => d.updatePlayer({ muted: !player.muted }),
     setLeveling: () => {},
     setChannels: () => {},
+    setExclusive: () => {},
     loopStep: () => '',
     setSleep: () => {},
     setSpeed: (s) => d.updatePlayer({ playbackRate: s }),
+    hold: () => {},
     setReverse: () => {},
     setTrack: (kind, id) => {
       if (kind === 'audio') d.updatePlayer({ audioTrackId: media.audioTracks[id - 1]?.id ?? '' });

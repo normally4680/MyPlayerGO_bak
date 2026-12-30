@@ -4,26 +4,20 @@ struct TranslationSettings: View {
     @Environment(AppModel.self) private var model
     @State private var answer = ""
 
-    private static let formats: [(String, String, base: String)] = [
-        ("openai", "OpenAI Chat Completions", "https://api.openai.com/v1"), ("openai-responses", "OpenAI Responses", "https://api.openai.com/v1"),
-        ("anthropic", "Anthropic Messages", "https://api.anthropic.com/v1"), ("gemini", "Google Gemini", "https://generativelanguage.googleapis.com/v1beta"),
-    ]
-    private static let languages = [("zh-CN", "zhCN"), ("zh-TW", "zhTW"), ("en", "en"), ("ja", "ja"), ("ko", "ko"), ("fr", "fr"), ("de", "de"), ("es", "es"), ("ru", "ru"), ("pt", "pt"), ("it", "it"), ("vi", "vi"), ("th", "th")]
-
     var body: some View {
         @Bindable var model = model
-        let format = Self.formats.first { $0.0 == model.settings.subTransProtocol } ?? Self.formats[0]
+        let format = SubtitleTranslation.formats.first { $0.0 == model.settings.subTransProtocol } ?? SubtitleTranslation.formats[0]
         SettingsForm(.translation) {
             Section {
                 SettingsPicker(L("subTrans.engine"), icon: .languages, selection: Binding { model.settings.subTransEngine == "ai" ? "ai" : "" } set: { model.settings.subTransEngine = $0; answer = "" },
                                [("", L("subTrans.microsoft")), ("ai", L("subTrans.custom"))]).setting("subTrans.engine")
                 SettingsPicker(L("subTrans.target"), icon: .type, selection: Binding { model.settings.subTransLang.isEmpty ? (model.settings.language == "en-US" ? "en" : model.settings.language) : model.settings.subTransLang } set: { model.settings.subTransLang = $0 },
-                               Self.languages.map { ($0.0, L("subTrans.lang.\($0.1)")) }).setting("subTrans.target")
+                               SubtitleTranslation.languages.map { ($0.0, L("subTrans.lang.\($0.1)")) }).setting("subTrans.target")
                 SettingsToggle(L("subTrans.both"), icon: .layers, isOn: $model.settings.subTransBoth).setting("subTrans.both")
             }
             if model.settings.subTransEngine == "ai" {
                 Section(L("subTrans.custom")) {
-                    SettingsPicker(L("subTrans.protocol"), selection: Binding { format.0 } set: { model.settings.subTransProtocol = $0 }, Self.formats.map { ($0.0, $0.1) })
+                    SettingsPicker(L("subTrans.protocol"), selection: Binding { format.0 } set: { model.settings.subTransProtocol = $0 }, SubtitleTranslation.formats.map { ($0.0, $0.1) })
                     LabeledField(L("subTrans.baseUrl"), text: $model.settings.subTransBaseUrl, prompt: format.base).keyboardType(.URL)
                     LabeledField(L("subTrans.model"), text: $model.settings.subTransModel)
                     SettingsSecret("API Key", text: $model.settings.subTransKey)
@@ -66,7 +60,7 @@ struct OnlineSubtitleSettings: View {
         SettingsForm(.online) {
             Section(L("prefs.subSources")) {
                 ForEach(sources) { s in
-                    SettingsToggle(name(s.id), icon: .subtitles, isOn: Binding { s.on } set: { on in
+                    SettingsToggle(s.name, icon: .subtitles, isOn: Binding { s.on } set: { on in
                         if let i = sources.firstIndex(where: { $0.id == s.id }) { sources[i].on = on }
                         // The list in the settings follows by itself.
                         Task {
@@ -85,7 +79,6 @@ struct OnlineSubtitleSettings: View {
         .task { await load() }
     }
     private func load() async { if let l = try? await Backend.shared.onlineSubSources() { withMotion(.fade) { sources = l } } }
-    private func name(_ id: String) -> String { id == "xunlei" ? L("onlineSubs.xunlei") : id == "assrt" ? L("onlineSubs.assrt") : id.lowercased().hasPrefix("opensub") ? "OpenSubtitles" : id }
 }
 
 /// Opens a page in the browser.

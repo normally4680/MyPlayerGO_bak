@@ -79,9 +79,25 @@ export function usePlaylist(): PlaylistState | null {
   return st;
 }
 
+/** Whether the playing file is an episode of a show, by its name. */
+export const isEpisode = (path: string, title: string) =>
+  /\bS\d{1,3}[\s.]*E\d{1,4}\b|\bEP?\d{1,4}\b|第\s*[\d一二三四五六七八九十百]+\s*[集话話回]/i.test(`${title} ${path.split(/[?#]/)[0].split(/[\\/]/).pop() ?? ''}`);
+
 /* Whether the player is open, for the menus of the library. */
 let running = false;
 let watching = false;
+
+/** The media id of what the player plays, "" when nothing does. */
+export function usePlayingId(): string {
+  const [id, setId] = useState('');
+  useEffect(() => {
+    if (!isMyGoDesktop()) return;
+    const take = (p: NowPlaying) => setId(p.running ? p.mediaId : '');
+    void desktopBridge.getNowPlaying().then(take).catch(() => {});
+    return onDesktopEvent<NowPlaying>('myplayergo:now-playing', take);
+  }, []);
+  return id;
+}
 
 /** Whether something plays, so that a file can be put next. */
 export function playerRunning(): boolean {

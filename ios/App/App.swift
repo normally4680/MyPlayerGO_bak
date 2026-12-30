@@ -98,8 +98,15 @@ final class Startup {
             try await model.load()
             let folders = DeviceFolders.shared.restore(model.shortcuts)
             if folders != model.shortcuts { try await model.saveShortcuts(folders) }
+            SearchModel.connect()
             Guide.shared.begin(model)
             let session = PlayerSession(engine: try AetherPlaybackEngine())
+            session.onDetails = { Tickets.shared.note($0, $1) }
+            session.reachable = { OpenedFiles.shared.access($0) }
+            FileDetails.localCopy = { i in
+                guard let d = Downloads.shared.item(for: i), d.state == "done", FileManager.default.fileExists(atPath: d.localPath) else { return nil }
+                return d.localPath
+            }
             router.play = { path, title in session.play(path: path, title: title) }
             router.addSubtitle = { url in
                 guard session.isActive, session.kind == .video, let s = PlayerSession.subtitle(url.path), let t = session.engine.addSubtitle(s) else { return false }

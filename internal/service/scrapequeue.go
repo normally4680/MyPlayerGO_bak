@@ -25,19 +25,22 @@ import (
 var ScrapeEvent = mygo.NewEvent[scrape.Status]("myplayergo:scrape")
 
 // sideFolder lets the scraper read a file's folder (NFOs, artwork) through vfs.
-type sideFolder struct{ f vfs.SideFolder }
+type sideFolder struct {
+	f      vfs.SideFolder
+	server string // its ID, "local" for this PC
+}
 
 func (s sideFolder) ID() string   { return s.f.ID() }
 func (s sideFolder) Name() string { return s.f.Name() }
 
 func (s sideFolder) Parent() scrape.Folder {
 	if p, ok := s.f.Parent(); ok {
-		return sideFolder{p}
+		return sideFolder{p, s.server}
 	}
 	return nil
 }
 
-func (s sideFolder) Sub(name string) scrape.Folder { return sideFolder{s.f.Sub(name)} }
+func (s sideFolder) Sub(name string) scrape.Folder { return sideFolder{s.f.Sub(name), s.server} }
 
 func (s sideFolder) List() ([]scrape.DirEntry, error) {
 	es, err := s.f.List()
@@ -71,7 +74,7 @@ func (a *AppAPI) locateMeta(key string) (scrape.Folder, string, bool) {
 	if err != nil {
 		return nil, "", false
 	}
-	return sideFolder{f}, file, true
+	return sideFolder{f, id}, file, true
 }
 
 // MetaSuggestion is the match picker's first search: what the file name
@@ -131,8 +134,9 @@ func (a *AppAPI) MetaReset(key, name string) error {
 		return err
 	}
 	ms.store.Unblock(key)
+	ms.nfoGone(key)
 	MetaEvent.Broadcast(MetaChange{Key: key})
-	ms.sc.Add([]scrape.Job{{Key: key, Name: name, Force: true}})
+	ms.sc.Add([]scrape.Job{{Key: key, Name: name, Force: true, Reset: true}})
 	return nil
 }
 
@@ -146,6 +150,7 @@ func (a *AppAPI) MetaSaveCustom(key string, c scrape.Custom) (MetaView, error) {
 	if err != nil {
 		return MetaView{}, err
 	}
+	ms.nfoMatched(key)
 	v := ms.view(a, key, m)
 	MetaEvent.Broadcast(MetaChange{Key: key, Meta: &v})
 	return v, nil
@@ -221,7 +226,7 @@ func (a *AppAPI) FolderCover(kind, id, path string, fresh bool) (FolderCoverView
 		return FolderCoverView{}, nil // the shares of a server
 	}
 	ms := a.meta()
-	c, err := ms.sc.FolderCover(sideFolder{f}, vfs.IsAudioFile, fresh)
+	c, err := ms.sc.FolderCover(sideFolder{f: f}, vfs.IsAudioFile, fresh)
 	if err != nil {
 		return FolderCoverView{}, err
 	}

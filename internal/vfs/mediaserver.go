@@ -178,7 +178,7 @@ func msConvert(srv store.MountServer, gw string, s mbSession, r msRaw) MSItem {
 		m.DateCreated = t.UnixMilli()
 	}
 	if it.Type == "Episode" {
-		m.EpisodeLabel = fmt.Sprintf("S%02dE%02d", it.ParentIndex, it.IndexNumber)
+		m.EpisodeLabel = episodeLabel(it.ParentIndex, it.IndexNumber, it.Path, it.Name)
 	}
 	if it.ImageTags.Primary != "" {
 		m.PosterURL = mbImage(srv, gw, s, it.ID, "Primary", it.ImageTags.Primary)

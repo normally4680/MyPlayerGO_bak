@@ -63,6 +63,9 @@ type Kind struct {
 	LoginURL  string
 	CookieURL string
 	Cookie    string
+	// Stored, in place of Cookie: the page keeps its sign-in in its
+	// localStorage under this name (OAuth tokens), with ClientID its app.
+	Stored, ClientID string
 	// Tab is the page's choice that shows its QR code, when another comes
 	// first.
 	Tab string
@@ -105,6 +108,13 @@ var Kinds = []Kind{
 	{
 		ID: "aliyun", Driver: "AliyundriveOpen", Flow: FlowAliyun,
 		Addition: map[string]any{"drive_type": "resource", "root_folder_id": "root", "use_online_api": true, "alipan_type": "default", "api_url_address": TokenSite + "/alicloud/renewapi", "remove_way": "trash", "livp_download_format": "jpeg", "callback_concurrency": 1},
+	},
+	{
+		// OpenList's own way (a phone number, then the code from the message) needs
+		// a captcha and two visits to its settings.
+		ID: "guangyapan", Driver: "GuangYaPan", Flow: FlowCookie,
+		LoginURL: "https://www.guangyapan.com/", Stored: "credentials_aMe-8VSlkrbQXpUR", ClientID: "aMe-8VSlkrbQXpUR", Tab: "扫码登录",
+		Addition: map[string]any{"root_path": "", "page_size": 100, "order_by": 3, "sort_type": 1},
 	},
 	{
 		ID: "pan123", Driver: "123Pan", Flow: FlowForm,

@@ -1,10 +1,5 @@
 import SwiftUI
 
-extension API.MountServer {
-    var isBad: Bool { needsLogin || status == "error" }
-    var state: String { needsLogin ? L("sources.needsLogin") : status == "error" ? L("sources.offline") : self.protocol }
-}
-
 /// The films and shows of a folder, as a wall.
 struct FolderWallScreen: View {
     let id: String, name: String
@@ -15,10 +10,10 @@ struct FolderWallScreen: View {
 
     var body: some View {
         let shelf = LibraryStore.shared.shelves.first { $0.id == id }
-        let works = arranged(shelf?.works ?? [])
+        let works = WorkWall.arranged(shelf?.works ?? [], order: order, filter: filter, model)
         Group {
             if works.isEmpty { EmptyState(.film, L(filter.isEmpty ? "home.emptyShelf" : "ms.libNoMatch"), action: filter.isEmpty ? nil : L("library.clearFilters")) { filter = "" } } else {
-                ScrollView { PosterGrid(items: works) { WorkCard(work: $0, space: "files") }.padding(.vertical, Space.m) }.fastScroller(works.count) { place(works, $0) }
+                ScrollView { PosterGrid(items: works) { WorkCard(work: $0, space: "files") }.padding(.vertical, Space.m) }.fastScroller(works.count) { WorkWall.place(works, $0, order: order) }
             }
         }
         .navigationTitle(name).navigationBarTitleDisplayMode(.inline)
@@ -35,33 +30,6 @@ struct FolderWallScreen: View {
                     if let shelf { Section { Button { router.push(shelf.route) } label: { Label(L("menus.openFolder"), icon: .folderOpen) } } }
                 } label: { Label(L("browser.sortMode"), icon: .sort, style: .line) }
             }
-        }
-    }
-
-    /// What the scroller says: what the wall is sorted by.
-    private func place(_ all: [Work], _ i: Int) -> String {
-        guard all.indices.contains(i) else { return "" }
-        let w = all[i], m = MetaStore.shared.known(w.sample)
-        switch order {
-        case "name": return Pinyin.initial(WorkLook(w, meta: m, cover: nil).title)
-        case "premiere": let y = m?.year ?? w.sample.year; return y > 0 ? String(y) : ""
-        case "rating": return (m?.rating ?? 0) > 0 ? String(format: "%.1f", m!.rating) : ""
-        default: return w.added > 0 ? Date(timeIntervalSince1970: Double(w.added) / 1000).formatted(.dateTime.year().month(.twoDigits)) : ""
-        }
-    }
-
-    private func arranged(_ all: [Work]) -> [Work] {
-        let l = switch filter {
-        case "unplayed": all.filter { w in w.files.contains { !model.isWatched($0) } }
-        case "favorite": all.filter { w in w.files.contains { model.isFavorite($0.id) } }
-        default: all
-        }
-        guard order != "added" else { return l.sorted { $0.added > $1.added } }
-        let look = l.map { w in (w, MetaStore.shared.known(w.sample)) }
-        switch order {
-        case "name": return look.map { ($0.0, WorkLook($0.0, meta: $0.1, cover: nil).title) }.sorted { $0.1.localizedStandardCompare($1.1) == .orderedAscending }.map(\.0)
-        case "premiere": return look.sorted { ($0.1?.year ?? $0.0.sample.year) > ($1.1?.year ?? $1.0.sample.year) }.map(\.0)
-        default: return look.sorted { ($0.1?.rating ?? 0) > ($1.1?.rating ?? 0) }.map(\.0)
         }
     }
 }

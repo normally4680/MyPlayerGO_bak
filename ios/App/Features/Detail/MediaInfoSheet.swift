@@ -1,12 +1,5 @@
 import SwiftUI
 
-/// Whose media information is asked for, without playing it.
-enum MediaInfoTarget: Hashable {
-    case file(API.MediaItem)
-    /// `version`: the one its page shows, "" for the first.
-    case item(API.MSItem, version: String = "")
-}
-
 /// 媒体信息 in a menu.
 struct InfoButton: View {
     let target: MediaInfoTarget
@@ -32,16 +25,16 @@ struct MediaInfoSheet: View {
                 case .file(let f):
                     let s = FileDetails.shared.slot(for: f)
                     name(MetaStore.fileName(f.path))
-                    cards(MediaInfoSection(file: f, details: s.details, layout: .none).cards)
+                    cards(MediaInfo(file: f, details: s.details).cards)
                     if s.details == nil, FileDetails.canRead(f), !s.isSilent { waits }
                     place(f.path)
                 case .item:
                     if let sources {
                         if let one = sources.first(where: { $0.id == version }) ?? sources.first {
                             if sources.count > 1 {
-                                Picker(L("detail.version"), selection: $version) { ForEach(sources, id: \.id) { Text(verbatim: $0.name.isEmpty ? ServerFilmScreen.name($0) : $0.name).tag($0.id) } }
+                                Picker(L("detail.version"), selection: $version) { ForEach(sources, id: \.id) { Text(verbatim: $0.name.isEmpty ? $0.versionName : $0.name).tag($0.id) } }
                             }
-                            let all = MediaInfoSection(source: one, layout: .none)
+                            let all = MediaInfo(source: one)
                             name(all.name)
                             cards(all.cards)
                             place(one.path)
@@ -63,7 +56,7 @@ struct MediaInfoSheet: View {
         if !n.isEmpty { Section { Text(verbatim: n).font(.callout).foregroundStyle(.ink1) } }
     }
 
-    private func cards(_ all: [MediaInfoSection.Card]) -> some View {
+    private func cards(_ all: [MediaInfo.Card]) -> some View {
         ForEach(all) { c in
             Section(c.tag.isEmpty ? c.title : c.title + "  " + c.tag) {
                 ForEach(Array(c.rows.filter { !$0.0.isEmpty && !$0.1.isEmpty }.enumerated()), id: \.offset) { _, r in SettingsValue(r.0, r.1) }

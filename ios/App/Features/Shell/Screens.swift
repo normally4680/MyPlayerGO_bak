@@ -30,6 +30,8 @@ enum Screens {
         case .favorites: FavoritesScreen()
         case .downloads: DownloadsScreen()
         case .tickets: TicketWalletScreen()
+        case .calendar: CalendarScreen()
+        case .airing(let i): AiringScreen(item: i)
         case .servers: SourcesScreen()
         }
     }
@@ -40,6 +42,7 @@ enum Screens {
         case .editServer(let id): EditServerSheet(id: id)
         case .speedTest(let t): SpeedTestSheet(target: t)
         case .mediaInfo(let t): MediaInfoSheet(target: t)
+        case .television(let code): TelevisionSheet(code: code)
         }
     }
 }

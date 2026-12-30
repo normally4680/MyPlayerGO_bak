@@ -7,27 +7,15 @@ struct ChannelGuideSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var opened: Set<Int> = []
 
-    private struct Day: Identifiable { let id: Int; let title: String; var programmes: [API.Programme] }
-
-    private func days(_ all: [API.Programme]) -> [Day] {
-        var out: [Day] = []
-        for p in all {
-            // What is on now belongs to today, also when it began before midnight.
-            let d = Date(ms: max(p.start, page.store.now.ms)), title = LiveTime.day(d)
-            if out.last?.title == title { out[out.count - 1].programmes.append(p) } else { out.append(Day(id: out.count, title: title, programmes: [p])) }
-        }
-        return out
-    }
-
     var body: some View {
         let store = page.store, guide = store.guide(of: channel.id)
         SheetPage(L("live.guide")) {
             List {
                 Section { header.listRowBackground(Color.clear).listRowInsets(.init(top: 4, leading: 4, bottom: 4, trailing: 4)) }
                 if let all = guide.programmes {
-                    let left = all.filter { $0.stop > store.now.ms }
-                    if left.isEmpty { Text(L("iptv.noGuide")).foregroundStyle(.ink3).frame(maxWidth: .infinity).listRowBackground(Color.clear) }
-                    ForEach(days(left)) { d in
+                    let days = GuideDay.of(all, from: store.now)
+                    if days.isEmpty { Text(L("iptv.noGuide")).foregroundStyle(.ink3).frame(maxWidth: .infinity).listRowBackground(Color.clear) }
+                    ForEach(days) { d in
                         Section(d.title) { ForEach(d.programmes, id: \.start) { row($0) } }
                     }
                 }

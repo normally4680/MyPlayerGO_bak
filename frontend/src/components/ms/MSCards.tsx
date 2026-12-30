@@ -107,14 +107,15 @@ export const MSPosterCard: React.FC<{ item: MSItem; index?: number; subtitle?: s
 };
 
 /** A 16:9 still with how far you got: 继续观看, 接下来, episodes. */
-export const MSThumbCard: React.FC<{ item: MSItem; index?: number; showTime?: boolean; episodeTitle?: boolean }> = ({ item: raw, index = 0, showTime = true, episodeTitle }) => {
+export const MSThumbCard: React.FC<{ item: MSItem; index?: number; showTime?: boolean; episodeTitle?: boolean; current?: boolean; playing?: boolean }> = ({ item: raw, index = 0, showTime = true, episodeTitle, current, playing }) => {
+  const tr = useT();
   const { item, open, play, onContextMenu } = useCard(raw);
   const img = item.thumbUrl || item.backdropUrl;
   const dur = item.runtimeSec ?? 0;
   const pos = item.positionSec ?? 0;
   const resuming = showTime && !item.played && dur > 0 && pos > 15;
   return (
-    <div className="media-card anim-item group" style={{ '--i': Math.min(index, 12) } as React.CSSProperties} onContextMenu={onContextMenu}>
+    <div className="media-card anim-item group" data-current={current || undefined} style={{ '--i': Math.min(index, 12) } as React.CSSProperties} onContextMenu={onContextMenu}>
       <div role="button" tabIndex={0} onClick={open} onKeyDown={(e) => e.key === 'Enter' && open()} className="media-frame relative aspect-video w-full overflow-hidden">
         {img ? (
           <img src={img} alt="" draggable={false} loading="lazy" decoding="async" className="media-art h-full w-full object-cover" />
@@ -152,6 +153,7 @@ export const MSThumbCard: React.FC<{ item: MSItem; index?: number; showTime?: bo
         <div className="t-base truncate font-medium">{episodeTitle ? `${item.index ? `${item.index}. ` : ''}${item.name}` : msTitle(item)}</div>
         <div className="t-xs t-num mt-0.5 truncate" style={{ color: 'var(--ink-3)' }}>
           {(episodeTitle ? item.episodeLabel : msSubtitle(item)) || ' '}
+          {playing && <span className="ml-2 font-semibold" style={{ color: 'var(--ink-1)' }}>{tr('nowPlaying.playing')}</span>}
         </div>
       </div>
     </div>

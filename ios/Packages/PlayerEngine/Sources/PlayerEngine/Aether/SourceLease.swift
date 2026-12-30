@@ -14,6 +14,7 @@ final class SourceLease: @unchecked Sendable {
     /// The read under way: who asked, and which one it is.
     private var owner: ObjectIdentifier?
     private var serial = 0
+    private var begun = Date.distantPast
     private var cancelled = false
     private var wakesBegun = 0
     private var wakesDone = 0
@@ -34,6 +35,11 @@ final class SourceLease: @unchecked Sendable {
     var lastError: Int? { condition.withLock { _lastError } }
     var totalBytesRead: Int64 { condition.withLock { bytesRead } }
 
+    /// The read under way, and for how long it has waited.
+    var pendingRead: (serial: Int, seconds: Double)? {
+        condition.withLock { owner == nil ? nil : (serial, Date.now.timeIntervalSince(begun)) }
+    }
+
     static let cancelledRead = -1
     static let failedRead = -5  // EIO
 
@@ -46,6 +52,7 @@ final class SourceLease: @unchecked Sendable {
         }
         owner = ObjectIdentifier(reader)
         serial += 1
+        begun = .now
         cancelled = false
         while true {
             let doneBefore = wakesDone
@@ -363,6 +370,11 @@ final class LoadedSource {
         case .bytes(let lease, _): lease.lastError
         case .disc(let lease): lease.lastError
         }
+    }
+
+    var pendingRead: (serial: Int, seconds: Double)? {
+        if case .bytes(let lease, _) = kind { return lease.pendingRead }
+        return nil
     }
 
     var bytesRead: Int64? {

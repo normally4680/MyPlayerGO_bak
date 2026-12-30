@@ -8,33 +8,13 @@ enum AppTab: Hashable {
     case server(String), folder(String)
 }
 
-/// A place in a tab. What each one shows is in `Screens.swift`.
-enum Route: Hashable {
-    /// A server's start page (media server) or root folder (file server).
-    case server(String)
-    /// A folder on a file server; `path` as the backend writes it.
-    case folder(server: String, path: String)
-    /// A folder on this device.
-    case shortcut(String, path: String)
-    /// A library of a media server, or a genre in it.
-    case library(server: String, item: API.MSItem, genre: String = "")
-    /// A film, series, season or album of a media server. What the list knows of
-    /// it shows at once.
-    case item(API.MSItem)
-    case person(server: String, id: String, name: String)
-    /// A film or series put together from files.
-    case file(API.MediaItem)
-    /// The page of this very file, picked in its folder: not of the version
-    /// that was seen last.
-    case picked(API.MediaItem)
-    case history, favorites, downloads, servers, tickets
-}
-
 enum SheetRoute: Identifiable, Hashable {
     case addServer
     case editServer(String)
     case speedTest(SpeedTarget)
     case mediaInfo(MediaInfoTarget)
+    /// The code of a television that waits for a cloud drive.
+    case television(String)
     var id: Self { self }
 }
 
@@ -63,7 +43,7 @@ final class Router {
     var pagesToPlay = 0
     var playAsked = 0
     /// What the search field holds.
-    var query = ""
+    var query: String { get { SearchModel.shared.query } set { SearchModel.shared.query = newValue } }
 
     /// Plays a file or address; set by the app when the player is there.
     @ObservationIgnored var play: ((_ path: String, _ title: String) -> Void)? {
@@ -155,6 +135,8 @@ final class Router {
         case "favorites": go(.library, .favorites)
         case "downloads": go(.library, .downloads)
         case "tickets": go(.library, .tickets)
+        case "calendar": go(.library, .calendar)
+        case "drive": sheet = .television(url.absoluteString)
         case "play":
             // Only addresses of the net: a web page may not point into the device.
             guard let s = query.first(where: { $0.name == "url" })?.value, let u = URL(string: s), ["http", "https"].contains(u.scheme?.lowercased()) else { return }

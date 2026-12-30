@@ -342,6 +342,7 @@ export const EnhancePanel: React.FC<{ ctl: Pick<PlayerController, 'snap'>; maxH:
   const dovi = (s.doviProfile ?? 0) > 0;
   const pixels = (s.videoWidth ?? 0) * (s.videoHeight ?? 0);
   const upTo1080 = pixels > 0 && pixels <= 1920 * 1088;
+  const rated = interp === 'nvidia' ? upTo1080 : interp === 'motion' && !notWindows();
   const interpHints: { of: EnhanceSettings['interp']; text: string; tone?: 'warn' }[] = [
     { of: '', text: tr('player.enhance.interpOffHint') },
     ...(otherInterp ? [{ of: 'motion' as const, text: tr('player.enhance.interpMotionHint') }] : []),
@@ -417,21 +418,23 @@ export const EnhancePanel: React.FC<{ ctl: Pick<PlayerController, 'snap'>; maxH:
                   ...(nvidiaInterp ? [{ value: 'nvidia' as const, label: tr('player.enhance.interpNvidia') }] : []),
                 ]}
               />
-              {(interp === 'nvidia' ? upTo1080 : interp === 'motion' && !notWindows()) && (
+              {rated && (
                 <Choice label={tr('player.enhance.interpRate')}>
-                  <Segmented<'2' | '4'>
+                  <Segmented<'1' | '2' | '4'>
                     darkSurface
                     stretch
                     size="sm"
-                    value={e.interpRate === 4 ? '4' : '2'}
-                    onChange={(v) => patchEnhance({ interpRate: v === '4' ? 4 : 2 })}
+                    value={e.interpRate === 4 ? '4' : e.interpRate === 1 ? '1' : '2'}
+                    onChange={(v) => patchEnhance({ interpRate: v === '4' ? 4 : v === '1' ? 1 : 2 })}
                     options={[
                       { value: '2', label: '2×' },
                       { value: '4', label: '4×' },
+                      { value: '1', label: tr('player.enhance.interpRateAuto') },
                     ]}
                   />
                 </Choice>
               )}
+              {rated && e.interpRate === 1 && <div className="t-xs text-white/55">{tr('player.enhance.interpRateAutoHint')}</div>}
               <HintOf at={Math.max(0, interpHints.findIndex((h) => h.of === interp))} hints={interpHints} />
             </Plate>
           </Group>

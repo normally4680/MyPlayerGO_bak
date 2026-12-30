@@ -4,7 +4,7 @@ import PackageDescription
 // libass, built by ios/scripts/build-libass.sh.
 let package = Package(
     name: "Ass",
-    platforms: [.iOS(.v26)],
+    platforms: [.iOS(.v26), .tvOS(.v26)],
     products: [.library(name: "AssLibrary", targets: ["AssLibrary"])],
     targets: [
         .binaryTarget(name: "Ass", path: "build/Ass.xcframework"),

@@ -31,6 +31,11 @@ type UserError struct {
 	status int
 	// signIn: a cloud drive that has to be signed in to (NeedsSignIn).
 	signIn bool
+	// refused: the account may not write there, or the disk is full
+	// (WriteRefused).
+	refused bool
+	// badName: the file system can't hold a file of that name (isBadName).
+	badName bool
 }
 
 // NeedsSignIn says err is a cloud drive that isn't signed in on this
@@ -58,6 +63,7 @@ func userErr(msg string, cause error) *UserError {
 // NTSTATUS codes the app explains.
 const (
 	statusAccessDenied       = 0xC0000022
+	statusObjectNameInvalid  = 0xC0000033
 	statusObjectNameNotFound = 0xC0000034
 	statusObjectPathNotFound = 0xC000003A
 	statusLogonFailure       = 0xC000006D
@@ -65,6 +71,7 @@ const (
 	statusPasswordExpired    = 0xC0000071
 	statusAccountDisabled    = 0xC0000072
 	statusBadNetworkName     = 0xC00000CC
+	statusNameTooLong        = 0xC0000106
 	statusNotSupported       = 0xC00000BB
 	statusAccountLockedOut   = 0xC0000234
 )

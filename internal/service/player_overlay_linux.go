@@ -87,6 +87,12 @@ func roundWindow(w *mygo.Window, window string, titleBarHeight int32) {
 	restored := hadState(WindowKey(window))
 	mygo.RunOnMain(func() {
 		winx.RoundWindow(w.NativeHandle(), window, restored, window != "player" || !playerTransparent)
+		if window == "player" {
+			// GTK counts the shadow in: the page, with all its buttons, would
+			// get narrower than it may.
+			fw, fh := winx.FrameRoom(w.NativeHandle())
+			w.SetMinimumSize(playerMinW+int(fw), playerMinH+int(fh))
+		}
 		winx.OwnTitleButtons(w.NativeHandle(), titleBarHeight, func(start, end int32) {
 			// As mygo tells the page of its own, which are none here.
 			room.Store(fmt.Sprintf("for (const [k, v] of [['left', %d], ['right', %d]]) document.documentElement.style.setProperty('--mygo-titlebar-inset-' + k, v + 'px', 'important'); 1", start, end))

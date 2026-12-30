@@ -36,6 +36,7 @@ final class BackendTests: XCTestCase {
     @MainActor func testLanguageOfAPC() async throws {
         let model = AppModel.shared, before = model.settings.language
         defer { model.settings.language = before; Language.shared.code = .chinese }
+        model.settings.language = "zh-CN" // a simulator in English has "en-US" already
         model.settings.language = "en-US"
         XCTAssertEqual(Language.shared.code, .english)
         model.settings.language = "zh-TW"

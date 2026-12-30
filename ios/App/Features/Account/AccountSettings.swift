@@ -14,12 +14,14 @@ struct AccountSettings: View {
             if let me = model.account {
                 Section { head(me).listRowBackground(Color.clear).listRowInsets(.init()) }
                 cloud(me)
+                Section { WatchAccountRows() }
                 everybody
             } else {
                 Section {
                     Button { sheet = .create } label: { choice("settings.account.create", "settings.account.createDesc", .userPlus) }.accessibilityIdentifier("account.create")
                     Button { sheet = .signIn } label: { choice("account.signIn", "settings.account.signInDesc", .cloud) }.accessibilityIdentifier("account.signIn")
                 }
+                Section { WatchAccountRows() }
             }
         }
         .task { await model.refresh() }

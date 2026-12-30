@@ -182,6 +182,7 @@ import LEyeOff from 'kubai-icons-react/line/icons/eye-off';
 import SRotateCw from 'kubai-icons-react/icons/rotate-cw';
 import DRotateCw from 'kubai-icons-react/duotone/icons/rotate-cw';
 import LRotateCw from 'kubai-icons-react/line/icons/rotate-cw';
+import LRotateCcw from 'kubai-icons-react/line/icons/rotate-ccw';
 import SSync from 'kubai-icons-react/icons/sync';
 import DSync from 'kubai-icons-react/duotone/icons/sync';
 import LSync from 'kubai-icons-react/line/icons/sync';
@@ -459,6 +460,7 @@ export const KUBAI = {
   'eye': { s: SEye, d: DEye, l: LEye },
   'eye-off': { s: SEyeOff, d: DEyeOff, l: LEyeOff },
   'rotate-cw': { s: SRotateCw, d: DRotateCw, l: LRotateCw },
+  'rotate-ccw': { s: null, d: null, l: LRotateCcw },
   'sync': { s: SSync, d: DSync, l: LSync },
   'loader': { s: SLoader, d: DLoader, l: LLoader },
   'hard-drive': { s: SHardDrive, d: DHardDrive, l: LHardDrive },

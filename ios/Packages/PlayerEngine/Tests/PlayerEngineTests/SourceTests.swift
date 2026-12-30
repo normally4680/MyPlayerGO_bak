@@ -124,6 +124,46 @@ final class SourceTests: EngineTestCase {
     }
 
     /// Breaks while it plays: a failure with the code of the source, and no hang.
+    /// Decoded by the engine itself: while a read hangs, the clock stands and says so.
+    func testAHungReadStopsTheClock() async throws {
+        // A clip this small is read far ahead, so it hangs from the first picture on.
+        func hang() async throws -> TestSource.Shared {
+            let (request, shared) = try request("vp9-opus.webm", at: 2)
+            shared.with { $0.delay = 0.02 }
+            try await engine.load(request)
+            await wait("motion") { engine.currentPosition > 2.2 }
+            shared.with { $0.stuck = true }
+            await wait("the ring", within: 58) { if case .buffering = engine.state { true } else { false } }
+            print("MEASURE hung read (\(engine.engine.videoRoute)): stands at \(engine.currentPosition)")
+            XCTAssertTrue(engine.wantsToPlay)
+            return shared
+        }
+        var shared = try await hang()
+        try XCTSkipUnless(engine.engine.videoRoute == .software, "played by the system")
+        let stood = engine.currentPosition
+        await pause(3)
+        XCTAssertEqual(engine.currentPosition, stood, accuracy: 0.1)
+        // Paused and played meanwhile, it still waits.
+        engine.pause()
+        XCTAssertEqual(engine.state, .paused)
+        engine.play()
+        await pause(0.5)
+        XCTAssertEqual(engine.currentPosition, stood, accuracy: 0.1)
+        if case .buffering = engine.state {} else { XCTFail("\(engine.state)") }
+        shared.with { $0.stuck = false }
+        await wait("motion again") { engine.state == .playing && engine.currentPosition > stood + 1 }
+        XCTAssertEqual(shared.with { $0.misuse }, 0)
+
+        // Paused while it hangs, it stays so.
+        shared = try await hang()
+        engine.pause()
+        shared.with { $0.stuck = false }
+        await pause(1.5)
+        XCTAssertEqual(engine.state, .paused)
+        XCTAssertFalse(engine.wantsToPlay)
+        XCTAssertEqual(shared.with { $0.misuse }, 0)
+    }
+
     func testFailsWhilePlaying() async throws {
         for name in ["h264-aac.mkv", "h264-aac.ts"] {
             var (request, shared) = try request(name)

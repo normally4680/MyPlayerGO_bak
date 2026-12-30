@@ -1,0 +1,7 @@
+{
+"pictures.slides": ["幻灯片", "Slide Show", "幻燈片"],
+"pictures.stop": ["停止幻灯片", "Stop Slide Show", "停止幻燈片"],
+"pictures.pace": ["每张 {n} 秒", "{n} s Each", "每張 {n} 秒"],
+"pictures.closer": ["放大", "Zoom In", "放大"],
+"pictures.live": ["实况", "LIVE", "原況"]
+}

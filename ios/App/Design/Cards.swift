@@ -5,10 +5,7 @@ extension EnvironmentValues {
     @Entry var cardWidth: CGFloat?
 }
 
-/// The three shapes of artwork.
-enum CardShape {
-    case poster, thumb, square
-    var aspect: CGFloat { self == .poster ? 2 / 3 : self == .thumb ? 16 / 9 : 1 }
+extension CardShape {
     /// How many show side by side on a phone, the last one cut off; the width on an iPad.
     fileprivate var visible: CGFloat { self == .poster ? 3.25 : self == .thumb ? 1.7 : 2.6 }
     fileprivate var padWidth: CGFloat { self == .poster ? 150 : self == .thumb ? 260 : 160 }

@@ -2,15 +2,18 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 're
 import '../styles/calendar.css';
 import { getLocale, useT } from '../i18n';
 import { refreshCalendar, useCalendar, useCalendarArt } from '../lib/calendar';
-import { clockOf, dayParts, dayPicks, weekDays, type CalendarDay } from '../lib/calendarDays';
+import { clockOf, dayParts, dayPicks, inRange, weekDays, type CalendarDay } from '../lib/calendarDays';
 import { useLogo } from '../lib/logo';
+import { useRetryImage } from '../lib/retryImage';
+import { useApp } from '../context/AppStore';
 import { PageContext, takePlace, toPlace, useChanged, type Place } from '../lib/pages';
 import { useWindowFocused } from '../lib/ticker';
 import type { CalendarArt, CalendarItem } from '../types/app';
+import { CalendarRangeButton } from '../components/CalendarRange';
 import { CalendarShowPage } from '../components/CalendarShowPage';
 import { Icon } from '../components/icons/Icon';
 import { SectionHead } from '../components/Shelf';
-import { Button } from '../components/ui/Primitives';
+import { Button, IconButton } from '../components/ui/Primitives';
 
 const HERO_MAX = 5;
 const HERO_MS = 8000;
@@ -59,7 +62,9 @@ const Week: React.FC<{ onOpen: (it: CalendarItem) => void }> = ({ onOpen }) => {
   useChanged(() => setDay(today), [today]);
   const [mine, setMine] = useState(false);
   const only = mine && cal.signedIn;
-  const shown = useMemo(() => cal.items.filter((it) => !only || it.watching), [cal.items, only]);
+  const { settings } = useApp();
+  const hidden = settings.calendarHide;
+  const shown = useMemo(() => (only ? cal.items.filter((it) => it.watching) : inRange(cal.items, hidden ?? [])), [cal.items, only, hidden]);
   const list = useMemo(() => shown.filter((it) => it.weekday === day), [shown, day]);
   const parts = useMemo(() => dayParts(list, day === today, now.getTime()), [list, day, today, now]);
   const first = !cal.at && cal.loading;
@@ -80,7 +85,7 @@ const Week: React.FC<{ onOpen: (it: CalendarItem) => void }> = ({ onOpen }) => {
 
   return (
     <div className="pb-14">
-      <DayHero days={days} day={day} items={shown} list={list} loading={first} onDay={setDay} onOpen={onOpen} mine={cal.signedIn ? only : undefined} onMine={setMine} />
+      <DayHero days={days} day={day} all={cal.items} items={shown} list={list} loading={first} onDay={setDay} onOpen={onOpen} mine={cal.signedIn ? only : undefined} onMine={setMine} />
       <div key={`${day}-${only}`} className="anim-fade space-y-9 px-6 pt-8">
         {first ? (
           <div className="cal-grid">
@@ -121,6 +126,8 @@ const NO_ART = { genres: [] as string[] } as Partial<CalendarArt> & { genres: st
 const DayHero: React.FC<{
   days: CalendarDay[];
   day: number;
+  /** The whole week, whatever is left out. */
+  all: CalendarItem[];
   items: CalendarItem[];
   list: CalendarItem[];
   loading: boolean;
@@ -129,7 +136,7 @@ const DayHero: React.FC<{
   /** Whether only what is watched shows; undefined without a sign-in. */
   mine?: boolean;
   onMine: (on: boolean) => void;
-}> = ({ days, day, items, list, loading, onDay, onOpen, mine, onMine }) => {
+}> = ({ days, day, all, items, list, loading, onDay, onOpen, mine, onMine }) => {
   const t = useT();
   const page = React.useContext(PageContext);
   const picks = useMemo(() => dayPicks(list, HERO_MAX), [list]);
@@ -163,15 +170,21 @@ const DayHero: React.FC<{
         const near = i === index || i === (index + 1) % n;
         return (
           <div key={p.id} className="hero-slide absolute inset-0" data-on={i === index || undefined}>
-            {a?.backdropUrl && near ? (
-              <img src={a.backdropUrl} alt="" draggable={false} className="anim-fade h-full w-full object-cover" style={{ objectPosition: 'center 24%' }} />
-            ) : p.coverUrl && near ? (
-              <img src={p.coverUrl} alt="" draggable={false} className="cal-cover h-full w-full object-cover" />
-            ) : null}
+            {near && <HeroPicture backdrop={a?.backdropUrl} cover={p.coverUrl} />}
           </div>
         );
       })}
       <div className="detail-scrim absolute inset-0" />
+      {n > 1 && (
+        <>
+          <span className="hero-arrow left-4">
+            <IconButton glyph="chevron-left" label={t('common.previous')} size="lg" className="detail-glass" onClick={() => setIndex((i) => (i - 1 + n) % n)} />
+          </span>
+          <span className="hero-arrow right-4">
+            <IconButton glyph="chevron-right" label={t('common.next')} size="lg" className="detail-glass" onClick={() => setIndex((i) => (i + 1) % n)} />
+          </span>
+        </>
+      )}
       <div key={day} className="cal-date absolute top-6 left-9 flex items-end gap-3 text-white">
         <b>{d.date.getDate()}</b>
         <span className="t-sm pb-[3px] leading-[1.35] font-medium text-white/80">
@@ -180,8 +193,9 @@ const DayHero: React.FC<{
           {d.date.toLocaleDateString(getLocale(), { year: 'numeric', month: 'long' })}
         </span>
       </div>
+      <div className="absolute top-4 right-4 z-[7] flex items-center gap-2">
       {mine !== undefined && (
-        <div className="hero-libs absolute top-4 right-4 z-[2] flex items-center gap-0.5 rounded-full p-[3px]">
+        <div className="hero-libs flex items-center gap-0.5 rounded-full p-[3px]">
           {[false, true].map((on) => (
             <button key={String(on)} type="button" className="hero-lib" data-on={mine === on || undefined} onClick={() => onMine(on)}>
               {on ? t('calendar.watching') : t('calendar.all')}
@@ -189,6 +203,8 @@ const DayHero: React.FC<{
           ))}
         </div>
       )}
+        <CalendarRangeButton items={all} />
+      </div>
       <div className="relative z-[1] flex h-full flex-col justify-end px-5 pb-5">
         {item && (
           <div key={item.id} className="hero-copy max-w-[620px] px-4">
@@ -228,7 +244,7 @@ const DayHero: React.FC<{
                   <b>{x.date.getDate()}</b>
                 </span>
                 <span className="cal-stack" aria-hidden="true">
-                  {!loading && top.map((it) => <img key={it.id} src={it.coverUrl} alt="" draggable={false} />)}
+                  {!loading && top.map((it) => <SmallCover key={it.id} url={it.coverUrl} />)}
                 </span>
               </button>
             );
@@ -237,6 +253,23 @@ const DayHero: React.FC<{
       </div>
     </section>
   );
+};
+
+/** A slide: the backdrop, or the cover out of focus while there is none. */
+const HeroPicture: React.FC<{ backdrop?: string; cover?: string }> = ({ backdrop, cover }) => {
+  const wide = useRetryImage(backdrop);
+  const small = useRetryImage(cover);
+  return (
+    <>
+      {small.src && !wide.ok && <img src={small.src} onLoad={small.onLoad} onError={small.onError} alt="" draggable={false} className="cal-cover cal-pic absolute inset-0 h-full w-full object-cover" data-ok={small.ok || undefined} />}
+      {wide.src && <img src={wide.src} onLoad={wide.onLoad} onError={wide.onError} alt="" draggable={false} className="cal-pic absolute inset-0 h-full w-full object-cover" data-ok={wide.ok || undefined} style={{ objectPosition: 'center 24%' }} />}
+    </>
+  );
+};
+
+const SmallCover: React.FC<{ url?: string }> = ({ url }) => {
+  const img = useRetryImage(url);
+  return <span>{img.src && <img src={img.src} onLoad={img.onLoad} onError={img.onError} alt="" draggable={false} className="cal-pic" data-ok={img.ok || undefined} />}</span>;
 };
 
 export const Score: React.FC<{ item: Pick<CalendarItem, 'score'>; size: number; ink?: boolean }> = ({ item, size, ink }) => {
@@ -254,20 +287,19 @@ export const Score: React.FC<{ item: Pick<CalendarItem, 'score'>; size: number; 
 
 const DayCard: React.FC<{ item: CalendarItem; index: number; aired: boolean; onOpen: () => void }> = ({ item, index, aired, onOpen }) => {
   const t = useT();
-  const [bad, setBad] = useState(false);
+  const img = useRetryImage(item.coverUrl);
   const total = item.eps || item.ep;
   return (
     <div className="media-card cal-card anim-item" style={{ '--i': Math.min(index, 14) } as React.CSSProperties} data-aired={aired || undefined}>
       <div role="button" tabIndex={0} aria-label={t('detail.viewDetailAria', { title: item.title })} onClick={onOpen} onKeyDown={(e) => e.key === 'Enter' && onOpen()} className="media-frame relative aspect-[2/3] w-full overflow-hidden">
-        {item.coverUrl && !bad ? (
-          <img src={item.coverUrl} alt="" draggable={false} loading="lazy" decoding="async" onError={() => setBad(true)} className="media-art h-full w-full object-cover" />
-        ) : (
-          <div className="poster-art media-art flex h-full w-full items-center justify-center" data-kind="video">
+        {(!img.src || img.bad) && (
+          <div className="poster-art media-art absolute inset-0 flex items-center justify-center" data-kind="video">
             <span className="poster-mark">
               <Icon name="film" size={34} still />
             </span>
           </div>
         )}
+        {img.src && <img src={img.src} alt="" draggable={false} loading="lazy" decoding="async" onLoad={img.onLoad} onError={img.onError} className="media-art cal-pic relative h-full w-full object-cover" data-ok={img.ok || undefined} />}
         <div className="media-scrim pointer-events-none absolute inset-0" />
         {item.at > 0 && <span className="cal-time">{clockOf(item.at)}</span>}
         {item.watching && (

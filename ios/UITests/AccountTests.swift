@@ -223,10 +223,11 @@ final class TranslationTests: XCTestCase {
     private func any(_ app: XCUIApplication, _ id: String) -> XCUIElement { app.descendants(matching: .any)[id].firstMatch }
 
     /// Up to the page of the translation, over a film with an English subtitle beside it.
-    private func openCard(feed: String?, folders: [String] = ["测试", "字幕"], film name: String = "外挂 GBK 与 Big5.mp4") -> XCUIApplication {
+    private func openCard(offline: Bool = false, folders: [String] = ["测试", "字幕"], film name: String = "外挂 GBK 与 Big5.mp4") -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-fresh", "-lab", "WebDAV", "-AppleLanguages", "(zh-Hans)", "-open", "myplayergo://server/lab-webdav"]
-        if let feed { app.launchEnvironment["MPG_EXTENSIONS_FEED"] = feed }
+        // Whatever isn't on this Mac goes to a proxy that isn't there. (A dead catalogue alone doesn't do: the app has one of its own.)
+        if offline { app.launchEnvironment["HTTPS_PROXY"] = "http://127.0.0.1:1"; app.launchEnvironment["HTTP_PROXY"] = "http://127.0.0.1:1" }
         app.launch()
         let film = app.cells["row." + name]
         for (n, f) in folders.enumerated() {
@@ -236,7 +237,7 @@ final class TranslationTests: XCTestCase {
             for _ in 0..<5 where !(here.exists && here.isHittable) { app.swipeUp(velocity: .slow) }
             here.tap(until: n + 1 < folders.count ? app.cells.containing(NSPredicate(format: "label CONTAINS %@", folders[n + 1])).firstMatch : film)
         }
-        film.tap()
+        film.playFromItsPage(app)
         let picture = any(app, "player.picture").appear(40)
         sleep(6)
         let button = app.buttons["player.subtitles"].firstMatch
@@ -251,16 +252,17 @@ final class TranslationTests: XCTestCase {
     }
 
     func testWithoutANetwork() {
-        let app = openCard(feed: "http://127.0.0.1:1/extensions.json")
+        let app = openCard(offline: true)
         any(app, "player.translate.start").appear().tap()
-        app.staticTexts["需要先下载一次数据，请检查网络后重试"].appear(30)
+        // The download tries again for a minute (the pauses in internal/update) before it gives up.
+        app.staticTexts["需要先下载一次数据，请检查网络后重试"].appear(120)
         snap("translate-no-network")
         XCTAssertTrue(any(app, "player.translate.start").isEnabled)
     }
 
     /// Needs the internet: the catalogue and Microsoft's service.
     func testTranslates() {
-        let app = openCard(feed: nil)
+        let app = openCard()
         any(app, "player.translate.start").appear().tap()
         snap("translate-started")
         app.staticTexts["翻译完成"].appear(120)
@@ -271,7 +273,7 @@ final class TranslationTests: XCTestCase {
     /// stays in the list. Needs the internet.
     func testOnlineSubtitleOverAnother() throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["LONG"] == "1")
-        let app = openCard(feed: nil)
+        let app = openCard()
         any(app, "player.translate.start").appear()
         app.buttons["返回"].firstMatch.exists ? app.buttons["返回"].firstMatch.tap() : app.buttons["翻译字幕"].firstMatch.tap()
         let tracks = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'player.subtitle.' AND NOT identifier BEGINSWITH 'player.subtitles'"))
@@ -280,8 +282,9 @@ final class TranslationTests: XCTestCase {
         any(app, "player.subtitles.online").appear().tap()
         let field = app.searchFields.firstMatch.appear(20)
         field.tap()
-        field.typeText("Inception\n")
-        let hits = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'inception'"))
+        // The film's name stands in it already.
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 40) + "Interstellar\n")
+        let hits = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'interstellar'"))
         XCTAssertTrue(hits.element(boundBy: 1).waitForExistence(timeout: 60), "fewer than two found")
         sleep(3)
         snap("online-found")
@@ -306,7 +309,7 @@ final class TranslationTests: XCTestCase {
     /// (ios/testlab: labsync-sub/Long.mp4 with Long.en.srt; skipped without it.)
     func testTranslatesALongOne() throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["LONG"] == "1")
-        let app = openCard(feed: nil, folders: ["labsync-sub"], film: ProcessInfo.processInfo.environment["FILM"] ?? "Long.mp4")
+        let app = openCard(folders: ["labsync-sub"], film: ProcessInfo.processInfo.environment["FILM"] ?? "Long.mp4")
         any(app, "player.translate.start").appear().tap()
         app.staticTexts["翻译完成"].appear(240)
         sleep(9)

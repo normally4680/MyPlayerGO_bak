@@ -147,7 +147,11 @@ func rfsStoreGet(srv store.MountServer, p string) ([]byte, error) {
 
 func rfsStorePut(srv store.MountServer, p string, data []byte) error {
 	cp := rfsBrowse(srv, p)
-	tmp := storeTempName(cp)
+	return rfsPut(srv, cp, storeTempName(cp), data, true)
+}
+
+// rfsPut writes cp by way of tmp; mkdir makes its folder when it is missing.
+func rfsPut(srv store.MountServer, cp, tmp string, data []byte, mkdir bool) error {
 	err := withRFS(srv, func(c rfsConn) error {
 		w, err := rfsWriterOf(srv, c)
 		if err != nil {
@@ -155,6 +159,10 @@ func rfsStorePut(srv store.MountServer, p string, data []byte) error {
 		}
 		if err := w.WriteFile(tmp, data); err != nil {
 			if isRFSTransportErr(err) {
+				return err
+			}
+			if !mkdir {
+				_ = w.Remove(tmp)
 				return err
 			}
 			// The folder may be missing: make it, then try again.
@@ -187,7 +195,10 @@ func rfsStorePut(srv store.MountServer, p string, data []byte) error {
 }
 
 func rfsStoreDelete(srv store.MountServer, p string) error {
-	cp := rfsBrowse(srv, p)
+	return rfsRemove(srv, rfsBrowse(srv, p))
+}
+
+func rfsRemove(srv store.MountServer, cp string) error {
 	err := withRFS(srv, func(c rfsConn) error {
 		w, err := rfsWriterOf(srv, c)
 		if err != nil {

@@ -371,7 +371,8 @@ export function relativeTime(ms: number): string {
 }
 
 const RELEASE_TAG = /[\s.\-_[(](2160p|1080p|720p|4k|uhd|bluray|blu-ray|remux|web-?dl|webrip|hdtv|hdr10?|dv|dovi|x26[45]|h\.?26[45]|hevc|avc|truehd|atmos|dts|ddp?5\.1|aac|10bit)\b.*$/i;
-const YEAR_TAIL = /^(.*\S)[\s.([]+((?:19|20)\d{2})(?:[\s.)\]].*)?$/;
+const YEAR_TAIL = /^(.*\S)[\s.([]+((?:19|20)\d{2})(?:[\s.)\]](.*))?$/;
+const AFTER_YEAR = /(?:^|[^a-z0-9])(s\d{1,3}[\s._-]*ep?\d{1,4}|ep?\d{1,4})(?:[^a-z0-9]|$)|(第\s*[\d一二三四五六七八九十百零]+\s*[集话話回])|^[\s)\]]*(-\s*\d{1,4})\s*$/i;
 
 /** "The.Movie.2025.2160p.WEB-DL.mkv" -> "The Movie (2025)" (mirrors vfs.PrettyTitle). */
 export function prettyTitle(name: string): string {
@@ -380,7 +381,10 @@ export function prettyTitle(name: string): string {
   if (!t.includes(' ') || (t.match(/\./g) ?? []).length >= 2) t = t.replace(/[._]/g, ' ');
   t = t.replace(RELEASE_TAG, '');
   const m = t.match(YEAR_TAIL);
-  if (m && m[1].trim().length > 1) t = `${m[1].trim()} (${m[2]})`;
+  if (m && m[1].trim().length > 1) {
+    const e = (m[3] ?? '').match(AFTER_YEAR);
+    t = `${m[1].trim()} (${m[2]})${e ? ` ${e[1] ?? e[2] ?? e[3]}` : ''}`;
+  }
   t = t.replace(/\s+/g, ' ').trim();
   return t || name;
 }

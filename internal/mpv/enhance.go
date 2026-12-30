@@ -65,9 +65,13 @@ type Enhance struct {
 	// (Intel's, twice the film's rate, most cards; xess_fg.go).
 	Interp string `json:"interp"`
 	// InterpRate is how many times the film's rate "nvidia" makes, and the
-	// least "motion" does (motionMode): 2 or 4.
+	// least "motion" does (motionMode): 2, 4 or InterpToDisplay.
 	InterpRate int `json:"interpRate,omitempty"`
 }
+
+// InterpToDisplay (自动): as many frames as go evenly into the display's rate,
+// a 24 fps film on 120 Hz is made 5 times, a 30 fps one 4 times.
+const InterpToDisplay = 1
 
 // Normalized drops unknown choices and clamps the numbers.
 func (e Enhance) Normalized() Enhance {
@@ -110,7 +114,7 @@ func (e Enhance) Normalized() Enhance {
 	}
 	if e.Interp != "nvidia" && e.Interp != "motion" {
 		e.InterpRate = 0
-	} else if e.InterpRate != 4 {
+	} else if e.InterpRate != 4 && e.InterpRate != InterpToDisplay {
 		e.InterpRate = 2
 	}
 	return e
@@ -440,7 +444,16 @@ func interpMode(e Enhance, dovi bool, fps, displayFps float64, hz, videoW, video
 // refresh kept the GPU of a fast display busy for nothing: the slowest rate
 // that divides the display's and gives rate times the film's is enough.
 // Direct3D waits for four refreshes at most.
+//
+// To the display's rate it is every refresh, or as many as still make 100
+// frames a second.
 func motionMode(rate int, fps float64, hz int) string {
+	if rate == InterpToDisplay {
+		if n := min(hz+1, 400) / 100; fps > 0 && n > 1 {
+			return fmt.Sprintf("motion:%d@%d", n, hz)
+		}
+		return "motion"
+	}
 	if fps > 0 && hz > 0 {
 		for n := 4; n > 1; n-- {
 			// Windows says 143 for 143.98.

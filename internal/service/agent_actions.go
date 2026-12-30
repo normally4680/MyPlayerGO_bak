@@ -1150,6 +1150,7 @@ var agentSettings = []agentSetting{
 	{Key: "subtitle.delayMs", Type: "int", Min: -60000, Max: 60000},
 	{Key: "subtitle.textColor", Type: "string", Re: reHexColor},
 	{Key: "subtitle.outlineColor", Type: "string", Re: reHexColor},
+	{Key: "subtitle.textOpacity", Type: "int", Min: 0, Max: 100},
 	{Key: "subtitle.bold", Type: "bool"},
 	{Key: "subtitle.italic", Type: "bool"},
 	{Key: "subtitle.outline", Type: "bool"},
