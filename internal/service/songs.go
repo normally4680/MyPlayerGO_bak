@@ -153,7 +153,7 @@ func collectSongs(c *syncCtx) (map[string]localItem, bool) {
 	out := map[string]localItem{}
 	for _, s := range c.st.Songs {
 		k := c.songKey(s)
-		if k == "" {
+		if k == "" || addressHasSecret(s.Path) {
 			continue
 		}
 		sid, _ := c.sidFor(s.ServerID, s.Path)

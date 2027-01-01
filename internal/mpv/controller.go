@@ -7,6 +7,7 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -29,6 +30,7 @@ import (
 )
 
 type TrackInfo struct {
+	DemuxBitrate float64 `json:"-"` // bits/s reported by the demuxer, when available
 	ID           int     `json:"id"`
 	Type         string  `json:"type"`
 	Title        string  `json:"title"`
@@ -132,16 +134,18 @@ type LiveSnapshot struct {
 	FPS              float64       `json:"fps"`
 	BitrateMbps      float64       `json:"bitrateMbps"`
 	// NetSpeed is how fast the demuxer cache fills, in bytes a second.
-	NetSpeed       float64         `json:"netSpeed"`
-	HdrFormat      string          `json:"hdrFormat"`
-	Primaries      string          `json:"primaries"`
-	Transfer       string          `json:"transfer"`
-	SigPeak        float64         `json:"sigPeak"`
-	MaxCll         float64         `json:"maxCll"`
-	MaxFall        float64         `json:"maxFall"`
-	DoviProfile    int             `json:"doviProfile"`
-	DoviEL         string          `json:"doviEl,omitempty"`
-	DoviELDisabled bool            `json:"doviElDisabled,omitempty"`
+	NetSpeed       float64 `json:"netSpeed"`
+	HdrFormat      string  `json:"hdrFormat"`
+	Primaries      string  `json:"primaries"`
+	Transfer       string  `json:"transfer"`
+	SigPeak        float64 `json:"sigPeak"`
+	MaxCll         float64 `json:"maxCll"`
+	MaxFall        float64 `json:"maxFall"`
+	DoviProfile    int     `json:"doviProfile"`
+	DoviEL         string  `json:"doviEl,omitempty"`
+	DoviELDisabled bool    `json:"doviElDisabled,omitempty"`
+	// Windows' Dolby Vision Extensions map the film and show their own mark.
+	DolbyMapped    bool            `json:"dolbyMapped,omitempty"`
 	HwdecCurrent   string          `json:"hwdecCurrent"`
 	Buffering      bool            `json:"buffering"`
 	CacheEnd       float64         `json:"cacheEnd"`
@@ -162,17 +166,20 @@ type LiveSnapshot struct {
 	// (the 蓝光菜单 extension is missing or off); the player shows it once.
 	DiscNotice string `json:"discNotice,omitempty"`
 	// Notice is a line to show once.
-	Notice       *PlayerNotice `json:"notice,omitempty"`
+	Notice *PlayerNotice `json:"notice,omitempty"`
 	// InterpOff is why the 插帧 chosen isn't at work: "stopped" (its program
 	// gave up), "memory" (too little is free), "failed" (it didn't start).
-	InterpOff string `json:"interpOff,omitempty"`
-	AnalysisMode string        `json:"analysisMode"`
+	InterpOff    string `json:"interpOff,omitempty"`
+	AnalysisMode string `json:"analysisMode"`
 	// AnalysisOverlays are HDR 分析's measuring overlays.
 	AnalysisOverlays AnalysisOverlays `json:"analysisOverlays"`
 	SplitCompare     bool             `json:"splitCompare"`
 	// AspectMode is how the picture fills the window: fit, fill (crop),
 	// stretch, original, or a forced ratio such as "16:9".
 	AspectMode string `json:"aspectMode"`
+	// Vr is the VR panoramic projection state (vr.go).
+	Vr      VrMode `json:"vr"`
+	VrEpoch uint64 `json:"vrEpoch,omitempty"`
 	// Reverse is backward playback (mpv's play-direction).
 	Reverse bool `json:"reverse"`
 	// SrcPeak is the film's brightest light in nits (MaxCLL, else the
@@ -378,6 +385,7 @@ type Controller struct {
 	sleepAt      int64
 	sleepEnd     bool
 	aspectMode   string
+	vr           vrState // VR panoramic projection state (vr.go)
 	// islandBlur is whether the island blur shader is loaded (full screen);
 	// blurMu keeps its updates in order (they come from page events).
 	islandBlur bool
@@ -410,8 +418,12 @@ type Controller struct {
 	convMu   sync.Mutex
 	// hdr is the HDR look in use; vfClip the clip point sent to mpv (a
 	// format filter capping the film's peak); target* what mpv maps to.
-	hdr         store.HdrToneMappingSettings
-	vfClip      int
+	hdr    store.HdrToneMappingSettings
+	vfClip int
+	// What mpv scales with (scaling.go), and the film's own frame rate.
+	scaleMu     sync.Mutex
+	scaling     scaling
+	fileFPS     float64
 	targetGamma string
 	targetPeak  float64
 	toneSent    string
@@ -420,6 +432,10 @@ type Controller struct {
 	// dovi is what the playing file's Dolby Vision RPUs say (dovi_play.go).
 	dovi           doviState
 	doviELDisabled bool
+	// The display stays in Dolby Vision mode (dolby.go): the filter's library
+	// while it is in, and the display it maps for.
+	dolbyOn                  bool
+	dolbyLibIn, dolbyMonitor string
 	// Disc direct/EDL playback state: MPLS stream languages keyed by PID and
 	// temporary FFMETADATA chapters file cleaned up when playback changes.
 	discStreams      map[int]DiscStreamMeta
@@ -455,6 +471,9 @@ type Controller struct {
 	// OnFileEnded runs when a file stops playing while mpv keeps running
 	// (another file replaced it, or it reached its end).
 	OnFileEnded func(lastTime, duration float64, req PlayRequest, reason string)
+	// OnVrDetect resolves the initial VR mode once a file's dimensions arrive;
+	// on is false while VR 全景播放 is off (it is asked again once it is on).
+	OnVrDetect func(req PlayRequest, w, h int) (mode *VrMode, on bool)
 	// OnEOF runs when playback reaches the end of a file (mpv then holds the
 	// last frame, paused); it is not called while the file loops.
 	OnEOF func()
@@ -559,7 +578,7 @@ func (c *Controller) CurrentRequest() PlayRequest {
 // SetRequestForTest makes req the playing file, with no mpv behind it.
 func (c *Controller) SetRequestForTest(req PlayRequest) {
 	c.mu.Lock()
-	c.currentReq = req
+	c.currentReq, c.source = req, req
 	c.mu.Unlock()
 }
 
@@ -597,6 +616,7 @@ func (c *Controller) stop() {
 	c.plug.forget()
 	// A handover the menu armed must not open the disc again once closed.
 	c.resetDiscMenu()
+	c.vrStopLocked()
 	c.mu.Unlock()
 
 	if chFile != "" {
@@ -717,7 +737,7 @@ var observed = []string{
 	"container-fps", "video-bitrate", "video-params", "hwdec-current",
 	"paused-for-cache", "demuxer-cache-state", "seeking", "eof-reached",
 	"media-title", "path", "idle-active", "cache-speed", "secondary-sid", "play-direction",
-	"osd-dimensions", "video-target-params", "disc-menu-active", "sub-text/ass",
+	"osd-dimensions", "video-target-params", "display-names", "disc-menu-active", "sub-text/ass",
 	"current-edition",
 }
 
@@ -812,6 +832,8 @@ func (c *Controller) Launch(req PlayRequest, wid uintptr) (LiveSnapshot, error) 
 	if req.BlurayMenu {
 		args = append(args, "--keep-open-pause=no")
 	}
+	dolby, dolbyLib, dolbyMonitor := c.dolbyArgs(st.Settings.KeepDolbyVision, wid)
+	args = append(args, dolby...)
 	args = append(args, hdrArgs(st.DefaultHdrMap, hdrPresetInstalled(c.dataDir(), st.DefaultHdrMap.Preset))...)
 	// The tone lift and the island blur stay loaded for the whole session:
 	// loading a shader rebuilds mpv's pipeline (and restarts its HDR peak
@@ -995,6 +1017,9 @@ func (c *Controller) Launch(req PlayRequest, wid uintptr) (LiveSnapshot, error) 
 	c.sound, c.soundOff = soundWatch{}, false
 	c.spdif = spdifWatch{}
 	c.aspectMode = "fit"
+	c.setVrPrefsLocked(st.Settings.VrDefaultFov, !st.Settings.VrLimit180Off)
+	c.resetVrForNewFileLocked()
+	c.vr.loading, c.vr.entry, c.vr.started = false, 0, 0
 	c.islandBlur = false
 	c.subStyle = st.DefaultSubtitleStyle
 	c.subFont = st.Settings.FallbackFont
@@ -1003,7 +1028,9 @@ func (c *Controller) Launch(req PlayRequest, wid uintptr) (LiveSnapshot, error) 
 	c.styleOverride = ""
 	c.shOpts = map[string]string{}
 	c.vfClip = 0
+	c.fileFPS, c.scaling = 0, scaling{}
 	c.doviELDisabled = false
+	c.dolbyOn, c.dolbyLibIn, c.dolbyMonitor = len(dolby) > 0, dolbyLib, dolbyMonitor
 	c.discStreams = indexDiscStreams(req.DiscStreams)
 	c.discLangApplied = false
 	c.chaptersTempFile = req.ChaptersFile
@@ -1267,6 +1294,7 @@ func (c *Controller) loadInto(req PlayRequest) error {
 		_, _ = cc.call(time.Second, "vf", "remove", "@mpgel")
 	}
 	_ = c.SetLoopAB(-1, -1)
+	finishVrLoad := c.vrBeginLoad()
 	c.mu.Lock()
 	oldCh := c.chaptersTempFile
 	c.chaptersTempFile = req.ChaptersFile
@@ -1279,8 +1307,11 @@ func (c *Controller) loadInto(req PlayRequest) error {
 	c.snap.DoviELDisabled = false
 	c.snap.DoviEL = ""
 	c.hdr10Plus, c.vpKey = false, ""
+	wasVr, aspect := c.resetVrForNewFileLocked(), c.aspectMode
+	c.vr.loading = true
 	c.resetDiscMenu()
 	c.mu.Unlock()
+	finishVrLoad(wasVr, aspect)
 	if oldCh != "" && oldCh != req.ChaptersFile {
 		_ = os.Remove(oldCh)
 	}
@@ -1298,9 +1329,11 @@ func (c *Controller) loadInto(req PlayRequest) error {
 	c.mu.Lock()
 	restarts := c.restarts
 	c.mu.Unlock()
-	if _, err := cc.call(3*time.Second, "loadfile", target, "replace", -1, strings.Join(opts, ",")); err != nil {
+	loaded, err := cc.call(3*time.Second, "loadfile", target, "replace", -1, strings.Join(opts, ","))
+	if err != nil {
 		return err
 	}
+	c.vrFileLoaded(loaded)
 	// Only now: a file held at its end by --keep-open (a song above all) is
 	// paused again at once when it is told to go on before the next one loads.
 	_, _ = cc.call(time.Second, "set_property", "pause", false)
@@ -1422,10 +1455,12 @@ func (c *Controller) snapshotLocked() LiveSnapshot {
 	s.AudioExclusive, s.ExclusiveOff = c.exclusive, c.exclusiveOff
 	s.SleepAt, s.SleepEnd = c.sleepAt, c.sleepEnd
 	s.DoviELDisabled = c.doviELDisabled
+	s.DolbyMapped = c.dolbyMaps()
 	s.AspectMode = c.aspectMode
 	if s.AspectMode == "" {
 		s.AspectMode = "fit"
 	}
+	c.vrFillSnapshotLocked(&s)
 	s.UpdatedAt = time.Now().UnixMilli()
 	s.Tracks = append([]TrackInfo(nil), s.Tracks...)
 	s.Chapters = append([]ChapterItem(nil), s.Chapters...)
@@ -1494,6 +1529,7 @@ func rawTrackID(raw json.RawMessage) int {
 }
 
 type mpvTrack struct {
+	DemuxBitrate  float64 `json:"demux-bitrate"`
 	ID            int     `json:"id"`
 	SrcID         int     `json:"src-id"`
 	Type          string  `json:"type"`
@@ -1528,6 +1564,7 @@ func (c *Controller) onEvent(m ipcLine) {
 		c.snap.Error = ""
 		c.snap.EOF = false
 		c.dirty = true
+		c.vrFileStartedLocked(m.EntryID)
 		c.mu.Unlock()
 	case "playback-restart":
 		// The first frame is ready (file-loaded comes before it, and on a
@@ -1539,6 +1576,7 @@ func (c *Controller) onEvent(m ipcLine) {
 		menu := c.currentReq.BlurayMenu
 		kf := c.kfPending
 		c.kfPending = false
+		c.vrSizedLocked(c.snap.VideoWidth, c.snap.VideoHeight)
 		c.mu.Unlock()
 		if kf {
 			go c.noteKeyframeLanding()
@@ -1584,9 +1622,13 @@ func (c *Controller) explainRefusal(path string) {
 	if resp.StatusCode < 400 {
 		return
 	}
+	why := i18n.T("mpv.err.refused", resp.StatusCode)
+	if said, err := url.QueryUnescape(resp.Header.Get("X-MyPlayerGO-Reason")); err == nil && said != "" && strings.HasPrefix(l, "http://127.0.0.1") {
+		why = said // vfs.ReasonHeader: our own gateway knows more
+	}
 	c.mu.Lock()
 	if c.snap.Error != "" && c.currentReq.Path == path {
-		c.snap.Error = i18n.T("mpv.err.refused", resp.StatusCode)
+		c.snap.Error = why
 		c.dirty = true
 	}
 	c.mu.Unlock()
@@ -1621,6 +1663,7 @@ func (c *Controller) onProperty(name string, raw json.RawMessage) {
 		s.Muted = rawBool(raw)
 	case "speed":
 		s.Speed = rawFloat(raw)
+		go c.applyScaling()
 	case "aid":
 		s.AudioID = rawTrackID(raw)
 	case "sid":
@@ -1672,7 +1715,7 @@ func (c *Controller) onProperty(name string, raw json.RawMessage) {
 					CodecDesc: t.CodecDesc, Profile: t.CodecProfile, Selected: t.Selected,
 					External: t.External, Default: t.Default, Forced: t.Forced, Image: t.Image,
 					Channels: t.DemuxChannels, ChannelCount: t.ChannelCount, SampleRate: t.SampleRate,
-					Width: t.W, Height: t.H, FPS: t.FPS, DoviProfile: t.DoviProfile, ExternalFile: t.ExternalFile,
+					Width: t.W, Height: t.H, FPS: t.FPS, DoviProfile: t.DoviProfile, ExternalFile: t.ExternalFile, DemuxBitrate: t.DemuxBitrate,
 					SrcID: t.SrcID, Made: madeOf(t.ExternalFile),
 				})
 				if t.Type == "video" && t.DoviProfile > 0 && (t.Selected || s.DoviProfile == 0) {
@@ -1681,6 +1724,9 @@ func (c *Controller) onProperty(name string, raw json.RawMessage) {
 			}
 			s.Tracks = out
 			c.setHdrFormat(s)
+			if c.dolbyMaps() {
+				go c.applyTone()
+			}
 			go c.syncPluginShaders()
 			if len(c.discStreams) > 0 && !c.discLangApplied && len(out) > 0 {
 				c.discLangApplied = true
@@ -1713,9 +1759,11 @@ func (c *Controller) onProperty(name string, raw json.RawMessage) {
 			s.FPS = f
 		}
 	case "container-fps":
+		c.fileFPS = rawFloat(raw)
 		if s.FPS == 0 {
-			s.FPS = rawFloat(raw)
+			s.FPS = c.fileFPS
 		}
+		go c.applyScaling()
 	case "video-bitrate":
 		s.BitrateMbps = rawFloat(raw) / 1_000_000.0
 	case "video-params":
@@ -1755,12 +1803,20 @@ func (c *Controller) onProperty(name string, raw json.RawMessage) {
 			s.SigPeak, s.MaxCll, s.MaxFall = vp.SigPeak, vp.MaxCll, vp.MaxFall
 			s.SrcPeak = srcPeakOf(vp.MaxCll, vp.MaxLuma, vp.SigPeak, s.Transfer)
 			go c.applyTone()
+			go c.applyScaling()
 			go c.syncAnalysisParams()
 			go c.syncPluginShaders()
+			c.vrSizedLocked(vp.W, vp.H)
 			c.setHdrFormat(s)
 		}
 	case "hwdec-current":
+		was := c.dolbyMaps()
 		s.HwdecCurrent = rawString(raw)
+		if c.dolbyMaps() != was {
+			go c.applyTone()
+		}
+	case "display-names":
+		go c.followMonitor()
 	case "paused-for-cache":
 		s.Buffering = rawBool(raw)
 	case "demuxer-cache-state":
@@ -1791,6 +1847,7 @@ func (c *Controller) onProperty(name string, raw json.RawMessage) {
 		var d osdDims
 		if json.Unmarshal(raw, &d) == nil && d != c.osd {
 			c.osd = d
+			go c.applyScaling()
 			if c.islandBlur {
 				go c.resendIslandBlur()
 			}
@@ -2445,12 +2502,22 @@ func (c *Controller) SetAspect(mode string) error {
 	}
 	c.mu.Lock()
 	c.aspectMode = mode
+	vrOn := c.vr.mode.Enabled
 	c.dirty = true
 	c.mu.Unlock()
-	_ = c.send("set_property", "keepaspect", keep)
-	_ = c.send("set_property", "video-aspect-override", override)
-	_ = c.send("set_property", "video-unscaled", unscaled)
-	return c.send("set_property", "panscan", panscan)
+	if vrOn {
+		return nil
+	}
+	return c.applyAspect(keep, override, unscaled, panscan)
+}
+
+func (c *Controller) applyAspect(keep, override, unscaled string, panscan float64) error {
+	return errors.Join(
+		c.send("set_property", "keepaspect", keep),
+		c.send("set_property", "video-aspect-override", override),
+		c.send("set_property", "video-unscaled", unscaled),
+		c.send("set_property", "panscan", panscan),
+	)
 }
 
 func (c *Controller) SetAnalysisMode(mode string) error {

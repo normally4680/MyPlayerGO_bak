@@ -145,7 +145,7 @@ func (a *AppAPI) AccountCloudEnable(loc store.LocalProfile, mode, username strin
 		f.Seen, f.Replace = false, false
 	}
 	if s.loaded {
-		delete(s.led.Sections, loginsSection)
+		s.led.forgetLogins()
 	}
 	err = a.writeLoginKeyFile(f)
 	if err == nil {
@@ -190,8 +190,7 @@ func (a *AppAPI) AccountCloudDisable(id string) (BackendStatePayload, error) {
 		err = nil
 	}
 	if id == st.ActiveProfileID && s.loaded {
-		if _, had := s.led.Sections[loginsSection]; had {
-			delete(s.led.Sections, loginsSection)
+		if s.led.forgetLogins() {
 			_ = s.led.save(s.path)
 		}
 	}
@@ -382,8 +381,7 @@ func (a *AppAPI) joinCloudAccount(id string, loc store.LocalProfile, r *remoteEn
 				err = e
 			}
 		} else if led, ok := loadLedger(s.path); ok {
-			if _, had := led.Sections[loginsSection]; had {
-				delete(led.Sections, loginsSection)
+			if led.forgetLogins() {
 				err = led.save(s.path)
 			}
 		}

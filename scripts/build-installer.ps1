@@ -105,6 +105,9 @@ Write-Host '[4/6] Runtime'
 New-Item -ItemType Directory -Force -Path "$Stage\runtime\mpv\mpv" | Out-Null
 Copy-Item "$MpvSource\mpv.exe", "$MpvSource\mpv.com" "$Stage\runtime\mpv"
 if (Test-Path "$MpvSource\mpv\fonts.conf") { Copy-Item "$MpvSource\mpv\fonts.conf" "$Stage\runtime\mpv\mpv" }
+# Dolby Vision through Windows' own extension (build\tools\dolby).
+if (Test-Path "$MpvSource\dolby\mpg-dolby.dll") { Copy-Item -Recurse "$MpvSource\dolby" "$Stage\runtime\mpv" }
+else { Write-Warning "no $MpvSource\dolby: Dolby Vision films are mapped by mpv only" }
 # mpv.exe doesn't start without a Vulkan loader, and only graphics drivers
 # bring one: LunarG's, for the PCs without (internal/mpv lendVulkan).
 $VkDir = Join-Path $Root "dist\mpv-runtime\vulkan-$($Pin.vulkan.version)"

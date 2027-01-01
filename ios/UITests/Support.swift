@@ -26,6 +26,28 @@ extension XCTestCase {
     }
 }
 
+extension XCUIApplication {
+    /// A tab by its name: at the foot of a phone, in the bar at the top of an iPad.
+    @MainActor func tab(_ name: String, _ seconds: Double = 40, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        let low = tabBars.buttons[name].firstMatch, high = buttons[name].firstMatch, end = Date.now.addingTimeInterval(seconds)
+        while Date.now < end {
+            if low.exists { return low }
+            if UIDevice.current.userInterfaceIdiom == .pad, high.exists { return high }
+            usleep(200_000)
+        }
+        XCTFail("no tab \(name)", file: file, line: line)
+        return low
+    }
+
+    /// Something in the bar of a page: on an iPad held upright the system puts it behind 更多.
+    @MainActor func inBar(_ id: String, _ label: String) -> XCUIElement {
+        let own = buttons[id].firstMatch, more = buttons["TopOverflowBarButtonItem"].firstMatch
+        if own.waitForExistence(timeout: 2) || !more.exists { return own }
+        more.tap()
+        return buttons[label].firstMatch.appear(5)
+    }
+}
+
 extension XCUIElement {
     /// Below the fold of a lazy list it isn't there yet.
     @MainActor @discardableResult
@@ -39,9 +61,15 @@ extension XCUIElement {
 
     @MainActor @discardableResult
     func appear(_ seconds: Double = 10, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
-        XCTAssertTrue(waitForExistence(timeout: seconds), "\(self) didn't appear", file: file, line: line)
+        let isThere = waitForExistence(timeout: seconds)
+        if !isThere { Self.keepSight(file, line) }
+        XCTAssertTrue(isThere, "\(self) didn't appear", file: file, line: line)
         return self
     }
+
+    /// In its middle, as a finger does. Beside a turning ring `tap()` now and then takes a
+    /// corner instead, and a round button isn't there.
+    @MainActor func pressed() { coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
 
     /// Once it stands still: a tap during a transition is lost.
     @MainActor @discardableResult
@@ -68,6 +96,23 @@ extension XCUIElement {
             if exists { settled().tap() }
             if next.waitForExistence(timeout: 4) { return }
         }
+        Self.keepSight(file, line)
         XCTFail("\(next) didn't appear", file: file, line: line)
+    }
+
+    /// Empties a search field to type anew: on an iPad the system's cross ends the search as well.
+    @MainActor func empty() {
+        buttons.firstMatch.tap()
+        guard UIDevice.current.userInterfaceIdiom == .pad else { return }
+        sleep(1)
+        tap()
+        sleep(1)
+    }
+
+    /// What was there instead of what was waited for.
+    @MainActor private static func keepSight(_ file: StaticString, _ line: UInt) {
+        guard let dir = ProcessInfo.processInfo.environment["SHOTS"] else { return }
+        try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(filePath: dir).appending(path: "MISSED \("\(file)".split(separator: "/").last ?? "") \(line).png"))
     }
 }

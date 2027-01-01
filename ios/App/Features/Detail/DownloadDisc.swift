@@ -1,6 +1,7 @@
 import SwiftUI
 
 /// The download button of a page: a ring while it comes, a tick once it is here.
+/// `item` is the version the page shows.
 struct DownloadDisc: View {
     let item: API.MediaItem
     @Environment(AppModel.self) private var model
@@ -8,7 +9,7 @@ struct DownloadDisc: View {
     @State private var asksDelete = false
 
     var body: some View {
-        let d = Downloads.shared.item(for: item)
+        let d = Downloads.shared.item(for: item, version: API.MediaItem.version(of: item.streamUrl))
         Group {
             switch d?.state {
             case nil: RoundButton(.download, L("common.download")) { model.download([item]) }
@@ -34,7 +35,7 @@ struct DownloadDisc: View {
     private func toggle(_ d: API.DownloadItem) {
         Haptics.tap()
         run {
-            if d.isGoing { try await Backend.shared.downloadPause(d.id) } else { try await Backend.shared.downloadResume(d.id); Downloads.shared.keepGoing() }
+            d.isGoing ? try await Downloads.shared.pause(d.id) : try await Downloads.shared.resume(d.id)
         }
     }
     private func run(_ work: @escaping () async throws -> Void) { Task { do { try await work() } catch { Toast.error(error.localizedDescription) } } }
@@ -50,7 +51,7 @@ extension API.DownloadItem {
 struct DownloadNote: View {
     let item: API.MediaItem
     var body: some View {
-        let d = Downloads.shared.item(for: item), text = d?.state == "done" ? "" : d?.error ?? ""
+        let d = Downloads.shared.item(for: item, version: API.MediaItem.version(of: item.streamUrl)), text = d?.state == "done" ? "" : d?.error ?? ""
         ZStack {
             if !text.isEmpty {
                 if d?.hasFailed == true { ErrorLine(text) } else { Text(verbatim: text).font(.footnote).foregroundStyle(.ink2) }

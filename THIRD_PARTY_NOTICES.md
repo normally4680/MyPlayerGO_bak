@@ -4,12 +4,16 @@ MyPlayerGO is licensed under the GNU General Public License, version 3 or (at yo
 These run as separate programs that MyPlayerGO starts. They are shipped unmodified in `runtime\`.
 | Component | Version | License | Source |
 |---|---|---|---|
-| mpv (with FFmpeg, libplacebo, libass, libbluray and the other libraries of the mpv-winbuild-cmake build) | 0.42.0-297-gfe599d89b, FFmpeg N-130332-g6dcf0b21b | GPL-3.0-or-later as built (mpv GPL-2.0-or-later, built with its GPL features; FFmpeg configured with `--enable-gpl --enable-version3`) | https://github.com/mpv-player/mpv, https://ffmpeg.org, build recipe https://github.com/shinchiro/mpv-winbuild-cmake |
+| mpv (with FFmpeg, libplacebo, libass, libbluray and the other libraries of the mpv-winbuild-cmake build) | 0.42.0-298-gddd12b3d4, FFmpeg N-130332-g6dcf0b21b | GPL-3.0-or-later as built (mpv GPL-2.0-or-later, built with its GPL features; FFmpeg configured with `--enable-gpl --enable-version3`) | https://github.com/mpv-player/mpv, https://ffmpeg.org, build recipe https://github.com/shinchiro/mpv-winbuild-cmake |
 | Vulkan loader (`runtime\mpv\vulkan\vulkan-1.dll`, LunarG's Vulkan Runtime) | 1.4.370.0 | Apache-2.0 and MIT (`runtime\mpv\vulkan\LICENSE.txt`) | https://github.com/KhronosGroup/Vulkan-Loader, https://vulkan.lunarg.com |
+| libdovi (`runtime\mpv\dolby\dovi.dll`) | 3.5.0 | MIT (`runtime\mpv\dolby\LICENSES.txt`) | https://github.com/quietvoid/dovi_tool |
+| DVPlayer's composer shader (inside `runtime\mpv\dolby\mpg-dolby.dll`, changed) | as of December 2026 | MIT (`runtime\mpv\dolby\LICENSES.txt`) | https://github.com/edi-spack/DVPlayer |
 | MediaInfo CLI (MediaInfoLib) | 26.10 | BSD-2-Clause (`runtime\mediainfo\LICENSE`) | https://mediaarea.net/en/MediaInfo |
 | libcurl (`LIBCURL.DLL`, shipped with MediaInfo) | as shipped with MediaInfo 26.10 | curl license (below) | https://curl.se |
 | libbluray BD-J (`libbluray-j2se-1.5.1.jar`, `libbluray-awt-j2se-1.5.1.jar`) | 1.5.1 | LGPL-2.1-or-later | https://code.videolan.org/videolan/libbluray |
 | Eclipse Temurin JRE | 17.0.21.1+2 | GPL-2.0 with the Classpath Exception, plus the notices in `runtime\bdj\jre\legal\` and `runtime\bdj\jre\NOTICE` | https://adoptium.net |
+
+The Windows mpv has the changes in `build/mpv/patches` and `build/mpv/windows/patches`. `mpg-dolby.dll` is part of MyPlayerGO (`build/tools/dolby`); it uses the Dolby Vision Extensions installed in Windows, driven as the notes of DVLC (https://github.com/eliasailenei/DVLC, LGPL-2.1-or-later) describe. Nothing of Dolby's is included, and MyPlayerGO is not certified by or affiliated with Dolby Laboratories.
 
 The GNU GPL and LGPL require that the corresponding source code of these binaries be available. It is at the source addresses above; for the exact mpv build, use the mpv-winbuild-cmake revision of the date shown by `mpv --version`.
 Downloaded on request (not bundled): Anime4K GLSL shaders v4.0.1, MIT License, https://github.com/bloc97/Anime4K (the app writes their license beside them).
@@ -748,6 +752,39 @@ software. However, this notice serves as my explicit opposition to AlistGo's use
 MIT License
 
 Copyright (c) 2022-2024 SheltonZhu
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+
+---
+
+## mpv360
+
+- Upstream: https://github.com/kasper93/mpv360
+- License: MIT
+- Used for: The built-in VR panoramic projection GLSL shader (`internal/shaders/vr.go`, adapted for `vo=gpu-next` dynamic parameters and output-resolution sampling).
+
+```text
+MIT License
+
+Copyright (c) 2025 Kacper Michajłow
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

@@ -322,10 +322,10 @@ func TestPlexDetailSkipAndReport(t *testing.T) {
 	if !timeline || !scrobble {
 		t.Fatalf("reports: %v", f.log())
 	}
-	if u, err := PlexDownloadURL(srv, "101"); err != nil || !strings.Contains(u, "/library/parts/601/") || !strings.HasSuffix(u, "&download=1") {
+	if u, err := PlexDownloadURL(srv, "101", ""); err != nil || !strings.Contains(u, "/library/parts/601/") || !strings.HasSuffix(u, "&download=1") {
 		t.Fatalf("download url %q %v", u, err)
 	}
-	if _, err := PlexDownloadURL(srv, "999"); !IsNotFound(err) {
+	if _, err := PlexDownloadURL(srv, "999", ""); !IsNotFound(err) {
 		t.Fatalf("missing item: %v", err)
 	}
 }

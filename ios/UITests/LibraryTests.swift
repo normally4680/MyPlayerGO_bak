@@ -51,25 +51,26 @@ final class LibraryTests: XCTestCase {
     func testSearch() {
         let app = start(lab: "SMB,Jellyfin")
         app.staticTexts["继续观看"].firstMatch.appear(60)
-        app.tabBars.buttons["搜索"].tap()
+        app.tab("搜索").tap()
         sleep(12)
         snap("search-before")
         let field = app.searchFields.firstMatch.appear()
         field.tap()
+        sleep(1) // an iPad moves the field up
         field.typeText("xjcy")
         // The server's own films are found by pinyin too.
         app.staticTexts["媒体服务器"].appear(20)
         sleep(1)
         snap("search-pinyin")
-        field.buttons.firstMatch.tap()
+        field.empty()
         field.typeText("nolan")
         sleep(3)
         snap("search-person")
-        field.buttons.firstMatch.tap()
+        field.empty()
         field.typeText("s01e02")
         sleep(3)
         snap("search-episodes")
-        field.buttons.firstMatch.tap()
+        field.empty()
         field.typeText("沙丘")
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH '沙丘' AND label CONTAINS '2021' AND NOT label CONTAINS 'SMB'")).firstMatch.appear(20).settled().tap()
         app.buttons["detail.play"].appear(15).settled()
@@ -85,15 +86,16 @@ final class LibraryTests: XCTestCase {
     /// Channels by pinyin or what is on, and rows of the settings, beside films.
     func testSearchFindsChannelsAndSettings() {
         let app = start(lab: "Jellyfin,IPTV")
-        app.tabBars.buttons["搜索"].appear(40).tap()
+        app.tab("搜索").tap()
         let field = app.searchFields.firstMatch.appear()
         sleep(4)
         field.tap()
+        sleep(1) // an iPad moves the field up
         field.typeText("shiyan")
         app.staticTexts["频道"].appear(15)
         sleep(1)
         snap("search-channels")
-        field.buttons.firstMatch.tap()
+        field.empty()
         field.typeText("zihao")
         app.staticTexts["设置"].appear(15)
         sleep(1)
@@ -108,7 +110,7 @@ final class LibraryTests: XCTestCase {
     /// search it was opened from is still there (its picture is looked at).
     func testStatusBarOverPages() {
         let app = start(lab: "Jellyfin")
-        app.tabBars.buttons["搜索"].tap()
+        app.tab("搜索").tap()
         let field = app.searchFields.firstMatch.appear()
         field.tap()
         field.typeText("教父")
@@ -426,8 +428,8 @@ final class LibraryTests: XCTestCase {
         sleep(3)
         snap("film-closed")
         // Small after rolling down to the poster: a tap makes it whole again.
-        if !app.tabBars.buttons["我的"].exists { app.tabBars.buttons.firstMatch.tap(); sleep(1) }
-        app.tabBars.buttons["我的"].tap()
+        if UIDevice.current.userInterfaceIdiom == .phone, !app.tabBars.buttons["我的"].exists { app.tabBars.buttons.firstMatch.tap(); sleep(1) }
+        app.tab("我的").tap()
         app.descendants(matching: .any)["board.history"].firstMatch.appear(15)
         sleep(4)
         snap("library")
@@ -629,8 +631,8 @@ final class LibraryTests: XCTestCase {
         let app = start(lab: "SMB,Jellyfin")
         app.staticTexts["继续观看"].firstMatch.appear(60)
         try audit(app, "home")
-        app.tabBars.buttons["我的"].tap(); app.descendants(matching: .any)["board.history"].firstMatch.appear(15); try audit(app, "library")
-        app.tabBars.buttons["搜索"].tap(); try audit(app, "search")
+        app.tab("我的").tap(); app.descendants(matching: .any)["board.history"].firstMatch.appear(15); try audit(app, "library")
+        app.tab("搜索").tap(); try audit(app, "search")
         app.terminate()
         for (page, show) in [("film", "lab-jellyfin/银翼杀手2049"), ("file", "files:流浪地球"), ("series", "lab-jellyfin/绝命毒师"), ("wall", "lab-jellyfin/电影"), ("album", "lab-jellyfin/127.0.0.1")] {
             let app = start(["-show", show], lab: page == "file" ? "SMB" : "Jellyfin")
@@ -767,6 +769,11 @@ final class LibraryTests: XCTestCase {
         snap("match-episode-done")
     }
 
+    /// The button beside the picture: its frame is the whole row, on an iPad the middle of that is empty.
+    private func choose(_ row: XCUIElement) {
+        row.settled().coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: 150, dy: 0)).tap()
+    }
+
     /// 自定义信息: title and story of one's own, a poster from Photos and one
     /// from Files, taken back, and at last the automatic match again.
     func testOwnInformation() throws {
@@ -784,19 +791,19 @@ final class LibraryTests: XCTestCase {
         app.swipeUp()
         let poster = app.buttons["custom.poster"].firstMatch.appear()
         // From Photos: the picker is another process, a picture is somewhere in its first rows.
-        poster.settled().tap()
+        choose(poster)
         app.buttons["从照片选择"].appear().tap()
         sleep(5)
         snap("own-photos")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.17, dy: 0.42)).tap()
         sleep(3)
         snap("own-photo-picked")
-        poster.settled().tap()
+        choose(poster)
         XCTAssertTrue(app.buttons["还原"].waitForExistence(timeout: 5), "no picture was taken over")
         app.buttons["还原"].tap()
         sleep(1)
         // From Files.
-        poster.settled().tap()
+        choose(poster)
         XCTAssertFalse(app.buttons["还原"].waitForExistence(timeout: 2), "the picture wasn't taken back")
         app.buttons["从文件选择"].appear().tap()
         sleep(3)
@@ -804,8 +811,8 @@ final class LibraryTests: XCTestCase {
         let file = app.cells.matching(contains("own-poster")).firstMatch
         // It lies in the phone's own storage (File Provider Storage of the simulator); Files opens where it was last.
         if !file.waitForExistence(timeout: 4) {
-            app.buttons["浏览"].firstMatch.tap()
-            let phone = app.cells.matching(contains("iPhone")).firstMatch
+            if app.buttons["浏览"].firstMatch.exists { app.buttons["浏览"].firstMatch.tap() }
+            let phone = app.cells.matching(NSPredicate(format: "label CONTAINS 'iPhone' OR label CONTAINS 'iPad'")).firstMatch
             if !file.waitForExistence(timeout: 3) { phone.appear().tap() }
         }
         guard file.waitForExistence(timeout: 6) else { throw XCTSkip("Files has no own-poster.png") }

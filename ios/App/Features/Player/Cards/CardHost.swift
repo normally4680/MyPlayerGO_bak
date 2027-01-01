@@ -36,7 +36,7 @@ struct CardHost: View {
         let corner = Alignment(horizontal: from.midX < metrics.size.width / 2 ? .leading : .trailing, vertical: upwards ? .bottom : .top)
         return Color.clear
             .overlay(alignment: corner) {
-                CardScroll(limit: limit(from), height: $height) { CardContent(kind: kind, ui: ui) }
+                CardScroll(limit: limit(from), height: $height) { CardContent(kind: kind, ui: ui).environment(\.cardLimit, limit(from)) }
                     .frame(width: to.width)
                     .opacity(isOpen ? 1 : 0).blur(radius: isOpen || Motion.isReduced ? 0 : 10)
             }
@@ -121,6 +121,34 @@ private struct CardScroll<Content: View>: View {
         .scrollBounceBehavior(.basedOnSize)
         .scrollIndicators(.hidden)
         .frame(height: max(44, min(height == 0 ? limit : height, limit)))
+    }
+}
+
+extension EnvironmentValues {
+    /// As tall as the card can get.
+    @Entry fileprivate var cardLimit = CGFloat.infinity
+}
+
+/// One of the columns of a wide card. It scrolls by itself: no column is taller than
+/// the card, so the card as a whole has nothing to scroll.
+struct CardColumn<Content: View>: View {
+    @ViewBuilder let content: Content
+    @Environment(\.cardLimit) private var limit
+    var body: some View {
+        AtMost(height: limit) { ScrollView { content.frame(maxWidth: .infinity) }.scrollBounceBehavior(.basedOnSize).scrollIndicators(.hidden) }
+    }
+
+    /// As tall as it wants to be, up to a height. Asked for no height a scroll view
+    /// names that of its content.
+    private struct AtMost: Layout {
+        let height: CGFloat
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+            let s = subviews.first?.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)) ?? .zero
+            return CGSize(width: s.width, height: min(s.height, height))
+        }
+        func placeSubviews(in r: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+            subviews.first?.place(at: r.origin, proposal: ProposedViewSize(r.size))
+        }
     }
 }
 

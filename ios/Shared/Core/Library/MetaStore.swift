@@ -82,6 +82,14 @@ final class MetaStore {
         return reqs.isEmpty ? 0 : try await backend.metaRescrape(reqs)
     }
 
+    /// The same for all of a show.
+    func rescrape(_ work: Work) async throws {
+        let all = work.toRescrape
+        for f in work.files { slots[Self.key(f)]?.isMissing = false }
+        for f in all.folders { try await backend.metaScrapeFolder(f.kind, id: f.id, path: f.path, force: true) }
+        _ = try await rescrape(all.files)
+    }
+
     /// The page of a file is open: its match comes before the others that wait.
     /// Goes on until it is there, or nothing was found.
     func follow(_ item: API.MediaItem) async {

@@ -28,3 +28,27 @@ func TestSizedWindow(t *testing.T) {
 		t.Fatal(r, ok)
 	}
 }
+
+func TestFilmFit(t *testing.T) {
+	// A 4K screen, 246 pixels of bars, the smallest window 1140 × 690.
+	fit := func(w, h float64) float64 { return filmFit(w, h, 0, 246, 3840, 2100, 1140, 690) }
+	if k := fit(1920, 1080); k != 1 {
+		t.Errorf("1080p fits as it is: %v", k)
+	}
+	if k := fit(3840, 2160); k >= 1 || 2160*k+246 > 2100.5 || 2160*k+246 < 2099 {
+		t.Errorf("4K as large as the screen allows: %v", k)
+	}
+	if k := fit(3840, 1600); k != 1 {
+		t.Errorf("a wide 4K film fits: %v", k)
+	}
+	if k := fit(640, 360); 640*k < 1140 || 640*k > 1141 {
+		t.Errorf("a small film fills the smallest window: %v", k)
+	}
+	if k := fit(1080, 1920); 1920*k+246 > 2100.5 {
+		t.Errorf("an upright film stays on the screen: %v", k)
+	}
+	// Taller than the smallest window's shape allows: the screen decides.
+	if k := fit(400, 4000); 4000*k+246 > 2100.5 {
+		t.Errorf("a very tall one, too: %v", k)
+	}
+}

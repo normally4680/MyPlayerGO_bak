@@ -45,7 +45,12 @@ export interface ShortcutAction {
     | 'settings.shortcuts.danmaku'
     | 'settings.shortcuts.hdrAnalysis'
     | 'settings.shortcuts.videoStats'
-    | 'settings.shortcuts.loopAB';
+    | 'settings.shortcuts.loopAB'
+    | 'settings.shortcuts.vrPanel'
+    | 'settings.shortcuts.vrCycle'
+    | 'settings.shortcuts.vrToggle'
+    | 'settings.shortcuts.vrReset'
+    | 'settings.shortcuts.vrFreeLook';
   defaults: string[];
 }
 
@@ -87,6 +92,11 @@ export const PLAYER_ACTIONS: ShortcutAction[] = ([
   { id: 'panelDanmaku', group: 'menus', labelKey: 'settings.shortcuts.danmaku', defaults: ['d'] },
   { id: 'hdrAnalysis', group: 'menus', labelKey: 'settings.shortcuts.hdrAnalysis', defaults: ['Shift+h'] },
   { id: 'statsOverlay', group: 'menus', labelKey: 'settings.shortcuts.videoStats', defaults: ['Shift+i'] },
+  { id: 'vrPanel', group: 'menus', labelKey: 'settings.shortcuts.vrPanel', defaults: ['Shift+Tab'] },
+  { id: 'vrCycle', group: 'pictureAudio', labelKey: 'settings.shortcuts.vrCycle', defaults: ['Tab'] },
+  { id: 'vrToggle', group: 'pictureAudio', labelKey: 'settings.shortcuts.vrToggle', defaults: ['Mod+e'] },
+  { id: 'vrReset', group: 'pictureAudio', labelKey: 'settings.shortcuts.vrReset', defaults: ['Mod+r'] },
+  { id: 'vrFreeLook', group: 'pictureAudio', labelKey: 'settings.shortcuts.vrFreeLook', defaults: [] },
 ] as ShortcutAction[]).filter((a) => a.id !== 'onTop' || !isLinux()); // Wayland has no keep on top
 
 const MOD_ORDER = ['Mod', 'Ctrl', 'Meta', 'Alt', 'Shift'];

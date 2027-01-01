@@ -11,7 +11,7 @@ final class FeiniuTests: XCTestCase {
     /// Added by hand: a wrong password says so, the right one opens its home.
     @MainActor func testAdds() {
         let app = launch(["-fresh", "-lab", "none", "-AppleLanguages", "(zh-Hans)"])
-        app.buttons["添加媒体来源"].firstMatch.appear(20).tap(until: app.buttons["add.SMB"])
+        app.buttons["添加媒体来源"].firstMatch.appear(20).tap(until: app.navigationBars["添加媒体来源"])
         app.buttons["add.飞牛影视"].found(in: app)
         snap("feiniu kinds")
         app.buttons["add.飞牛影视"].tap()
@@ -76,5 +76,35 @@ final class FeiniuTests: XCTestCase {
         home.descendants(matching: .any).matching(has("降临")).firstMatch.appear(30)
         sleep(3)
         snap("feiniu on the home page")
+    }
+
+    /// The backend can't download from it: no way in offers it, and the same
+    /// places of a server it can do.
+    @MainActor func testNoDownloads() {
+        for (server, film, show, there) in [("Feiniu", "降临", "庆余年", false), ("Jellyfin", "星际穿越", "怪奇物语", true)] {
+            let id = "lab-" + server.lowercased()
+            let app = launch(["-fresh", "-lab", server, "-home", "-AppleLanguages", "(zh-Hans)", "-show", "\(id)/\(film)"])
+            app.buttons["detail.play"].firstMatch.appear(40)
+            sleep(2)
+            snap("downloads \(server) film")
+            XCTAssertEqual(app.descendants(matching: .any)["detail.download"].firstMatch.exists, there, "\(server): a film's page")
+            app.terminate()
+            let page = launch(["-lab", server, "-home", "-AppleLanguages", "(zh-Hans)", "-show", "\(id)/\(show)"])
+            page.buttons["detail.play"].firstMatch.appear(40)
+            sleep(3)
+            page.buttons["detail.more"].firstMatch.appear().settled().tap()
+            page.buttons["复制名称"].firstMatch.appear()
+            snap("downloads \(server) show menu")
+            XCTAssertEqual(page.buttons["下载本季"].exists, there, "\(server): a show's menu")
+            page.terminate()
+            let wall = launch(["-lab", server, "-home", "-AppleLanguages", "(zh-Hans)", "-show", "\(id)/电影"])
+            wall.buttons["wall.sort"].firstMatch.appear(40)
+            sleep(2)
+            wall.descendants(matching: .any).matching(has(film)).firstMatch.found(in: wall).settled().press(forDuration: 1.2)
+            wall.buttons["查看详情"].firstMatch.appear()
+            snap("downloads \(server) card menu")
+            XCTAssertEqual(wall.buttons["下载"].exists, there, "\(server): a card's menu")
+            wall.terminate()
+        }
     }
 }

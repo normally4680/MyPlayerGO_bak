@@ -37,6 +37,15 @@ enum MatchSource {
 
 /// What can be done with the match of files.
 enum Matching {
+    static func rescrape(_ work: Work) {
+        Task {
+            do {
+                try await MetaStore.shared.rescrape(work)
+                Toast.show(L("detail.rescraping"), icon: .sync)
+            } catch { Toast.error(error.localizedDescription) }
+        }
+    }
+
     static func rescrape(_ files: [API.MediaItem]) {
         Task {
             do {

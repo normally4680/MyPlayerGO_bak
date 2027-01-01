@@ -1,6 +1,8 @@
 package service
 
 import (
+	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -53,14 +55,21 @@ func extOf(name string) string {
 	return ""
 }
 
-// sideSubtitles returns gateway addresses of the subtitles next to the
-// remote video req plays (DisplayPath, an address of srv), or nil.
+// sideSubtitles returns addresses/paths of the subtitles next to the video
+// req plays (DisplayPath), when mpv's own --sub-auto cannot reach its folder
+// (remote shares via gateway, or a local .strm resolved to a stream URL).
 func (a *AppAPI) sideSubtitles(req mpv.PlayRequest) []string {
 	if !a.store.Snapshot().Settings.AutoLoadExternalSub || req.Live || req.LocalCopy || req.DiscDevice != "" || req.BlurayMenu {
 		return nil
 	}
+	if req.Path == req.DisplayPath || vfs.IsAudioFile(req.DisplayPath) || vfs.IsImageFile(req.DisplayPath) {
+		return nil
+	}
+	if isLocalFile(req.ServerID, req.DisplayPath) {
+		return localSideSubtitles(req.DisplayPath)
+	}
 	srv, ok := a.serverByID(req.ServerID)
-	if !ok || !sideSubsProtocol(srv) || req.Path == req.DisplayPath || vfs.IsAudioFile(req.DisplayPath) || vfs.IsImageFile(req.DisplayPath) {
+	if !ok || !sideSubsProtocol(srv) {
 		return nil
 	}
 	dir, name := vfs.ParentAddress(req.DisplayPath)
@@ -90,6 +99,26 @@ func (a *AppAPI) sideSubtitles(req mpv.PlayRequest) []string {
 		if u, ok := a.fileGatewayURL(srv, e.Addr); ok {
 			out = append(out, u)
 		}
+	}
+	return out
+}
+
+func localSideSubtitles(displayPath string) []string {
+	dir, name := filepath.Dir(displayPath), filepath.Base(displayPath)
+	if dir == "" || name == "" {
+		return nil
+	}
+	des, err := os.ReadDir(dir)
+	if err != nil {
+		return nil
+	}
+	entries := make([]vfs.RemoteFile, 0, len(des))
+	for _, d := range des {
+		entries = append(entries, vfs.RemoteFile{Rel: d.Name(), Dir: d.IsDir()})
+	}
+	var out []string
+	for _, e := range pickSideSubs(entries, name) {
+		out = append(out, filepath.Join(dir, e.Rel))
 	}
 	return out
 }

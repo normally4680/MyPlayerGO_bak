@@ -25,15 +25,18 @@ struct TimeAtEnd: View {
     let ui: PlayerUI
     let rolls: Bool
     var body: some View {
-        let total = Preferences.shared.showsTotalTime, all = ui.engine.timeline.duration, time = total ? all : max(0, all - ui.position)
+        // The length may not be known yet: that isn't 0:00.
+        let total = Preferences.shared.showsTotalTime, all = ui.engine.timeline.duration, isKnown = all > 0, time = total ? all : max(0, all - ui.position)
         Button { Haptics.select(); withMotion(.quick) { Preferences.shared.showsTotalTime.toggle() }; ui.poke() } label: {
             ZStack(alignment: .trailing) {
-                ClockText(seconds: time, sign: total ? "" : "−", rolls: rolls && !total).id(total).transition(.blurFade)
+                if isKnown { ClockText(seconds: time, sign: total ? "" : "−", rolls: rolls && !total).id(total).transition(.blurFade) }
+                else { Text(verbatim: "–:––").font(.system(size: 13, weight: .semibold)).foregroundStyle(.white).transition(.blurFade) }
             }
+            .motion(.quick, value: isKnown)
             .frame(minWidth: 44, minHeight: 44, alignment: .trailing).contentShape(.rect.inset(by: -6))
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(L(total ? "pl.totalTime" : "pl.timeLeft")).accessibilityValue(PlayerText.time(time))
+        .buttonStyle(.plain).disabled(!isKnown)
+        .accessibilityLabel(L(total ? "pl.totalTime" : "pl.timeLeft")).accessibilityValue(isKnown ? PlayerText.time(time) : L("common.unknown"))
         .accessibilityIdentifier("player.time")
     }
 }
@@ -84,7 +87,7 @@ struct ScrubLine: View {
     var body: some View {
         let t = ui.engine.timeline
         let total = max(t.duration, 0.001)
-        let at = min(1, max(0, ui.position / total))
+        let at = t.duration > 0 ? min(1, max(0, ui.position / total)) : 0
         let height: CGFloat = isHeld ? 11 : 5
         ZStack(alignment: .leading) {
             ZStack(alignment: .leading) {

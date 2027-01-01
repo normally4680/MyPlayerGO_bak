@@ -33,6 +33,33 @@ final class ServerTests: XCTestCase {
         }
     }
 
+    /// Two logins of one server are told apart in the sync by a key only the backend
+    /// makes. The lists the phone saves whole have it: another order, a folder on the home page.
+    @MainActor func testTwoLoginsKeepTheirKey() async throws {
+        var a = Lab.server("WebDAV"), b = a
+        (a.id, a.name, a.username) = ("twin-a", "First", "anna")
+        (b.id, b.name, b.username, b.syncKey) = ("twin-b", "Second", "ben", "k-ben")
+        let model = AppModel.shared, before = model.servers
+        for s in [a, b] { _ = try await Backend.shared.upsertServer(s) }
+        await model.refresh()
+        func keys() -> [String] { model.servers.filter { $0.id.hasPrefix("twin-") }.map { $0.id + " " + $0.syncKey } }
+        XCTAssertEqual(keys(), ["twin-a ", "twin-b k-ben"])
+        // Said by the phone itself, not only mended by the backend.
+        let said = String(decoding: try JSONEncoder().encode(model.servers), as: UTF8.self)
+        XCTAssertTrue(said.contains("\"syncKey\":\"k-ben\""))
+
+        try await model.saveServers(model.servers.reversed())
+        await model.refresh()
+        XCTAssertEqual(keys(), ["twin-b k-ben", "twin-a "], "another order")
+        model.setOnHome("twin-b", "/films", true)
+        try await until("the folder is on the home page") { model.server("twin-b")?.libraryPaths == ["/films"] }
+        await model.refresh()
+        XCTAssertEqual(keys(), ["twin-b k-ben", "twin-a "])
+        for id in ["twin-a", "twin-b"] { try await Backend.shared.deleteServer(id) }
+        try await model.saveServers(before)
+        await model.refresh()
+    }
+
     func testDetailsOfEveryFilm() async throws {
         try await Lab.requireRunning()
         for (proto, port) in [("Emby", 18196), ("Jellyfin", 18096)] {

@@ -8,7 +8,7 @@ import SwiftUI
 /// `-player-card speed`, `-player-paused`, `-player-at 1500`,
 /// `-player-landscape`, `-player-script hide,1,show,1,card:audio,1,close`
 /// (numbers are seconds to wait), `-player-danmaku 5000` comments in ten
-/// minutes, `-player-meter` prints how the main thread and the frames do.
+/// minutes, `-player-subtitles 24` more tracks, `-player-meter` prints how the main thread and the frames do.
 struct PlayerDemo: View {
     static var isAsked: Bool { arguments.contains("-player-demo") }
     static var arguments: [String] { ProcessInfo.processInfo.arguments }
@@ -50,6 +50,7 @@ struct PlayerDemo: View {
         s.isPresented = true
         var r = PlaybackRequest(source: .file(URL(filePath: "/dev/null")), title: "The Harbour", startPosition: Self.value("-player-at").flatMap(Double.init) ?? 1500)
         r.subtitle = .track(5)
+        if let n = Self.value("-player-subtitles").flatMap(Int.init) { engine.script.details.subtitles += (0..<n).map { SubtitleTrack(id: 100 + $0, title: "Track \($0 + 1)", language: "eng") } }
         if kind == "error" { engine.script.failure = PlaybackFailure(.sourceUnreachable) }
         try? await engine.load(r)
         if Self.arguments.contains("-player-paused") { engine.pause() }
@@ -203,6 +204,8 @@ struct PlayerDemo: View {
         default: server.port = 18080; server.path = "/dav"; server.scheme = "http"
         }
         do {
+            // Also what an earlier run read of the film: else nothing has to be waited for.
+            if DebugSetup.isFresh { try await Backend.shared.hostClearCache() }
             let known = try await Backend.shared.upsertServer(server)
             var path = "/", parts = file.split(separator: "/").map(String.init)
             let name = parts.removeLast()

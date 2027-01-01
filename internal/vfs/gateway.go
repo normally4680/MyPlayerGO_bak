@@ -132,6 +132,9 @@ func (g *Gateway) handleSMB(w http.ResponseWriter, r *http.Request) {
 	serveRanges(w, r, path.Base(relPath), h.Size(), src, workers)
 }
 
+// ReasonHeader has the words for the user when the gateway can't open a file.
+const ReasonHeader = "X-MyPlayerGO-Reason"
+
 func (g *Gateway) handleWebDAV(w http.ResponseWriter, r *http.Request) {
 	srvID, _ := url.PathUnescape(strings.TrimPrefix(r.URL.Path, "/stream/webdav/"))
 	target := r.URL.Query().Get("target")
@@ -163,7 +166,9 @@ func (g *Gateway) handleWebDAV(w http.ResponseWriter, r *http.Request) {
 	}
 	resp, err := streamClientFor(srv).Do(upReq)
 	if err != nil {
-		http.Error(w, Humanize(err, 0).Error(), http.StatusBadGateway)
+		said := Humanize(err, 0).Error()
+		w.Header().Set(ReasonHeader, url.QueryEscape(said))
+		http.Error(w, said, http.StatusBadGateway)
 		return
 	}
 	defer resp.Body.Close()

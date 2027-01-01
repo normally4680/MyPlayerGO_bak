@@ -330,7 +330,7 @@ func listSMB(srv store.MountServer, gatewayBase, p string) ([]Entry, error) {
 		stream := fmt.Sprintf("%s/stream/smb/%s?path=%s", gatewayBase, url.PathEscape(srv.ID), url.QueryEscape(share+"/"+inShare))
 		display := "smb://" + EndpointOf(srv).Host + "/" + share + "/" + inShare
 		m := BuildMediaItemFromPath(display, name, fi.Size(), srv.ID, "", stream, false)
-		out = append(out, Entry{Name: name, Path: childPath, Kind: kindForExt(ext), Size: fi.Size(), ModTime: fi.ModTime().UnixMilli(), Media: &m})
+		out = append(out, Entry{Name: name, Path: childPath, Kind: kindForExt(ext), Size: m.SizeBytes, ModTime: fi.ModTime().UnixMilli(), Media: &m})
 	}
 	// Probe subfolders concurrently to recognize BDMV disc folders ("原盘").
 	if len(dirs) > 0 {

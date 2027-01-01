@@ -11,6 +11,7 @@ import { desktopBridge, hasModKey, isLinux, isMacOS, modKbd } from '../../lib/br
 import { actionForEvent, actionForSpec, mouseSpec, primaryKbd, wheelPixels, wheelSpec } from '../../lib/shortcuts';
 import { featuresFromSnapshot } from '../../lib/features';
 import { useLogo } from '../../lib/logo';
+import { playedFileName } from '../../lib/meta';
 import { FeatureBadges } from '../FeatureBadges';
 import { StatsOverlay } from './StatsOverlay';
 import { DanmakuLayer } from './DanmakuLayer';
@@ -24,6 +25,7 @@ import { MusicStage } from './MusicStage';
 import { lyricsMissing } from './lyrics';
 import { SongHeart } from './SongHeart';
 import { usePictureView } from './pictureView';
+import { VrButton, useVrChrome, type VrChromeHandle } from './vrChrome';
 import { useScreenLight } from './screenLight';
 import { isEpisode, usePlaylist } from '../../lib/playlist';
 import { useBarFit } from './barFit';
@@ -94,6 +96,9 @@ const HintLine: React.FC<{ text: string; icon?: IconName; seq: number; dim?: boo
     </span>
   </div>
 );
+
+/** How long 单击画面暂停 waits for a second click. */
+const CLICK_WAIT = 250;
 
 /** How long a seek key is down before it is held rather than tapped. */
 const HOLD_AFTER = 320;
@@ -183,9 +188,11 @@ export const PlayerChrome: React.FC<{
     if (close && inR(close, 6)) return 'close';
     return inR(panel, 0) ? 'panel' : '';
   };
+  const vrRef = useRef<VrChromeHandle | null>(null);
   const onPopupMessage = useCallback((m: PopupMessage) => {
     if (m.type === 'stats-rect') statsRect.current = { panel: m.panel, close: m.close };
     else if (m.type === 'card-closed') setCard(null);
+    else if (vrRef.current?.onPopupMessage(m)) return;
     else if (m.type === 'key') window.dispatchEvent(new KeyboardEvent('keydown', { key: m.key, code: m.code, shiftKey: m.shiftKey, ctrlKey: m.ctrlKey, altKey: m.altKey, metaKey: m.metaKey, cancelable: true }));
   }, []);
   const popup = usePopupSender(remote, origin, onPopupMessage);
@@ -524,9 +531,13 @@ export const PlayerChrome: React.FC<{
       setVisible(false);
     }, EDGE_GRACE);
   };
+  const vr = useVrChrome(ctl, ctlRef, { surface, fullscreen, transitioning, card, setCard, setVisible, flash });
+  vrRef.current = vr;
+
   // In a disc's menu the pointer picks the menu's buttons: only near the
   // top or bottom edge does it bring the bars up.
   const pokeFromPointer = (e: React.PointerEvent) => {
+    if (vr.freeLook) return;
     if (ctlRef.current.prefs.hideChrome === 'edge') {
       wakeCursor();
       if (!inEdge(e.clientY)) return leaveEdge();
@@ -543,7 +554,7 @@ export const PlayerChrome: React.FC<{
   const onRootPointerLeave = () => {
     if (ctlRef.current.prefs.hideChrome === 'edge') leaveEdge();
   };
-  const chromeShown = !overlayLayout || visible || (!s.playing && !s.discMenuActive && ctl.prefs.hideChrome !== 'edge') || card !== null || s.loading || Boolean(s.error);
+  const chromeShown = !vr.freeLook && (!overlayLayout || visible || (!s.playing && !s.discMenuActive && ctl.prefs.hideChrome !== 'edge') || card !== null || s.loading || Boolean(s.error));
   useEffect(() => {
     if (!chromeShown) setCard(null);
   }, [chromeShown]);
@@ -555,6 +566,7 @@ export const PlayerChrome: React.FC<{
   // video box between the top and bottom bars when windowed on macOS).
   const rootRef = useRef<HTMLDivElement | null>(null);
   const videoBoxRef = useRef<HTMLDivElement | null>(null);
+  vr.setTarget(videoBoxRef, rootRef);
   const blur = useRef({ level: 0, timer: 0, rects: [] as number[], title: [] as number[], floats: 0, key: '' });
   const glass = usePlayerGlass(Boolean(ctl.prefs.glass) && !s.image);
   // On the Mac the page lies over the picture in one window, and a recent
@@ -978,7 +990,7 @@ export const PlayerChrome: React.FC<{
           c.seek(c.snap.duration - 3);
           return true;
         default:
-          return false;
+          return vrRef.current?.onAction(act) ?? false;
       }
     },
     [actions, flash, t, toggleCardByKey],
@@ -994,15 +1006,18 @@ export const PlayerChrome: React.FC<{
       const c = ctlRef.current;
       if (c.snap.discMenuActive) return;
       const act = actionForSpec(c.prefs.playerKeys, spec);
+      if (!act && vrRef.current?.onMouseDown(e, spec)) return;
       if (!act || !runAction(act)) return;
       e.preventDefault();
       e.stopPropagation();
       if (overlayLayout) pokeFromKey();
     };
     const stopAux = (e: MouseEvent) => {
-      if (!mouseSpec(e)) return;
-      const act = actionForSpec(ctlRef.current.prefs.playerKeys, mouseSpec(e));
-      if (!act) return;
+      const spec = mouseSpec(e);
+      if (!spec) return;
+      const c = ctlRef.current;
+      const act = actionForSpec(c.prefs.playerKeys, spec);
+      if (!act && !vrRef.current?.wantsMouse(spec)) return;
       e.preventDefault();
       e.stopPropagation();
     };
@@ -1147,7 +1162,9 @@ export const PlayerChrome: React.FC<{
         // a key of the user's or a default one (lib/shortcuts)
       } else if ((k === 'Enter' && e.altKey) || (k === 'Enter' && el.tagName !== 'BUTTON')) actions.fullscreen();
       else if (k === 'Escape') {
-        if (card) setCard(null);
+        if (vrRef.current?.onEscape()) {
+          // Handled by VR free-look exit or its Escape grace period.
+        } else if (card) setCard(null);
         else if (c.win.fullscreen) c.windowAction('exit-fullscreen');
         else handled = false;
       } else if (k === 'PrintScreen') void actions.screenshot();
@@ -1170,6 +1187,10 @@ export const PlayerChrome: React.FC<{
   // The click count is measured here rather than read from the event, so a
   // click forwarded by the host counts the same as the browser's own.
   const lastClick = useRef({ t: 0, x: 0, y: 0 });
+  // 单击画面暂停 waits a moment for a second click, which goes full screen;
+  // one that comes later takes the pause back.
+  const clickPause = useRef({ timer: 0, done: false });
+  useEffect(() => () => window.clearTimeout(clickPause.current.timer), []);
   const suppressClickUntil = useRef(0);
   const lastNavMove = useRef(0);
   const pictureNorm = (e: React.MouseEvent | React.PointerEvent) => {
@@ -1225,6 +1246,7 @@ export const PlayerChrome: React.FC<{
     // The popup layer's 跳过 pill, likewise.
     if (remote && pillHitAt(ctlRef.current, e.clientX - origin().x, e.clientY - origin().y, false)) return;
     if (ctlRef.current.snap.image && picRef.current.loose && e.button === 0) return dragPicture(e);
+    if (!card && vrRef.current?.onPointerDown(e, setDragging, suppressClickUntil)) return;
     if (!desktopWin || fullscreen || e.button !== 0 || card) return;
     const x0 = e.clientX;
     const y0 = e.clientY;
@@ -1272,11 +1294,22 @@ export const PlayerChrome: React.FC<{
     const l = lastClick.current;
     if (now - l.t < 480 && Math.abs(e.clientX - l.x) < 8 && Math.abs(e.clientY - l.y) < 8) {
       lastClick.current = { t: 0, x: 0, y: 0 };
+      window.clearTimeout(clickPause.current.timer);
+      if (clickPause.current.done) actions.togglePause();
+      clickPause.current.done = false;
       actions.fullscreen();
       return;
     }
     lastClick.current = { t: now, x: e.clientX, y: e.clientY };
+    window.clearTimeout(clickPause.current.timer);
+    clickPause.current.done = false;
     if (card) setCard(null);
+    else if (ctlRef.current.prefs.clickPause && !ctlRef.current.snap.image) {
+      clickPause.current.timer = window.setTimeout(() => {
+        clickPause.current.done = true;
+        actions.togglePause();
+      }, CLICK_WAIT);
+    }
   };
   const onPictureContext = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -1295,6 +1328,7 @@ export const PlayerChrome: React.FC<{
       picRef.current.zoomBy(-Math.max(-1, Math.min(1, (px / 100) * (e.ctrlKey ? 5 : 1))) * ZOOM_STEP, e.clientX, e.clientY);
       return;
     }
+    if (!act && vrRef.current?.onWheel(e, px)) return;
     {
       const dir = px < 0 ? -1 : 1;
       const now = performance.now();
@@ -1331,7 +1365,7 @@ export const PlayerChrome: React.FC<{
   const volIcon: IconName = s.muted || volume === 0 ? 'volume-off' : 'volume';
   // A picture's size isn't a film's format: of its marks only HDR stays.
   const features = useMemo(() => featuresFromSnapshot(s).filter((f) => !s.image || ['dv', 'hdr10plus', 'hdr10', 'hlg'].includes(f.kind)), [s]);
-  const title = s.title || tr('player.openingEllipsis');
+  const title = (!s.live && !s.audio && !s.image && playedFileName(s.path, s.serverId)) || s.title || tr('player.openingEllipsis');
   const tipMode = remote ? 'remote' : undefined;
   const hover = {
     onPointerEnter: () => (hoveringChrome.current = true),
@@ -1606,6 +1640,7 @@ export const PlayerChrome: React.FC<{
             {!s.discMenuMode && s.hasBlurayMenu && (
               <IconButton icon="home" label={tr('player.backToDiscMenu')} kbd={modKbd('M')} onClick={() => ctl.openBlurayMenu()} />
             )}
+            <VrButton vr={vr} cardOpen={card?.kind === 'vr'} keys={ctl.prefs.playerKeys} onToggle={toggleCard} />
             <MenuButton kind="enhance" icon="sparkles" label={tr('player.cards.enhance')} open={card?.kind === 'enhance'} onToggle={toggleCard} lit={enhanceLit} />
           </div>
           <div className={`pod ${overlayLayout ? 'glass' : ''}`}>
@@ -1730,11 +1765,18 @@ export const PlayerChrome: React.FC<{
     <>
       <BusySpinner busy={busy} />
       <ScrubBubble preview={preview} />
-      <PlayerCard kind={card?.kind ?? null} anchor={cardAnchor} ctl={ctl} onClose={() => setCard(null)} />
+      <PlayerCard
+        kind={card?.kind ?? null}
+        anchor={cardAnchor}
+        ctl={ctl}
+        onClose={() => setCard(null)}
+        onVrFreeLook={vr.startFreeLook}
+        onOpenVr={vr.openCard}
+      />
     </>
   ) : null;
 
-  const pictureCursor = s.image && pic.loose && chromeShown ? { cursor: dragging ? 'grabbing' : 'grab' } : undefined;
+  const pictureCursor = vr.freeLook ? { cursor: 'none' } : (s.image && pic.loose && chromeShown) || (vr.active && chromeShown) ? { cursor: dragging ? 'grabbing' : 'grab' } : undefined;
 
   /* ---------- Layouts ---------- */
   if (overlayLayout) {

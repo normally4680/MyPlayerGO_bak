@@ -90,6 +90,23 @@ final class BrowserModel {
         pictures = sorted((state.value?.images ?? []).filter { $0.media != nil })
     }
 
+    var isRoot: Bool { path.isEmpty || path == "/" }
+
+    /// The folders this one lies in, the server or the folder of the phone first.
+    /// There before the list is: each step of the path is a folder.
+    func above(root name: String) -> [API.Crumb] {
+        guard !isRoot else { return [] }
+        if let c = state.value?.crumbs, c.count > 1 { return c.dropLast().enumerated().map { n, c in var c = c; if n == 0, !name.isEmpty { c.name = name }; return c } }
+        var all = [API.Crumb](), at = ""
+        for step in [""] + path.split(separator: "/").dropLast().map(String.init) {
+            if !step.isEmpty { at += "/" + step }
+            var c = API.Crumb()
+            (c.name, c.path) = (step.isEmpty ? name : step, at.isEmpty ? "/" : at)
+            all.append(c)
+        }
+        return all
+    }
+
     func shown(_ l: [API.Entry]) -> [API.Entry] {
         filter.isEmpty ? l : l.filter { $0.name.localizedCaseInsensitiveContains(filter) }
     }

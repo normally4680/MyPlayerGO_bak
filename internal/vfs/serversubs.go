@@ -228,3 +228,32 @@ func StreamVersion(stream string) (item, source string) {
 	}
 	return mbStreamIDs(stream)
 }
+
+// VersionOf names the file a media server's stream address plays, "" when it
+// doesn't say: a film may have several (1080p and 4K) under one item.
+func VersionOf(stream string) string {
+	if part := plexPartOf(stream); part != "" {
+		return "part:" + part
+	}
+	_, source := StreamVersion(stream)
+	return source
+}
+
+// plexPartOf is the part of /library/parts/<part>/<time>/<file>.
+func plexPartOf(stream string) string {
+	_, rest, ok := strings.Cut(stream, "/library/parts/")
+	if !ok {
+		return ""
+	}
+	part, _, _ := strings.Cut(rest, "/")
+	return part
+}
+
+// MediaServerVersionURL is the address of one version's own file on Jellyfin
+// or Emby ("" when it is the item's first, which /Download gives).
+func MediaServerVersionURL(srv store.MountServer, token, itemID, version string) string {
+	if version == "" || strings.TrimPrefix(version, "mediasource_") == itemID {
+		return ""
+	}
+	return mbStreamURL(srv, mbSession{token: token}, itemID, version)
+}

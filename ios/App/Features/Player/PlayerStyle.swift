@@ -30,17 +30,19 @@ extension EnvironmentValues {
 
 private struct PlayerHidden: ViewModifier {
     let isHidden: Bool
+    let isSudden: Bool
     /// What is around it is hidden: its glass has to go too.
     @Environment(\.bedIsHidden) private var isAround
     func body(content: Content) -> some View {
         content.opacity(isHidden ? 0 : 1).environment(\.bedIsHidden, isHidden || isAround).allowsHitTesting(!isHidden).accessibilityHidden(isHidden)
-            .motion(.quick, value: isHidden)
+            .animation(isSudden ? nil : Motion.quick.animation, value: isHidden)
     }
 }
 
 extension View {
-    /// Not seen and not touched, but keeps its place.
-    func playerHidden(_ isHidden: Bool) -> some View { modifier(PlayerHidden(isHidden: isHidden)) }
+    /// Not seen and not touched, but keeps its place. `isSudden`: something that
+    /// looks the same takes its place in that moment.
+    func playerHidden(_ isHidden: Bool, isSudden: Bool = false) -> some View { modifier(PlayerHidden(isHidden: isHidden, isSudden: isSudden)) }
 
     /// `isDense`: for cards with a lot to read.
     func playerBed(_ shape: some InsettableShape, isDense: Bool = false, isInteractive: Bool = false) -> some View {

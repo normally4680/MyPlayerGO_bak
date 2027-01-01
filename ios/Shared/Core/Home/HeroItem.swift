@@ -52,7 +52,7 @@ struct HeroItem: Identifiable, Hashable {
             (rating, facts, overview) = (i.rating, Self.facts(i), i.overview)
         case .work(let w):
             guard let m = MetaStore.shared.slot(for: w.sample).meta, !m.backdropUrl.isEmpty else { return nil }
-            (image, logo, title, poster) = (m.backdropUrl, m.logoUrl, WorkLook(w, meta: m, cover: nil).title, m.posterUrl)
+            (image, logo, title, poster) = (m.backdropUrl, w.isShow || w.sample.rawName == nil ? m.logoUrl : "", WorkLook(w, meta: m, cover: nil).title, m.posterUrl)
             line = ""
             (rating, facts, overview) = (m.rating, Self.facts(m), m.overview)
             sharp = MetaStore.key(w.sample)

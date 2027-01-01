@@ -96,7 +96,7 @@ final class GestureView: UIView, UIGestureRecognizerDelegate {
             pan = kind(of: drag)
             if case .none = pan { return false }
             return true
-        case hold: return areOn && wishes.holds && ui.engine.wantsToPlay && ui.session.kind != .live
+        case hold: return areOn && wishes.holds && ui.session.wantsToPlay && ui.session.kind != .live
         case is UIPinchGestureRecognizer: return areOn && wishes.pinches && ui.engine.hasPicture
         default: return true
         }
@@ -147,7 +147,7 @@ final class GestureView: UIView, UIGestureRecognizerDelegate {
         case .none: break
         default:
             Haptics.tap()
-            ui.engine.togglePlayPause()
+            ui.session.togglePlayPause()
             ui.showControls()
         }
     }
@@ -155,7 +155,7 @@ final class GestureView: UIView, UIGestureRecognizerDelegate {
     @objc private func twoFingers() {
         guard areOn, wishes.twoFingers, !ui.isLocked else { return }
         Haptics.tap()
-        ui.engine.togglePlayPause()
+        ui.session.togglePlayPause()
         ui.showControls()
     }
 

@@ -81,7 +81,7 @@ struct EndCard: View {
                     Artwork(image: next.backdropUrl.isEmpty ? next.posterUrl : next.backdropUrl, shape: .thumb, radius: 12).frame(width: 128)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(verbatim: L("skip.next")).font(.system(.caption, weight: .semibold)).foregroundStyle(.white.opacity(0.62))
-                        Text(verbatim: next.playerTitle).font(.system(.subheadline, weight: .semibold)).foregroundStyle(.white).lineLimit(2)
+                        Text(verbatim: next.rawName ?? next.playerTitle).font(.system(.subheadline, weight: .semibold)).foregroundStyle(.white).lineLimit(2)
                         HStack(spacing: 8) {
                             Button { play() } label: {
                                 HStack(spacing: 7) {
@@ -159,6 +159,7 @@ struct OpeningBackdrop: View {
 /// there, and the speed of the net if that is wanted.
 struct WaitingRing: View {
     let ui: PlayerUI
+    let metrics: PlayerMetrics
     @Environment(PlayerSession.self) private var session
     @Environment(AppModel.self) private var model
     @State private var isSlow = false
@@ -173,10 +174,11 @@ struct WaitingRing: View {
 
     var body: some View {
         ZStack {
-            if isSlow {
-                // In the play button's place, everything inside it.
+            // While the play button shows it has a ring of its own around it.
+            if isSlow, !ui.showsPlay(metrics) {
+                // In that button's place, everything inside it.
                 ZStack {
-                    Spinner(size: 62)
+                    Spinner(size: 62).accessibilityElement().accessibilityLabel(L("kit.loading")).accessibilityIdentifier("player.waiting")
                     if model.settings.showNetSpeed, session.speed > 0 {
                         let words = PlayerText.network(session.speed).split(separator: " ", maxSplits: 1)
                         VStack(spacing: 0) {
@@ -190,6 +192,7 @@ struct WaitingRing: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .allowsHitTesting(false)
+        .motion(.fade, value: ui.showsPlay(metrics))
         .onChange(of: isSlow) { _, s in ui.isWaiting = s }
         .task(id: isWaiting) {
             guard isWaiting else { withMotion(.fade) { isSlow = false }; return }

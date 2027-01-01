@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useReducer, useState } from 'react';
 import { desktopBridge, isMyGoDesktop, notWindows, onDesktopEvent } from './bridge';
 import { shouldAsk } from './metaMiss';
+import { prettyTitle } from './servers';
 import type { ItemDetail, MediaItem, MetaView, NfoStatus, ScrapeStatus } from '../types/app';
 
 /*
@@ -89,6 +90,28 @@ export function showsScrapedTitle(): boolean {
   return showScraped;
 }
 
+/** What a file is called by itself: its tidied name, or with 显示刮削后的片名
+ * off its whole name, extension and tags included. What a media server
+ * lists keeps the title it has there. */
+export function ownTitle(item: MediaItem): string {
+  if (showScraped || !scrapable(item)) return item.title;
+  return fileName(item.path.replace(/[\\/]+$/, '')) || item.title;
+}
+
+/** The whole name of the file the player shows with 显示刮削后的片名 off, ''
+ * for what isn't a file on a share or this computer. */
+export function playedFileName(path: string, serverId: string): string {
+  if (showScraped || !path) return '';
+  const file = /^([a-z]:[\\/]|\\\\|(smb|nfs|sftp|ftps?):\/\/)/i.test(path) || /^https?:\/\/[^?]+$/i.test(path) || (path.startsWith('/') && (!serverId || serverId === 'local'));
+  return file ? fileName(path.replace(/[\\/]+$/, '')) : '';
+}
+
+/** The title a file is played under (the history keeps it): the tidied one, whatever the cards show. */
+export function playTitle(item: MediaItem): string {
+  if (!showScraped && scrapable(item)) return prettyTitle(item.title);
+  return item.episodeLabel ? `${item.originalTitle || item.title} ${item.episodeLabel}` : item.title;
+}
+
 function ask(item: MediaItem) {
   const key = metaKey(item);
   const now = Date.now();
@@ -145,14 +168,15 @@ export async function findBackdrops(items: MediaItem[], max: number): Promise<vo
 
 /** A file with its match laid over it: artwork, title, year. The file's own
  * artwork (a poster next to it, a server's) stays first. With 显示刮削后的片名
- * off the file keeps its own title. */
+ * off the file keeps its own name. */
 export function withMeta(item: MediaItem, m: MetaView | null): MediaItem {
-  if (!m) return item;
+  const own = ownTitle(item);
+  if (!m) return own === item.title ? item : { ...item, title: own, originalTitle: own };
   const ep = m.kind === 'tv' && m.season && m.episode ? `S${String(m.season).padStart(2, '0')}E${String(m.episode).padStart(2, '0')}` : '';
   return {
     ...item,
-    title: (showScraped && m.title) || item.title,
-    originalTitle: (showScraped && m.originalTitle) || item.originalTitle,
+    title: (showScraped && m.title) || own,
+    originalTitle: showScraped ? m.originalTitle || item.originalTitle : own,
     year: m.year || item.year,
     kind: m.kind === 'tv' ? 'series' : item.kind,
     episodeLabel: ep || item.episodeLabel,
@@ -165,7 +189,9 @@ export function withMeta(item: MediaItem, m: MetaView | null): MediaItem {
 /** A card's item with its match. */
 export function useMetaItem(item: MediaItem): MediaItem {
   const m = useMeta(item);
-  return useMemo(() => withMeta(item, m), [item, m]);
+  const scraped = showScraped;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => withMeta(item, m), [item, m, scraped]);
 }
 
 /** Forgets the files found without a match (a key was just set; those

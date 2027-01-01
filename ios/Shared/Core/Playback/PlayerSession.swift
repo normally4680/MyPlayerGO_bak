@@ -33,9 +33,17 @@ final class PlayerSession {
     private(set) var item: API.MediaItem?
     private(set) var request: API.PlayRequest?
     private(set) var title = ""
-    private(set) var logoURL: String?
+    private(set) var logoURL: String? { didSet { if logoURL != oldValue { readLettering() } } }
+    /// Its picture, once it is there. Held here: the memory of all pictures is emptied
+    /// while the app is away.
+    private(set) var lettering: UIImage?
     /// From the tap until the engine has the file.
     private(set) var isOpening = false
+    /// Pressed while it opens: the engine has nothing yet that could be paused.
+    private var startsPlaying = true
+    /// What the play button is about, whatever is waited for.
+    var wantsToPlay: Bool { isOpening ? startsPlaying : engine.wantsToPlay }
+    func togglePlayPause() { if isOpening { startsPlaying.toggle() } else { engine.togglePlayPause() } }
     private(set) var problem: Problem?
     private(set) var queue = PlayQueue()
 
@@ -69,8 +77,11 @@ final class PlayerSession {
 
     /// Bytes per second from servers.
     private(set) var networkSpeed = 0.0
-    /// The same, or what the engine reads by itself (Jellyfin, Emby, Plex, channels).
-    var speed: Double { networkSpeed > 0 ? networkSpeed : (engine.statistics?.networkThroughput ?? 0) * 125_000 }
+    /// How fast what plays comes in: what our own reader fetched, or what the engine
+    /// reads by itself. What the engine got from our reader may be out of the cache.
+    var speed: Double { engineFetches ? (engine.statistics?.networkThroughput ?? 0) * 125_000 : networkSpeed }
+    /// Jellyfin, Emby, Plex, channels.
+    private var engineFetches = false
     /// It doesn't lie on this device.
     private(set) var isRemote = true
 
@@ -254,6 +265,7 @@ final class PlayerSession {
         logoURL = nil
         problem = nil
         isOpening = true
+        startsPlaying = true
         reset()
         if present { isPresented = true }
     }
@@ -293,6 +305,14 @@ final class PlayerSession {
                 : try? await backend.msItem(item.serverId, id: item.remoteId).logoUrl
             guard let logo, !logo.isEmpty, await ImageStore.shared.load(logo, pixels: 480) != nil, mine == generation else { return }
             withAnimation(.smooth(duration: 0.3)) { logoURL = logo }
+        }
+    }
+
+    private func readLettering() {
+        guard let logo = logoURL else { lettering = nil; return }
+        Task {
+            guard let image = await ImageStore.shared.load(logo, pixels: 480)?.image, logo == logoURL else { return }
+            withAnimation(.smooth(duration: 0.3)) { lettering = image }
         }
     }
 
@@ -368,6 +388,7 @@ final class PlayerSession {
         let mine = generation
         request = m.request
         isRemote = m.kind != "file"
+        engineFetches = !["file", "disc", "bytes"].contains(m.kind)
         if kind != .live || !m.request.title.isEmpty { title = m.request.title }
         logoURL = m.request.logoUrl.isEmpty ? logoURL : m.request.logoUrl
         if m.request.live { kind = .live } else if m.audio { kind = .audio }
@@ -389,6 +410,7 @@ final class PlayerSession {
                 engine.remoteSkipInterval = Double(max(5, settings.seekForwardSec))
                 setRemoteQueue()
                 publishNowPlaying()
+                r.startsPlaying = startsPlaying
                 isOpening = false
                 loaded = mine
                 try await engine.load(r)
@@ -732,8 +754,8 @@ final class PlayerSession {
     }
 
     private func publishNowPlaying() {
-        var info = NowPlayingItem(title: title)
-        if let item, !item.episodeLabel.isEmpty {
+        var info = NowPlayingItem(title: shownTitle)
+        if let item, item.rawName == nil, !item.episodeLabel.isEmpty {
             info.title = item.title
             info.subtitle = [item.originalTitle, item.episodeLabel].filter { !$0.isEmpty }.joined(separator: " ")
         }

@@ -18,6 +18,8 @@ nonisolated struct SubtitleLook: Hashable, Sendable {
     var bold = false, italic = false, underline = false, strike = false
     var color = RGB(r: 190, g: 190, b: 190)
     var opacity: CGFloat = 1
+    /// Of letters, outline and shadow as one, the box not.
+    var fade: CGFloat = 1
     var outline: CGFloat = 0
     var outlineColor = RGB.black
     /// How far the shadow falls, 0 none; soft like the kit's, or hard like ASS.
@@ -44,6 +46,7 @@ nonisolated struct SubtitleLook: Hashable, Sendable {
         outlineColor = RGB(hex: s.outlineColor) ?? .black
         shadow = s.shadow && !s.background ? CGFloat(s.shadowOffset) * k * 1.4 : 0
         box = s.background ? CGFloat(s.backgroundOpacity == 0 ? 60 : s.backgroundOpacity) / 100 : 0
+        fade = s.textShare
         kern = CGFloat(s.letterSpacing) * k
         stretch = CGSize(width: s.scaleX == 0 ? 1 : CGFloat(s.scaleX) / 100, height: s.scaleY == 0 ? 1 : CGFloat(s.scaleY) / 100)
         // Not brighter than wanted over an HDR picture.
@@ -62,6 +65,11 @@ nonisolated struct SubtitleLook: Hashable, Sendable {
         if italic, !d.symbolicTraits.contains(.traitItalic) { d = d.withMatrix(CGAffineTransform(a: 1, b: 0, c: 0.2, d: 1, tx: 0, ty: 0)) }
         return UIFont(descriptor: d, size: size)
     }
+}
+
+nonisolated extension API.SubtitleStyleSettings {
+    /// The opacity of the text, 0...1: the setting has 0 for all of it.
+    var textShare: CGFloat { textOpacity <= 0 ? 1 : min(1, CGFloat(textOpacity) / 100) }
 }
 
 /// Draws lines of text with Core Text: the outline is a stroke behind the
@@ -110,6 +118,11 @@ nonisolated enum SubtitleDrawing {
             c.setFillColor(UIColor.black.withAlphaComponent(first.box).cgColor)
             c.addPath(CGPath(roundedRect: CGRect(origin: .zero, size: size), cornerWidth: 4 * first.scale, cornerHeight: 4 * first.scale, transform: nil))
             c.fillPath()
+        }
+        if first.fade < 1 {
+            // In one layer: else the outline would be seen through the letters.
+            c.setAlpha(first.fade)
+            c.beginTransparencyLayer(auxiliaryInfo: nil)
         }
         c.translateBy(x: inset, y: inset)
         c.scaleBy(x: first.stretch.width, y: first.stretch.height)
@@ -167,6 +180,7 @@ nonisolated enum SubtitleDrawing {
             CTRunDraw(run, c, CFRange(location: 0, length: 0))
             for r in rules(run, look, at) { c.fill(r) }
         }
+        if first.fade < 1 { c.endTransparencyLayer() }
         return c.makeImage().map { ($0, size, inset) }
     }
 

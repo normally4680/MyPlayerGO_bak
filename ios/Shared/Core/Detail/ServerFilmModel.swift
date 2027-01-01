@@ -126,6 +126,14 @@ extension ServerFilmModel {
         return i
     }
 
+    /// The version as a download asks for it: its own file and size.
+    func download(_ version: String) -> API.MediaItem? {
+        let source = source(version)
+        guard var m = owner(source).playItem else { return nil }
+        if let source, !source.streamUrl.isEmpty { (m.streamUrl, m.sizeBytes) = (source.streamUrl, source.size) }
+        return m
+    }
+
     func play(_ version: String, in session: PlayerSession, fromStart: Bool = false, tracks: TrackChoice) {
         let i = shown(version), source = source(version)
         // The server's own first one, and no other to choose: as it says.

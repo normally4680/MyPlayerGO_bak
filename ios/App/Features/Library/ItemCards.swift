@@ -46,7 +46,7 @@ struct ServerMenu: View {
         Section {
             if !i.isMusic { Button { MediaServers.shared.setPlayed(i, !i.played) } label: { Label(L(i.played ? "ms.markUnplayed" : "ms.markPlayed"), icon: i.played ? .eyeOff : .eye) } }
             Button { MediaServers.shared.setFavorite(i, !i.favorite) } label: { Label(L(i.favorite ? "detail.unfavorite" : "detail.favorite"), icon: i.favorite ? .heartMinus : .heart) }
-            if let m = i.playItem, !i.isMusic { Button { model.download([m]) } label: { Label(L("common.download"), icon: .download) } }
+            if let m = i.playItem, !i.isMusic, model.canDownload(m) { Button { model.download([m]) } label: { Label(L("common.download"), icon: .download) } }
         }
     }
 }
@@ -98,7 +98,9 @@ struct WorkMenu: View {
             Button { model.setWatched(work.files, !all) } label: { Label(L(all ? "ms.markUnplayed" : "ms.markPlayed"), icon: all ? .eyeOff : .eye) }
             let fav = model.isFavorite(work.sample.id)
             Button { model.toggleFavorite(work.sample.id) } label: { Label(L(fav ? "detail.unfavorite" : "detail.favorite"), icon: fav ? .heartMinus : .heart) }
-            if model.canDownload(work.sample) { Button { model.download(work.isShow ? work.files : [work.sample]) } label: { Label(L("common.download"), icon: .download) } }
+            let files = model.downloadable(work.isShow ? work.files : [work.sample])
+            if !files.isEmpty { Button { model.download(files) } label: { Label(L("common.download"), icon: .download) } }
+            if work.isShow { Button { Matching.rescrape(work) } label: { Label(L("menus.rescrape"), icon: .sync) } }
         }
     }
 }

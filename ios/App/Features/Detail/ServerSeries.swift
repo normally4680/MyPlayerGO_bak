@@ -46,8 +46,9 @@ struct ServerSeriesScreen: View {
             RoundButton(.check, L(i.played ? "ms.markUnplayed" : "ms.markPlayed"), isOn: i.played) { MediaServers.shared.setPlayed(i, !i.played) }
             DetailMenu {
                 let open = (series.episodes[series.season] ?? []).map(MediaServers.shared.live)
-                if !open.isEmpty {
-                    Button { model.download(open.compactMap(\.playItem)) } label: { Label(L("downloads.downloadSeason"), icon: .download) }
+                let files = model.downloadable(open.compactMap(\.playItem))
+                if !files.isEmpty {
+                    Button { model.download(files) } label: { Label(L("downloads.downloadSeason"), icon: .download) }
                     let left = open.filter { !$0.played }
                     if !left.isEmpty, left.count < open.count { Button { model.download(left.compactMap(\.playItem)) } label: { Label(L("downloads.downloadUnwatched", ["count": left.count]), icon: .download) } }
                 }

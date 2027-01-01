@@ -23,11 +23,11 @@ struct ContinueCard: View {
                 }
             }
         case .file(let raw):
-            let i = MetaStore.shared.dressed(raw)
+            let i = MetaStore.shared.dressed(raw), picture = i.backdropUrl.isEmpty ? i.posterUrl : i.backdropUrl
             let m = MetaStore.shared.known(raw)
             let isEpisode = m?.kind == "tv" && model.settings.showScrapedTitle
             let work = LibraryStore.shared.work(of: raw)
-            card(isEpisode ? m!.title : i.title, i.episodeLabel, i.backdropUrl.isEmpty ? i.posterUrl : i.backdropUrl, logo: m?.wideLogo ?? "", zoom) { session.play(file: raw) } open: { router.push(.file(raw), zoom: zoom) } menu: {
+            card(isEpisode ? m!.title : i.shownTitle, i.episodeLabel, picture.isEmpty ? FilmFrames.shared.slot(for: raw).image : picture, logo: m?.wideLogo ?? "", zoom) { session.play(file: raw) } open: { router.push(.file(raw), zoom: zoom) } menu: {
                 Button { session.play(file: raw) } label: { Label(L(entry.isNext ? "common.play" : "detail.resume"), icon: .play) }
                 if !entry.isNext { Button { session.play(file: raw, fromStart: true) } label: { Label(L("detail.fromStart"), icon: .rotateCcw) } }
                 Button { router.push(.file(work?.routeItem ?? raw), zoom: zoom) } label: { Label(L("home.openPage"), icon: .info) }
@@ -37,6 +37,7 @@ struct ContinueCard: View {
                     remove
                 }
             }
+            .filmFrame(raw, progress: entry.progress, seconds: entry.seconds, isWanted: picture.isEmpty)
         }
     }
 

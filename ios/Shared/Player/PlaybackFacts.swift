@@ -92,7 +92,7 @@ enum PlaybackFacts {
                 l.append(.init(key: s.bitrate == nil ? "pl.stat.average" : "pl.stat.bitrate", value: String(format: "%.1f Mbps", b) + (s.bitrate == nil ? "" : average)))
             }
             if let b = s.bufferSeconds { l.append(.init(key: "player.stats.cache", value: L("player.delay.seconds", ["sec": String(format: "%.0f", b)]) + (s.cacheBytes.map { $0 > 0 ? "  " + PlayerText.size($0) : "" } ?? ""))) }
-            l.append(.init(key: "player.stats.readSpeed", value: session.networkSpeed > 0 || s.networkThroughput == nil ? PlayerText.network(session.networkSpeed) : String(format: "%.0f Mbps", s.networkThroughput!)))
+            l.append(.init(key: "player.stats.readSpeed", value: PlayerText.network(session.speed)))
             if let m = s.memoryMB { l.append(.init(key: "pl.stat.memory", value: "\(m) MB")) }
         }
         return l

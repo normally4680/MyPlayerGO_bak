@@ -16,7 +16,7 @@ Kept current so that it can go on in a new session. Rules: [DESIGN.md](DESIGN.md
 | Emby, Jellyfin, Plex: the address goes to the engine with its headers | They answer ranges; the engine's own reader is made for that. Only with 忽略证书错误 on do the bytes go through Go, which knows that server's rule. |
 | The gateway serves pictures and subtitle files only | Never the film. |
 | After a return from the background the gateway is checked and opened again on its address, the engine reloads at the position if the clock doesn't go on | iOS ends the sockets of suspended apps (AetherEngine #1372, #1373). |
-| AetherEngine 7.85.0, exact, unpatched; trait `DolbyVisionFelCurves` | See `Packages/PlayerEngine/API.md`. |
+| AetherEngine 7.85.0, exact, unpatched; traits `DolbyVisionFelCurves`, `DolbyVisionStillReshaping` | See `Packages/PlayerEngine/API.md`. |
 | libass in a dynamic framework with FreeType, HarfBuzz and FriBidi | FriBidi is LGPL. |
 | Passwords stay in the backend's data file, inside the app's sandbox with iOS's data protection | As on the desktop, but encrypted by the system while the phone is locked after a restart, and no other app can read it. A Keychain key around the file is open. |
 | 网盘 left out | It runs OpenList as a program; iOS starts none. |
@@ -122,7 +122,7 @@ Good to know about `UITabBarController` (iOS 27.2): every tab at the root needs 
 `UITests/WishTests` goes through it.
 
 - The line of time: letting go gives the player back at once. It used to wait for the engine's jump, on a slow net for many seconds, with the buttons and the ring hidden (`PlayerUI.landing` is where the line stands meanwhile). The still shows once there is one, never as a black box; one that is still being read is given up when the finger lets go.
-- Waiting: the ring stands alone in the middle of the screen, the play button goes. Jumps count as waiting too.
+- Waiting: the ring stands alone in the middle of the screen, the play button goes (since v0.2.4 it goes around that button while the controls show). Jumps count as waiting too.
 - The net's speed is an island of its own and stays at 0. It is the mean of 3 s, of 12 s while the film waits: whole blocks are counted, and on a slow net one takes seconds. Only for films that don't lie on the phone, and with 播放时显示网速 on.
 - The chapter's name has no bed any more: in the glass style the bed lay over the words. A tap on the time at the end changes between what is left and the whole length.
 - Gestures: a page of their own with a picture of the player (`GestureSettings`, `Gestures` in `Preferences`): double tap and slide for each part of the screen, seeking, holding, two fingers, how wide and how fast. As they come: left brightness, right volume, double tap pauses everywhere, holding is 2x (3x until the list below).
@@ -265,14 +265,50 @@ The Go side is the desktop's, from v0.2.3.
 - Emby's play session (#60) is made where it is reported, so the phone has it, too (`TestHostReportsWithASession`).
 - 资料存到影片旁 is never done by the phone, even when the configuration of a PC that has it on is imported (`newNfoQueue`).
 - A subtitle of a media server may have 128 MB here, 256 on a PC: read by the engine and by libass it takes seven times its size for a moment.
-- Not on the phone: the server's own previews over the progress bar, the opacity of subtitle text, the calendar's regions.
+- Not on the phone: the server's own previews over the progress bar.
+
+## After v0.2.4 (30 December)
+
+- A Blu-ray folder of a file server is asked for as a folder and comes whole (`DiscDownloadTests`: downloaded, opened with the server gone, deleted).
+- Downloads are offered only for the kinds of server the backend downloads from (`ServerKind.downloads`), on every page and in every menu: not for 飞牛影视. `DownloadTests.testOffersWhatTheBackendTakes` asks the backend about each kind and fails when the list falls behind.
+- iOS’s own progress of the downloads (`DownloadRound`): in bytes, what is finished stays in the sum, whole and a success only when all of it is here; else it says 已暂停 or 下载失败. What iOS stopped is remembered until it goes on; what the user pauses stays paused. Tested with a stand-in for iOS’s task; the lock screen and the bytes in the background are 待真机.
+- The history and 我的 try the pictures of a media server’s item one after the other (`HistoryLook.pictures`, `showPictures`): an episode’s still first, then backdrop, thumb and poster, at last its show’s. Emby and Jellyfin have no backdrop for an episode: all of them were grey. Where a picture was found is remembered while the app runs.
+- An export without passwords holds no sign-in inside an address (`SignedAddress`): name:password@, tokens and signatures among the parameters, also in an address inside another. Records that couldn’t play without it are left out, with their ids in the favourites and 看过; servers stay and ask for their login. A login in a path itself (`/user/password/1.ts`) can’t be told from folders.
+- 日历 has the desktop’s 显示范围 (the setting `calendarHide`; the last region shown can’t be switched off, what is watched stays; 今天 in 我的 follows it) and 排列方式: in parts, or a day in one grid by time (`Preferences.calendarByTime`). The filter’s icon doesn’t change with the regions: a new one closes the menu under the finger.
+- 设置 › 关于 › 检查更新 (`AppUpdate`, `internal/update/iosfeed.go`, `HostUpdateLook`): the newest published release that has `MyPlayerGO-<version>-ios-arm64-unsigned.ipa`, not the newest tag. By hand only; it shows the notes and leads to the release’s page. `MPG_UPDATE_FEED` in the environment has the tests ask a server of their own. A release for iOS needs that file name exactly, or phones don’t hear of it.
+- A download is of the version picked on the film’s page: its `streamUrl` and size (`ServerFilmModel.download`); the page shows that one’s state (`DownloadItem.version`, empty for older ones), and 下载 plays that copy. Needs the Go side that keeps versions apart; until then the field is empty and all is as before.
+- Another account while folders are read (`LibraryStore.era`): what was found for the one before is dropped, not shown and not kept, and the new one’s folders are read at once instead of after it (`SwitchAccountTests`).
+- 显示刮削后的片名 off: files go by their whole name on every page and in the player (`rawName`, `shownTitle` in `Shared/Core/Library/ShownTitle.swift`, the one place that decides it). Shows go by their folder. Playback and the history still get the tidy title.
+- A show's card matches all of the show again: its folders whole, files that lie in none by themselves (`Work.toRescrape`). Which episode a show goes on with is asked when it is played (`AppModel.next`, `ShowTests`), so the home page's large picture follows what was watched.
+- What was played and has no picture anywhere gets one out of the film (`FilmFrames`, `MediaProbe.still`): a keyframe near the place it was left at, a scene of the first half when it is over, a later one when that is black. Only for what is in sight, one at a time, never beside a film that plays, not over cellular; kept with the other pictures in the caches and made again when one went on by more than a minute. In the history, 我的, 继续观看 and on a file's own page. `FilmFrameTests` takes one from every kind of file server. Dolby Vision Profile 5 needs the engine's part `DolbyVisionStillReshaping`, off by default there; the preview while one searches comes from it too, no longer from the system's own layer. 待真机: how fast that is, the simulator plays no Profile 5. After a change of the engine's traits Xcode builds on with the old ones: remove `Build/Intermediates.noindex/XCBuildData` of the build folder, and look for `DolbyVisionStillConverter` in `AetherEngine.o`.
+- Up from a folder deep down in one go (`Router.climb`, `Route.climb`, `BrowserModel.above`): the folder's name in the bar opens the folders above it, as the system's 文件 does. One that is open is shown as it was left; one that isn't (a pinned folder deep down) opens. `PathTests`.
+- The opacity of subtitle text (`textOpacity`), as the desktop has it: letters, outline and shadow fade as one, the box not (`SubtitleFadeTests`).
+- HTTPS switched on or off in a server's form takes the usual port of the other with it.
+
+## The player after v0.2.4 (30 December)
+
+- The round button a card grew out of stood behind the card in the glass style: glass doesn't follow `opacity`. It goes with `playerHidden(_:isSudden:)`, in the moment the card takes its place. `PlayerCardTests.testGlassButtonGoesIntoItsCard` looks for its edge beside the card's corner.
+- On a phone's side the two columns of the subtitle card scroll each by itself (`CardColumn`), as far as the card is high. `PlayerCardTests.testSubtitleColumnsScrollApart`.
+- Coming back from the background. What the simulator and the phone's logs of 23 December say: leaving pauses the film, and 15 s later the engine lets go of a paused one (`#127`, `#597` in its log); then the return always opened it again (`needsForegroundVideoRestore`). Within the 15 s it was still there. With the small window opening by itself and the phone being locked it went at once, because it still played. Now a paused film is kept (`retainsVideoPipelineWhenBackgrounded`, not for a channel), and `checkAfterReturn` opens it again only if it failed, its server on the phone is gone, the system's media services were reset, or nothing comes and nothing moves for 8 s after play. It says in the log what it did (category `return`).
+- Good to know: `reloadAtCurrentPosition` with nothing but another `autoplay` builds nothing for a session that is there. A film that had played, was paused and lost its server stayed dead for that reason.
+- A film asked for by address (Jellyfin, Emby, Plex) starts from nothing in the engine when it is opened again: hence 0:00 and the full line. What is known of the film stays until it is open (`syncFilm`); a length that isn't known is 「–:––」 and the line is empty.
+- The play button stays while something is waited for, with the ring around it, and what is pressed holds, also before the engine has anything (`PlayerSession.togglePlayPause`).
+- The lettering in the title's place is held by the session (`lettering`): iOS empties the memory of pictures while the app is away, and the way without it drew it 6 points high instead of 31.
+- Tests: `SessionTests` in the package, `PlayerReturnTests`, `SwitchingTests.testM`, `testN`. 待真机: a real suspension (minutes, hours, over a lock), whether iOS ends the app more often now that it keeps a paused film in memory, how soon the first picture is there.
+- The speed of the net was AVPlayer's own figure (`observedBitrate`): how fast it takes the film from the engine's server on the phone, which goes at hundreds of MB/s. Now the bytes the engine got from the source count, as the mean of 3 s (12 s while the film waits). Only an HLS stream that AVPlayer asks for itself has AVPlayer's count. For a share what Go fetched counts and nothing else: before, a film out of the cache showed how fast the cache is read. What the engine reads beside the film (subtitles ahead of time, stills) isn't in it. `NetworkTests.testSpeedIsTheNetworks`, `PlaybackProofTests.testSpeedOnTheScreen`, with servers held to a known speed.
+
+## v0.2.5 (30 and 31 December)
+
+- Found by the full run on the iPad: a connection test started from the keyboard wrote its result below the fold of the low sheet. `ServerEditor` scrolls to it now.
 
 ## Open
+
+- A tap at the very edge of the screen beside a wide card doesn't close it: the card's scroll view reaches into the safe area there.
 
 - Fixed after v0.2.2 (issue 62): a folder picked in 这台设备 or on the 欢迎页 was played as a film. `fileImporter` sets `isPresented` to false before it hands over what was picked: what the picker is for never hangs on that binding. `SourcesTests.testPicksAFolder…` go through the system's picker.
 
 - `LiveTests/testPlays` on a phone waits up to four minutes and fails in about one of three runs since the tabs are UIKit's (never in six runs before): the fading of the list's refresh ring under the open player doesn't end, and XCTest waits for it. The app is idle meanwhile (seen with `lldb` and `sample`), nothing of it shows.
-- Six of the `LiveTests` are written for a phone and fail on the iPad, before the new tabs too.
+- The interface tests know the iPad since v0.2.5 (`UITests/Support.swift`: `tab`, `inBar`, `empty`; its low sheets, its picker for files). A wait that fails leaves a picture `MISSED <file> <line>.png` beside the others.
 - In the small window the software player draws ASS lines with their codes (engine); films that AVPlayer plays have them cleaned by the engine.
 - A film whose sound ends before its picture doesn't go on when it is opened or continued after that point: the engine's audio bridge gets no packet (`muxerFailed`, AE#396), then the software player stands still at the first frame without an error. Seen on the iPhone (23 December) with `音频/TrueHD Atmos 7.1.mkv`, whose sound is only 6.4 s of 60; `DTS-HD MA 7.1` (37.5 s) and `DTS X 7.1.4` (6.4 s) are made the same way. Copies with sound to the end: `phone/音频` in the lab.
 - When the account's file in the cloud was lost and written anew, the phone says 账户密码 未设置: it has to be set again. `AccountTests/testPages` expects an account with a password and fails after that scene.

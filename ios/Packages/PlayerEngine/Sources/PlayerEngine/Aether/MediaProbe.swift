@@ -24,18 +24,7 @@ public enum MediaProbe {
     ///
     /// Not while a film opens or buffers: both would read from the same server.
     public static func details(of source: MediaSource, limits: Limits = Limits()) async throws -> MediaDetails {
-        let input: Input
-        switch source {
-        case .bytes(let bytes, let name):
-            input = .bytes(SourceLease(bytes), mayBeDisc: await LoadedSource.mayBeDisc(name))
-        case .file(let url):
-            guard let file = FileByteSource(url: url) else { throw PlaybackFailure(.sourceUnreachable, detail: "") }
-            input = .bytes(SourceLease(file), mayBeDisc: await LoadedSource.mayBeDisc(url.lastPathComponent))
-        case .discFolder(let folder): input = .disc(DiscLease(folder))
-        case .url(let url, let headers, let agent):
-            input = .url(url, headers.merging(agent.map { ["User-Agent": $0] } ?? [:]) { $1 })
-        case .live: throw PlaybackFailure(.unsupportedFormat, detail: "live")
-        }
+        let input = try await Input(source)
         let run = Run(input: input, limits: limits)
         defer { input.retire() }
         return try await withTaskCancellationHandler {
@@ -45,10 +34,24 @@ public enum MediaProbe {
         } onCancel: { run.cancel() }
     }
 
-    fileprivate enum Input {
+    enum Input {
         case bytes(SourceLease, mayBeDisc: Bool)
         case disc(DiscLease)
         case url(URL, [String: String])
+
+        init(_ source: MediaSource) async throws {
+            switch source {
+            case .bytes(let bytes, let name):
+                self = .bytes(SourceLease(bytes), mayBeDisc: await LoadedSource.mayBeDisc(name))
+            case .file(let url):
+                guard let file = FileByteSource(url: url) else { throw PlaybackFailure(.sourceUnreachable, detail: "") }
+                self = .bytes(SourceLease(file), mayBeDisc: await LoadedSource.mayBeDisc(url.lastPathComponent))
+            case .discFolder(let folder): self = .disc(DiscLease(folder))
+            case .url(let url, let headers, let agent):
+                self = .url(url, headers.merging(agent.map { ["User-Agent": $0] } ?? [:]) { $1 })
+            case .live: throw PlaybackFailure(.unsupportedFormat, detail: "live")
+            }
+        }
 
         var size: Int64? {
             guard case .bytes(let lease, _) = self, lease.size >= 0 else { return nil }

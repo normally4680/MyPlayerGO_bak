@@ -33,6 +33,11 @@ func (a *AppAPI) ProbeMedia(serverID, path string) (mpv.ProbeResult, error) {
 	if err != nil {
 		return mpv.ProbeResult{}, err
 	}
+	if vfs.IsStrmFile(req.Path) || vfs.IsStrmFile(req.DisplayPath) {
+		if req, err = a.resolveStrm(req); err != nil {
+			return mpv.ProbeResult{}, err
+		}
+	}
 	if req.ChaptersFile != "" {
 		defer os.Remove(req.ChaptersFile)
 	}
@@ -59,7 +64,7 @@ func (a *AppAPI) ProbeMedia(serverID, path string) (mpv.ProbeResult, error) {
 	if res, ok := a.probeWithMediaInfo(req, target, name); ok {
 		return res, nil
 	}
-	res, err := a.mpv.ProbeDisc(target, req.DiscStreams)
+	res, err := a.mpv.ProbeRequest(target, req)
 	if err != nil {
 		return res, err
 	}

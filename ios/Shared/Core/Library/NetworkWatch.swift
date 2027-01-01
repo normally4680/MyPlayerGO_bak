@@ -7,6 +7,8 @@ final class NetworkWatch {
     static let shared = NetworkWatch()
     private var monitor: NWPathMonitor?
     private var last: String?
+    /// Over cellular, or the phone saves data: only what one asks for.
+    private(set) var isCostly = false
 
     func start() {
         guard monitor == nil else { return }
@@ -15,7 +17,8 @@ final class NetworkWatch {
             // The one in use: another that comes or goes beside it (cellular
             // next to Wi-Fi) cuts nothing.
             let mark = path.status == .satisfied ? (path.availableInterfaces.first?.name ?? "") + " \(path.gateways)" : ""
-            MainActor.assumeIsolated { NetworkWatch.shared.changed(to: mark) }
+            let costly = path.isExpensive || path.isConstrained
+            MainActor.assumeIsolated { NetworkWatch.shared.isCostly = costly; NetworkWatch.shared.changed(to: mark) }
         }
         m.start(queue: .main)
         monitor = m

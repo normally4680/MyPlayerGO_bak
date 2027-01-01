@@ -46,6 +46,8 @@ struct PlayerMetrics: Equatable {
     var leading: CGFloat { margin(insets.leading) }
     var trailing: CGFloat { margin(insets.trailing) }
     private func margin(_ inset: CGFloat) -> CGFloat { max(inset + (isPad ? 28 : isLandscape ? 4 : 18), least) }
+    /// The play button in the middle.
+    var playSize: CGFloat { isPad ? 88 : 72 }
     var top: CGFloat { max(isLandscape && !isPad ? max(insets.top, 14) : insets.top + 6, least) }
     var bottom: CGFloat { max(insets.bottom, isPad ? 20 : 12) + (isLandscape ? 0 : 8) }
     /// Beside a bar at the other side, and in a half, an edge may have nothing of its own.
@@ -254,6 +256,9 @@ final class PlayerUI {
             if new != brightness { withMotion(.quick) { brightness = new } }
         }
     }
+
+    /// The buttons in the middle: out of the way of the finger on the line and of cards.
+    func showsPlay(_ m: PlayerMetrics) -> Bool { showsControls && scrubTime == nil && (card == nil || m.isPad) }
 
     func hideControls() {
         hiding?.cancel()

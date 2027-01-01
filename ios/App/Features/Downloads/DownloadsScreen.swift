@@ -56,20 +56,12 @@ struct DownloadsScreen: View {
 
     private var menu: some View {
         let going = downloads.active.contains { $0.state == "downloading" || $0.state == "queued" }
-        return Button {
-            run { going ? try await Backend.shared.downloadsPauseAll() : try await Backend.shared.downloadsResumeAll() }
-            if !going { downloads.keepGoing() }
-        } label: { Label(L(going ? "downloads.pauseAll" : "downloads.resumeAll"), icon: going ? .pause : .play, style: .line) }
+        return Button { run { going ? try await downloads.pauseAll() : try await downloads.resumeAll() } } label: { Label(L(going ? "downloads.pauseAll" : "downloads.resumeAll"), icon: going ? .pause : .play, style: .line) }
     }
 
     private func toggle(_ d: API.DownloadItem) {
         Haptics.tap()
-        run {
-            if d.isGoing { try await Backend.shared.downloadPause(d.id) } else {
-                try await Backend.shared.downloadResume(d.id)
-                downloads.keepGoing()
-            }
-        }
+        run { d.isGoing ? try await downloads.pause(d.id) : try await downloads.resume(d.id) }
     }
 
     /// The address it came from: the backend plays the copy on the phone, and
@@ -88,7 +80,8 @@ private func size(_ n: Int) -> String { Int64(n).formatted(.byteCount(style: .fi
 
 extension API.DownloadItem {
     /// A file nothing is known of goes by its own name, as in its folder.
-    var name: String { posterUrl.isEmpty && remoteId.isEmpty && !folder && !path.isEmpty ? MetaStore.fileName(path) : title }
+    var name: String { media.rawName ?? own }
+    private var own: String { posterUrl.isEmpty && remoteId.isEmpty && !folder && !path.isEmpty ? MetaStore.fileName(path) : title }
     var isGoing: Bool { state == "downloading" || state == "queued" }
     var progress: Double { total > 0 ? min(1, Double(bytes) / Double(total)) : 0 }
     var toggleKey: String { isGoing ? "downloads.pause" : state == "failed" ? "downloads.retry" : "downloads.resume" }
@@ -99,6 +92,10 @@ extension API.DownloadItem {
         (m.id, m.serverId, m.path, m.remoteId) = (mediaId, serverId, path, remoteId)
         (m.title, m.originalTitle, m.year, m.kind, m.episodeLabel) = (title, originalTitle, year, kind, episodeLabel)
         (m.posterUrl, m.backdropUrl, m.durationSec, m.hasBlurayMenu, m.isRealFile) = (posterUrl, backdropUrl, Int(durationSec), disc, true)
+        // Two versions of a film are two copies: the address says which one plays.
+        if !version.isEmpty, let base = AppModel.shared.server(serverId)?.address, base.hasPrefix("http") {
+            m.streamUrl = base + (version.hasPrefix("part:") ? "/library/parts/\(version.dropFirst(5))/0/file" : "/Videos/\(remoteId)/stream?MediaSourceId=\(version)&static=true")
+        }
         return m
     }
 }

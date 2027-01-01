@@ -7,7 +7,9 @@ import PackageDescription
 // built in only with MPG_DUAL_LAYER=1 in the environment of the build.
 let dualLayer = ProcessInfo.processInfo.environment["MPG_DUAL_LAYER"] == "1"
 
-var engineTraits: Set<Package.Dependency.Trait> = ["DolbyVisionFelCurves"]
+// Off by default in the engine: the stills of Dolby Vision Profile 5, for the pictures of
+// films nobody else has one of and for the preview while one searches.
+var engineTraits: Set<Package.Dependency.Trait> = ["DolbyVisionFelCurves", "DolbyVisionStillReshaping"]
 var swiftSettings: [SwiftSetting] = [.swiftLanguageMode(.v5)]
 if dualLayer {
     engineTraits.insert("DualLayerDolbyVision")

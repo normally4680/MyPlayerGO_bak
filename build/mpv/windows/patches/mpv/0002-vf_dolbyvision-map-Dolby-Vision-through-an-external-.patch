@@ -1,0 +1,685 @@
+From ddd12b3d4c83f8b87157cd9d41ae554a6cf0fe0c Mon Sep 17 00:00:00 2001
+From: MyPlayerGO <myplayergo@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 15:37:12 +0000
+Subject: [PATCH] vf_dolbyvision: map Dolby Vision through an external library
+
+The filter hands D3D11 frames with their enhancement layer and RPU to a library and gets a plain PQ image back. --d3d11-hdr-metadata=no keeps a display in Dolby Vision mode.
+---
+ DOCS/man/options.rst            |   6 +
+ filters/f_output_chain.c        |  14 +
+ filters/user_filters.c          |   1 +
+ filters/user_filters.h          |   1 +
+ meson.build                     |   3 +-
+ video/filter/vf_dolbyvision.c   | 493 ++++++++++++++++++++++++++++++++
+ video/filter/vf_dolbyvision.h   |  23 ++
+ video/out/d3d11/context.c       |   7 +
+ video/out/d3d11/hwdec_d3d11va.c |   4 +-
+ 9 files changed, 550 insertions(+), 2 deletions(-)
+ create mode 100755 video/filter/vf_dolbyvision.c
+ create mode 100755 video/filter/vf_dolbyvision.h
+
+diff --git a/DOCS/man/options.rst b/DOCS/man/options.rst
+index ead3121e..6d5728e6 100644
+--- a/DOCS/man/options.rst
++++ b/DOCS/man/options.rst
+@@ -6557,6 +6557,12 @@ them.
+     "D3D fullscreen" in other applications. Gives mpv full control of
+     rendering on the swap chain's screen. Off by default.
+ 
++``--d3d11-hdr-metadata=<yes|no>``
++    Whether to describe HDR content to the display with HDR10 metadata
++    (default: yes). Windows switches a display that is in Dolby Vision mode to
++    HDR10 as soon as a swap chain has such metadata; ``no`` keeps the mode.
++    (Only for ``--vo=gpu-next``)
++
+ ``--d3d11-warp=<yes|no|auto>``
+     Use WARP (Windows Advanced Rasterization Platform) with the D3D11 GPU
+     backend (default: auto). This is a high performance software renderer. By
+diff --git a/filters/f_output_chain.c b/filters/f_output_chain.c
+index e42c7a11..2bcf0334 100644
+--- a/filters/f_output_chain.c
++++ b/filters/f_output_chain.c
+@@ -284,6 +284,20 @@ static void relink_filter_list(struct chain *p)
+             MP_TARRAY_APPEND(p, p->all_filters, p->num_all_filters, filters[i]);
+     }
+ 
++    // The dolbyvision filter needs the enhancement layer.
++    int dovi = -1;
++    for (int n = 0; p->el_pair && n < p->num_all_filters; n++) {
++        struct mp_user_filter *u = p->all_filters[n];
++        if (dovi < 0 && u->name && strcmp(u->name, "dolbyvision") == 0)
++            dovi = n;
++        if (dovi >= 0 && u == p->el_pair) {
++            for (int i = n; i > dovi; i--)
++                p->all_filters[i] = p->all_filters[i - 1];
++            p->all_filters[dovi] = u;
++            break;
++        }
++    }
++
+     mp_assert(p->num_all_filters > 0);
+ 
+     p->filters_in = NULL;
+diff --git a/filters/user_filters.c b/filters/user_filters.c
+index ea7b69c9..0617e5ae 100644
+--- a/filters/user_filters.c
++++ b/filters/user_filters.c
+@@ -100,6 +100,7 @@ const struct mp_user_filter_entry *vf_list[] = {
+ #endif
+ #if HAVE_D3D_HWACCEL
+     &vf_d3d11vpp,
++    &vf_dolbyvision,
+ #endif
+ #if HAVE_AMF
+     &vf_amf_frc,
+diff --git a/filters/user_filters.h b/filters/user_filters.h
+index f2c31ef6..77a033ba 100644
+--- a/filters/user_filters.h
++++ b/filters/user_filters.h
+@@ -36,6 +36,7 @@ extern const struct mp_user_filter_entry vf_format;
+ extern const struct mp_user_filter_entry vf_vdpaupp;
+ extern const struct mp_user_filter_entry vf_vavpp;
+ extern const struct mp_user_filter_entry vf_d3d11vpp;
++extern const struct mp_user_filter_entry vf_dolbyvision;
+ extern const struct mp_user_filter_entry vf_amf_frc;
+ extern const struct mp_user_filter_entry vf_fingerprint;
+ extern const struct mp_user_filter_entry vf_gpu;
+diff --git a/meson.build b/meson.build
+index 24e07eda..6ac4cfc6 100644
+--- a/meson.build
++++ b/meson.build
+@@ -1439,7 +1439,8 @@ d3d_hwaccel = get_option('d3d-hwaccel').require(
+ features += {'d3d-hwaccel': d3d_hwaccel.allowed()}
+ if features['d3d-hwaccel']
+     sources += files('video/d3d.c',
+-                     'video/filter/vf_d3d11vpp.c')
++                     'video/filter/vf_d3d11vpp.c',
++                     'video/filter/vf_dolbyvision.c')
+ endif
+ 
+ amf = cc.has_header('AMF/core/Factory.h', required:
+diff --git a/video/filter/vf_dolbyvision.c b/video/filter/vf_dolbyvision.c
+new file mode 100755
+index 00000000..b9bc6b27
+--- /dev/null
++++ b/video/filter/vf_dolbyvision.c
+@@ -0,0 +1,493 @@
++/*
++ * This file is part of mpv.
++ *
++ * mpv is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public
++ * License as published by the Free Software Foundation; either
++ * version 2.1 of the License, or (at your option) any later version.
++ *
++ * mpv is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU Lesser General Public License for more details.
++ *
++ * You should have received a copy of the GNU Lesser General Public
++ * License along with mpv.  If not, see <http://www.gnu.org/licenses/>.
++ */
++
++// Hands Dolby Vision frames with their enhancement layer and RPU to an
++// external library, which maps them for the display. The result is a plain
++// PQ BT.2020 RGB image. Without the library, or if it fails, frames pass
++// unchanged.
++
++#include <windows.h>
++#include <d3d11.h>
++
++#include <libavutil/dovi_meta.h>
++#include <libavutil/hwcontext.h>
++#include <libavutil/hwcontext_d3d11va.h>
++
++#include "common/common.h"
++#include "common/tags.h"
++#include "filters/filter.h"
++#include "filters/filter_internal.h"
++#include "filters/user_filters.h"
++#include "options/m_option.h"
++#include "osdep/io.h"
++#include "video/hwdec.h"
++#include "video/mp_image.h"
++#include "video/mp_image_pool.h"
++
++#include "vf_dolbyvision.h"
++
++struct opts {
++    char *lib;
++    char *display;
++};
++
++struct priv {
++    struct opts *opts;
++    AVBufferRef *av_device_ref;
++    AVBufferRef *hw_pool;
++    ID3D11Device *device;
++
++    HMODULE dll;
++    mpg_dolby_open_fn lib_open;
++    mpg_dolby_frame_fn lib_frame;
++    mpg_dolby_wait_fn lib_wait;
++    mpg_dolby_close_fn lib_close;
++
++    void *engine;
++    int w, h, profile;
++    bool failed, broken;
++    int retry; // frames until the display is looked at again
++    float peak;
++    int num_failed;
++
++    // The frame the library works on, and what it was made from
++    struct mp_image *pending_in, *pending_out;
++    // Waits until the pending one is out
++    struct mp_frame next;
++
++    // Of the last frame that had them
++    struct mpg_dolby_map map;
++    uint8_t *rpu;
++    size_t rpu_size;
++};
++
++static void lib_log(void *ctx, int bad, const char *text)
++{
++    struct mp_filter *f = ctx;
++    MP_VERBOSE(f, "%s\n", text);
++}
++
++static void drop_pending(struct mp_filter *f)
++{
++    struct priv *p = f->priv;
++    if (p->pending_out)
++        p->lib_wait(p->engine);
++    TA_FREEP(&p->pending_in);
++    TA_FREEP(&p->pending_out);
++}
++
++static void close_engine(struct mp_filter *f)
++{
++    struct priv *p = f->priv;
++    drop_pending(f);
++    if (p->engine)
++        p->lib_close(p->engine);
++    p->engine = NULL;
++}
++
++static const struct mp_ff_side_data *side_data(struct mp_image *img, int type)
++{
++    for (int n = 0; img && n < img->num_ff_side_data; n++) {
++        if (img->ff_side_data[n].type == type)
++            return &img->ff_side_data[n];
++    }
++    return NULL;
++}
++
++static int guess_profile(const AVDOVIRpuDataHeader *h)
++{
++    if (h->vdr_rpu_profile == 0)
++        return h->bl_video_full_range_flag ? 5 : 0;
++    if (h->vdr_rpu_profile != 1)
++        return 0;
++    if (!h->el_spatial_resampling_filter_flag || h->disable_residual_flag)
++        return 8;
++    return h->vdr_bit_depth == 12 ? 7 : 0;
++}
++
++static void copy_mapping(struct mpg_dolby_map *out, const AVDOVIMetadata *md)
++{
++    const AVDOVIRpuDataHeader *h = av_dovi_get_header(md);
++    const AVDOVIDataMapping *m = av_dovi_get_mapping(md);
++
++    *out = (struct mpg_dolby_map) {
++        .denom = h->coef_log2_denom,
++        .bl_bits = h->bl_bit_depth,
++        .el_bits = h->el_bit_depth,
++        .vdr_bits = h->vdr_bit_depth,
++        .residual = !h->disable_residual_flag &&
++                    m->nlq_method_idc == AV_DOVI_NLQ_LINEAR_DZ,
++    };
++    for (int c = 0; c < 3; c++) {
++        const AVDOVIReshapingCurve *s = &m->curves[c];
++        struct mpg_dolby_curve *d = &out->curve[c];
++        d->pivots = s->num_pivots;
++        for (int i = 0; i < s->num_pivots; i++)
++            d->pivot[i] = s->pivots[i];
++        for (int i = 0; i < s->num_pivots - 1; i++) {
++            d->mmr[i] = s->mapping_idc[i] == AV_DOVI_MAPPING_MMR;
++            d->poly_order[i] = s->poly_order[i];
++            d->mmr_order[i] = s->mmr_order[i];
++            d->mmr_constant[i] = s->mmr_constant[i];
++            for (int k = 0; k < 3; k++) {
++                d->poly[i][k] = s->poly_coef[i][k];
++                for (int j = 0; j < 7; j++)
++                    d->mmr_coef[i][k][j] = s->mmr_coef[i][k][j];
++            }
++        }
++        const AVDOVINLQParams *q = &m->nlq[c];
++        out->nlq_offset[c] = q->nlq_offset;
++        out->nlq_max[c] = q->vdr_in_max;
++        out->nlq_slope[c] = q->linear_deadzone_slope;
++        out->nlq_threshold[c] = q->linear_deadzone_threshold;
++    }
++}
++
++static struct mp_frame finish(struct mp_filter *f);
++
++// Whether the frame can go to the library, with p->map, p->rpu and an engine
++// that fits.
++static bool prepare(struct mp_filter *f, struct mp_image *in,
++                    struct mp_frame *ready)
++{
++    struct priv *p = f->priv;
++    struct mp_image *el = in->enhancement_layer;
++
++    // In files with two tracks the enhancement layer has the metadata.
++    const struct mp_ff_side_data *md = side_data(in, AV_FRAME_DATA_DOVI_METADATA);
++    const struct mp_ff_side_data *rpu = side_data(in, AV_FRAME_DATA_DOVI_RPU_BUFFER);
++    if (!md || !rpu) {
++        md = side_data(el, AV_FRAME_DATA_DOVI_METADATA);
++        rpu = side_data(el, AV_FRAME_DATA_DOVI_RPU_BUFFER);
++    }
++
++    int profile = p->profile;
++    if (md && rpu) {
++        const AVDOVIMetadata *dovi = (void *)md->buf->data;
++        int guess = guess_profile(av_dovi_get_header(dovi));
++        // A scene without residual doesn't make another film.
++        if (!(p->engine && p->profile == 7 && guess == 8))
++            profile = guess;
++        // Profile 8 on top of HLG or SDR is left to the VO.
++        enum pl_color_transfer trc = in->params.transfer_orig;
++        if (profile == 8 && trc != PL_COLOR_TRC_UNKNOWN && trc != PL_COLOR_TRC_PQ)
++            profile = 0;
++        copy_mapping(&p->map, dovi);
++        p->rpu_size = rpu->buf->size;
++        p->rpu = talloc_realloc_size(p, p->rpu, p->rpu_size);
++        memcpy(p->rpu, rpu->buf->data, p->rpu_size);
++    }
++    if (!p->rpu_size || !profile || in->params.hw_subfmt != IMGFMT_P010)
++        return false;
++
++    if (in->w != p->w || in->h != p->h || profile != p->profile) {
++        if (p->pending_out)
++            *ready = finish(f);
++        close_engine(f);
++        p->failed = p->broken;
++        p->retry = 0;
++        p->w = in->w;
++        p->h = in->h;
++        p->profile = profile;
++    }
++    if (p->retry > 0)
++        p->retry--;
++    if (!p->engine && !p->failed && !p->retry) {
++        double fps = in->nominal_fps > 0 ? in->nominal_fps : 24;
++        p->engine = p->lib_open(&(struct mpg_dolby_params) {
++            .abi = MPG_DOLBY_ABI,
++            .device = p->device,
++            .w = p->w,
++            .h = p->h,
++            .fps_num = lrint(fps * 1000),
++            .fps_den = 1000,
++            .profile = profile,
++            .display = p->opts->display,
++            .log = lib_log,
++            .log_ctx = f,
++        }, &p->peak);
++        if (!p->engine && p->peak < 0) {
++            MP_VERBOSE(f, "The display isn't in HDR.\n");
++            p->retry = 48;
++            return false;
++        }
++        p->failed = !p->engine;
++        if (p->engine) {
++            MP_INFO(f, "Dolby Vision profile %d for a display of %.0f nits.\n",
++                    profile, p->peak);
++        } else {
++            MP_WARN(f, "The library can't be used, frames pass unchanged.\n");
++        }
++    }
++    return p->engine;
++}
++
++// Hands the frame to the library, returns the image the result will be in.
++static struct mp_image *submit(struct mp_filter *f, struct mp_image *in)
++{
++    struct priv *p = f->priv;
++
++    if (!mp_update_av_hw_frames_pool(&p->hw_pool, p->av_device_ref, IMGFMT_D3D11,
++                                     IMGFMT_X2BGR10, p->w, p->h, false))
++        return NULL;
++    AVFrame *av_frame = av_frame_alloc();
++    MP_HANDLE_OOM(av_frame);
++    struct mp_image *out = NULL;
++    if (av_hwframe_get_buffer(p->hw_pool, av_frame, 0) >= 0)
++        out = mp_image_from_av_frame(av_frame);
++    av_frame_free(&av_frame);
++    if (!out)
++        return NULL;
++
++    struct mp_image *el = in->enhancement_layer;
++    struct mpg_dolby_frame frame = {
++        .bl = in->planes[0],
++        .bl_slice = (intptr_t)in->planes[1],
++        .map = &p->map,
++        .rpu = p->rpu,
++        .rpu_size = p->rpu_size,
++        .time = in->pts == MP_NOPTS_VALUE ? 0 : llrint(in->pts * 1e7),
++        .out = out->planes[0],
++        .out_slice = (intptr_t)out->planes[1],
++    };
++    if (el && el->imgfmt == IMGFMT_D3D11 && el->params.hw_subfmt == IMGFMT_P010) {
++        frame.el = el->planes[0];
++        frame.el_slice = (intptr_t)el->planes[1];
++        frame.el_w = el->w;
++        frame.el_h = el->h;
++    }
++    if (!p->lib_frame(p->engine, &frame)) {
++        talloc_free(out);
++        return NULL;
++    }
++
++    mp_image_copy_attributes(out, in);
++    mp_image_unrefp(&out->enhancement_layer);
++    av_buffer_unref(&out->dovi);
++    for (int n = out->num_ff_side_data - 1; n >= 0; n--) {
++        int type = out->ff_side_data[n].type;
++        if (type == AV_FRAME_DATA_DOVI_METADATA ||
++            type == AV_FRAME_DATA_DOVI_RPU_BUFFER)
++        {
++            av_buffer_unref(&out->ff_side_data[n].buf);
++            MP_TARRAY_REMOVE_AT(out->ff_side_data, out->num_ff_side_data, n);
++        }
++    }
++    out->params = in->params;
++    out->params.hw_subfmt = IMGFMT_X2BGR10;
++    out->params.color = pl_color_space_hdr10;
++    out->params.color.hdr = (struct pl_hdr_metadata) {.max_luma = p->peak};
++    out->params.repr = (struct pl_color_repr) {
++        .sys = PL_COLOR_SYSTEM_RGB,
++        .levels = PL_COLOR_LEVELS_FULL,
++        .alpha = PL_ALPHA_NONE,
++    };
++    out->params.chroma_location = PL_CHROMA_UNKNOWN;
++    return out;
++}
++
++// The result of the pending frame, or the frame itself if the library failed.
++static struct mp_frame finish(struct mp_filter *f)
++{
++    struct priv *p = f->priv;
++    struct mp_image *img = p->pending_in, *other = p->pending_out;
++    if (p->lib_wait(p->engine)) {
++        img = p->pending_out;
++        other = p->pending_in;
++        p->num_failed = 0;
++    } else {
++        p->num_failed++;
++    }
++    talloc_free(other);
++    p->pending_in = p->pending_out = NULL;
++    return MAKE_FRAME(MP_FRAME_VIDEO, img);
++}
++
++static void process(struct mp_filter *f)
++{
++    struct priv *p = f->priv;
++
++    if (!mp_pin_in_needs_data(f->ppins[1]))
++        return;
++
++    if (p->next.type) {
++        mp_pin_in_write(f->ppins[1], p->next);
++        p->next = MP_NO_FRAME;
++        return;
++    }
++
++    if (!mp_pin_out_request_data(f->ppins[0]))
++        return;
++    struct mp_frame frame = mp_pin_out_read(f->ppins[0]);
++    struct mp_image *in = frame.type == MP_FRAME_VIDEO ? frame.data : NULL;
++    struct mp_frame ready = MP_NO_FRAME;
++
++    if (p->num_failed >= 5 && !p->failed) {
++        MP_WARN(f, "The library fails, frames pass unchanged.\n");
++        if (p->pending_out)
++            ready = finish(f);
++        close_engine(f);
++        p->failed = true;
++    }
++
++    // Closes the library's instance if it doesn't fit, so the pending frame
++    // has to be out before.
++    if (p->pending_out && (!in || in->imgfmt != IMGFMT_D3D11 ||
++                           in->w != p->w || in->h != p->h))
++        ready = finish(f);
++
++    struct mp_image *out = NULL;
++    if (in && in->imgfmt == IMGFMT_D3D11 && prepare(f, in, &ready)) {
++        out = submit(f, in);
++        if (!out)
++            p->num_failed++;
++    }
++    if (p->pending_out)
++        ready = finish(f);
++    if (out) {
++        // One frame ahead: the library has a thread of its own.
++        p->pending_in = in;
++        p->pending_out = out;
++        frame = MP_NO_FRAME;
++    }
++
++    if (ready.type) {
++        mp_pin_in_write(f->ppins[1], ready);
++        p->next = frame;
++    } else if (frame.type) {
++        mp_pin_in_write(f->ppins[1], frame);
++    } else {
++        mp_filter_internal_mark_progress(f);
++    }
++}
++
++static void reset(struct mp_filter *f)
++{
++    struct priv *p = f->priv;
++    drop_pending(f);
++    mp_frame_unref(&p->next);
++}
++
++static bool command(struct mp_filter *f, struct mp_filter_command *cmd)
++{
++    struct priv *p = f->priv;
++    if (cmd->type != MP_FILTER_COMMAND_GET_META)
++        return false;
++
++    struct mp_tags *t = talloc_zero(NULL, struct mp_tags);
++    mp_tags_set_str(t, "active", p->engine ? "yes" : "no");
++    mp_tags_set_str(t, "profile", mp_tprintf(16, "%d", p->profile));
++    mp_tags_set_str(t, "peak", mp_tprintf(16, "%.0f", p->peak));
++    *(struct mp_tags **)cmd->res = t;
++    return true;
++}
++
++static void destroy(struct mp_filter *f)
++{
++    struct priv *p = f->priv;
++    reset(f);
++    close_engine(f);
++    // The library stays loaded: Dolby's extension doesn't like to be unloaded.
++    av_buffer_unref(&p->hw_pool);
++    av_buffer_unref(&p->av_device_ref);
++    if (p->device)
++        ID3D11Device_Release(p->device);
++}
++
++static const struct mp_filter_info vf_dolbyvision_filter = {
++    .name = "dolbyvision",
++    .process = process,
++    .command = command,
++    .reset = reset,
++    .destroy = destroy,
++    .priv_size = sizeof(struct priv),
++};
++
++static struct mp_filter *vf_dolbyvision_create(struct mp_filter *parent, void *options)
++{
++    struct mp_filter *f = mp_filter_create(parent, &vf_dolbyvision_filter);
++    if (!f) {
++        talloc_free(options);
++        return NULL;
++    }
++    mp_filter_add_pin(f, MP_PIN_IN, "in");
++    mp_filter_add_pin(f, MP_PIN_OUT, "out");
++
++    struct priv *p = f->priv;
++    p->opts = talloc_steal(p, options);
++
++    // Without a device or the library, it only passes frames on: a filter
++    // that can't be created would take the video with it.
++    p->failed = p->broken = true;
++
++    struct mp_stream_info *info = mp_filter_find_stream_info(f);
++    if (!info || !info->hwdec_devs)
++        return f;
++    struct hwdec_imgfmt_request req = {.imgfmt = IMGFMT_D3D11};
++    hwdec_devices_request_for_img_fmt(info->hwdec_devs, &req);
++    struct mp_hwdec_ctx *hwctx =
++        hwdec_devices_get_by_imgfmt_and_type(info->hwdec_devs, IMGFMT_D3D11,
++                                             AV_HWDEVICE_TYPE_D3D11VA);
++    if (!hwctx || !hwctx->av_device_ref) {
++        MP_WARN(f, "No D3D11 device.\n");
++        return f;
++    }
++    p->av_device_ref = av_buffer_ref(hwctx->av_device_ref);
++    MP_HANDLE_OOM(p->av_device_ref);
++    AVHWDeviceContext *avhwctx = (void *)p->av_device_ref->data;
++    AVD3D11VADeviceContext *d3dctx = avhwctx->hwctx;
++    p->device = d3dctx->device;
++    ID3D11Device_AddRef(p->device);
++
++    if (!p->opts->lib || !p->opts->lib[0]) {
++        MP_WARN(f, "The 'lib' option is needed.\n");
++        return f;
++    }
++    wchar_t *path = mp_from_utf8(NULL, p->opts->lib);
++    p->dll = LoadLibraryExW(path, NULL, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR |
++                                        LOAD_LIBRARY_SEARCH_SYSTEM32);
++    talloc_free(path);
++    if (p->dll) {
++        p->lib_open = (void *)GetProcAddress(p->dll, "mpg_dolby_open");
++        p->lib_frame = (void *)GetProcAddress(p->dll, "mpg_dolby_frame");
++        p->lib_wait = (void *)GetProcAddress(p->dll, "mpg_dolby_wait");
++        p->lib_close = (void *)GetProcAddress(p->dll, "mpg_dolby_close");
++    }
++    if (!p->lib_open || !p->lib_frame || !p->lib_wait || !p->lib_close) {
++        MP_WARN(f, "Can't load '%s' (%lu).\n", p->opts->lib, GetLastError());
++        return f;
++    }
++    p->failed = p->broken = false;
++    return f;
++}
++
++#define OPT_BASE_STRUCT struct opts
++static const m_option_t vf_opts_fields[] = {
++    {"lib", OPT_STRING(lib), .flags = M_OPT_FILE},
++    {"display", OPT_STRING(display)},
++    {0}
++};
++
++const struct mp_user_filter_entry vf_dolbyvision = {
++    .desc = {
++        .description = "Dolby Vision through an external library",
++        .name = "dolbyvision",
++        .priv_size = sizeof(OPT_BASE_STRUCT),
++        .options = vf_opts_fields,
++    },
++    .create = vf_dolbyvision_create,
++};
+diff --git a/video/filter/vf_dolbyvision.h b/video/filter/vf_dolbyvision.h
+new file mode 100755
+index 00000000..9763bec9
+--- /dev/null
++++ b/video/filter/vf_dolbyvision.h
+@@ -0,0 +1,23 @@
++// Dolby Vision through Windows' own Dolby Vision Extensions, for MyPlayerGO's mpv (video/filter/vf_mpgdolby.c).
++#pragma once
++#include <stddef.h>
++#include <stdint.h>
++#ifdef __cplusplus
++extern "C" {
++#endif
++#define MPG_DOLBY_ABI 2
++// The RPU's reshaping and residual, as FFmpeg's AVDOVIDataMapping has them (fixed point, coef_log2_denom).
++struct mpg_dolby_curve { int pivots; int pivot[9]; int mmr[8]; int poly_order[8]; int64_t poly[8][3]; int mmr_order[8]; int64_t mmr_constant[8]; int64_t mmr_coef[8][3][7]; };
++struct mpg_dolby_map { int denom, bl_bits, el_bits, vdr_bits, residual; struct mpg_dolby_curve curve[3]; int nlq_offset[3]; int64_t nlq_max[3], nlq_slope[3], nlq_threshold[3]; };
++struct mpg_dolby_params { int abi; void *device; int w, h, fps_num, fps_den, profile; const char *display; void (*log)(void *, int bad, const char *); void *log_ctx; };
++struct mpg_dolby_frame { void *bl; int bl_slice; void *el; int el_slice, el_w, el_h; const struct mpg_dolby_map *map; const uint8_t *rpu; size_t rpu_size; int64_t time; void *out; int out_slice; };
++typedef void *(*mpg_dolby_open_fn)(const struct mpg_dolby_params *, float *peak);
++// peak: the display's, in nits. Without an instance: -1 if the display isn't in HDR now, 0 if it can't work at all.
++// Takes a frame in; at most two may be on their way. The result is in `out` once mpg_dolby_wait has given it back, in
++// the order they came. Both return 0 for a frame that failed; one that failed to go in isn't waited for.
++typedef int (*mpg_dolby_frame_fn)(void *, const struct mpg_dolby_frame *);
++typedef int (*mpg_dolby_wait_fn)(void *);
++typedef void (*mpg_dolby_close_fn)(void *);
++#ifdef __cplusplus
++}
++#endif
+diff --git a/video/out/d3d11/context.c b/video/out/d3d11/context.c
+index 8f6ee015..c9076c52 100644
+--- a/video/out/d3d11/context.c
++++ b/video/out/d3d11/context.c
+@@ -43,6 +43,7 @@ struct d3d11_opts {
+     int color_space;
+     bool exclusive_fs;
+     int output_mode;
++    bool hdr_metadata;
+ };
+ 
+ #define OPT_BASE_STRUCT struct d3d11_opts
+@@ -90,6 +91,7 @@ const struct m_sub_options d3d11_conf = {
+         },
+         {"d3d11-exclusive-fs", OPT_BOOL(exclusive_fs),
+             .flags = UPDATE_BUILTIN_SCRIPTS},
++        {"d3d11-hdr-metadata", OPT_BOOL(hdr_metadata), .flags = UPDATE_VO},
+         {"d3d11-output-mode", OPT_CHOICE(output_mode,
+             {"auto", -1},
+             {"window", 0},
+@@ -99,6 +101,7 @@ const struct m_sub_options d3d11_conf = {
+         {0}
+     },
+     .defaults = &(const struct d3d11_opts) {
++        .hdr_metadata = true,
+         .feature_level = D3D_FEATURE_LEVEL_12_1,
+         .warp = -1,
+         .flip = true,
+@@ -644,6 +647,10 @@ void ra_d3d11_ctx_set_swapchain_params(struct ra_ctx *ra,
+     struct priv *p = ra->priv;
+     int fmt = p->opts->output_format;
+ 
++#ifdef PL_HAVE_D3D11_NO_HDR_METADATA
++    params->no_hdr_metadata = !p->opts->hdr_metadata;
++#endif
++
+     switch (fmt) {
+     case DXGI_FORMAT_R8G8B8A8_UNORM:
+     case DXGI_FORMAT_B8G8R8A8_UNORM:
+diff --git a/video/out/d3d11/hwdec_d3d11va.c b/video/out/d3d11/hwdec_d3d11va.c
+index 80a58ecc..0e27adf6 100644
+--- a/video/out/d3d11/hwdec_d3d11va.c
++++ b/video/out/d3d11/hwdec_d3d11va.c
+@@ -201,7 +201,9 @@ static int mapper_init(struct ra_hwdec_mapper *mapper)
+ 
+     // In the zero-copy path, we create the ra_tex objects in the map operation,
+     // so storing the per-plane formats above is all that's needed.
+-    if (o->opts->zero_copy)
++    // Decoders don't write RGB: such frames come from a filter, have their exact
++    // size and need no copy.
++    if (o->opts->zero_copy || mapper->dst_params.imgfmt == IMGFMT_X2BGR10)
+         return 0;
+ 
+     // Minimal alignment requirement for NV12 and P010
+-- 
+2.56.1
+

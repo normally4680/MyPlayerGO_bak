@@ -1,5 +1,17 @@
 import SwiftUI
 
+/// A tap on the folder's name shows the folders above it, the nearest first, as
+/// the system's 文件 does it.
+private struct PathInTitle: ViewModifier {
+    let above: [API.Crumb]
+    let go: (API.Crumb) -> Void
+    func body(content: Content) -> some View {
+        if above.isEmpty { content } else {
+            content.toolbarTitleMenu { ForEach(above.reversed(), id: \.path) { c in Button { go(c) } label: { Label(c.name, icon: c.path == above.first?.path ? .server : .folder) } } }
+        }
+    }
+}
+
 /// The folders and films of a server, or of a folder on the phone.
 struct BrowserScreen: View {
     @State private var browser: BrowserModel
@@ -10,7 +22,19 @@ struct BrowserScreen: View {
 
     init(_ place: BrowserModel.Place, path: String) { _browser = State(initialValue: BrowserModel(place, path: path)) }
 
-    private var isRoot: Bool { browser.path.isEmpty || browser.path == "/" }
+    private var isRoot: Bool { browser.isRoot }
+    private var root: String {
+        switch browser.place {
+        case .server(let id): model.server(id)?.displayName ?? ""
+        case .shortcut(let id): model.shortcuts.first { $0.id == id }?.name ?? ""
+        }
+    }
+    private func route(_ c: API.Crumb) -> Route {
+        switch browser.place {
+        case .server(let id): c.path == "/" ? .server(id) : .folder(server: id, path: c.path)
+        case .shortcut(let id): .shortcut(id, path: c.path == "/" ? "" : c.path)
+        }
+    }
     private var title: String {
         if let t = browser.state.value?.title, !t.isEmpty, !isRoot { return t }
         switch browser.place {
@@ -38,6 +62,7 @@ struct BrowserScreen: View {
             .onChange(of: signedOut == nil) { _, isIn in if isIn { Task { await browser.load() } } }
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
+            .modifier(PathInTitle(above: browser.above(root: root)) { c in router.climb(to: route(c)) })
             .safeAreaBar(edge: .top, spacing: 0) { PageSearch(text: $browser.filter, prompt: L("sources.filter")) }
             .toolbar { MoreItem(edge: barEdge) { menu } }
             .task { await browser.load() }
@@ -185,7 +210,7 @@ struct BrowserScreen: View {
         watchedButton(m)
         let isFavorite = model.isFavorite(m.id)
         Button { perform { try await model.setFavorite(m.id, !isFavorite) } } label: { Label(L("nav.favorites"), icon: .heart, style: isFavorite ? .solid : .line) }
-        if case .server = browser.place {
+        if case .server = browser.place, model.canDownload(m) {
             Button {
                 perform {
                     try await Downloads.shared.start([API.DownloadRequest(MetaStore.shared.dressed(m))])
@@ -345,6 +370,6 @@ private struct FilmCard<M: View>: View {
     @Environment(AppModel.self) private var model
     var body: some View {
         let i = MetaStore.shared.dressed(item)
-        PosterCard(i.title, subtitle: i.episodeLabel.isEmpty ? (i.year > 0 ? String(i.year) : "") : i.episodeLabel, image: i.posterUrl, progress: model.progress(of: item), watched: model.isWatched(item), zoom: "browse/" + item.path, action: open, menu: menu)
+        PosterCard(i.shownTitle, subtitle: i.episodeLabel.isEmpty ? (i.year > 0 ? String(i.year) : "") : i.episodeLabel, image: i.posterUrl, progress: model.progress(of: item), watched: model.isWatched(item), zoom: "browse/" + item.path, action: open, menu: menu)
     }
 }

@@ -181,7 +181,7 @@ final class PlayerHost: UIHostingController<AnyView> {
     override var childForHomeIndicatorAutoHidden: UIViewController? { nil }
 
     override func accessibilityPerformEscape() -> Bool { ui.minimize(); return true }
-    override func accessibilityPerformMagicTap() -> Bool { ui.engine.togglePlayPause(); return true }
+    override func accessibilityPerformMagicTap() -> Bool { ui.session.togglePlayPause(); return true }
 
     // MARK: Keyboard
 
@@ -204,7 +204,7 @@ final class PlayerHost: UIHostingController<AnyView> {
     @objc private func key(_ c: UIKeyCommand) {
         let engine = ui.engine
         switch c.input ?? "" {
-        case " ", "k": engine.togglePlayPause(); ui.showControls()
+        case " ", "k": ui.session.togglePlayPause(); ui.showControls()
         case UIKeyCommand.inputLeftArrow, "j": ui.skip(.back)
         case UIKeyCommand.inputRightArrow, "l": ui.skip(.forward)
         case UIKeyCommand.inputUpArrow: changeVolume(0.0625)

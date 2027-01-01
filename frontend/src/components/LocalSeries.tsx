@@ -15,7 +15,8 @@ import { CopyName, Overview } from './ms/MSPages';
 import { useImmersive } from './ms/msCore';
 import { useFullBackdrop } from '../lib/backdrop';
 import { useLogo } from '../lib/logo';
-import { metaKey, showsScrapedTitle, useMeta, withMeta } from '../lib/meta';
+import { metaKey, ownTitle, showsScrapedTitle, useMeta, withMeta } from '../lib/meta';
+import { nextUp, WATCHED } from '../lib/nextUp';
 import { resumeSec } from '../lib/resume';
 import { openLocalDetail, useLocalDetail } from '../lib/detail';
 import { workKey } from '../lib/workKey';
@@ -81,7 +82,7 @@ export function episodeCode(m: MetaView): string {
 }
 
 /** How far each file was watched (0..1): marked, else from the history. */
-function useWatched(): (item: MediaItem) => number {
+export function useWatched(): (item: MediaItem) => number {
   const { history } = useApp();
   const { isWatched } = useWatchedMarks();
   const byPath = useMemo(() => {
@@ -101,7 +102,7 @@ function useWatched(): (item: MediaItem) => number {
   );
 }
 
-const DONE = 0.95;
+const DONE = WATCHED;
 
 /** The watched count, and the episode to go on with: the one left half way
  * (the latest played), else the one after the last finished, else the first. */
@@ -111,25 +112,7 @@ function useSeriesState(g: LocalSeriesGroup) {
   return useMemo(() => {
     const p = g.episodes.map((e) => watched(e.item));
     const done = p.filter((x) => x >= DONE).length;
-    const playedAt = (item: MediaItem) => history.find((h) => h.path === item.path)?.playedAt ?? 0;
-    let next = -1;
-    let latest = 0;
-    p.forEach((x, i) => {
-      if (x > 0.02 && x < DONE) {
-        const t = playedAt(g.episodes[i].item);
-        if (next < 0 || t > latest) {
-          next = i;
-          latest = t;
-        }
-      }
-    });
-    if (next < 0) {
-      let last = -1;
-      p.forEach((x, i) => {
-        if (x >= DONE) last = i;
-      });
-      next = last >= 0 && last + 1 < p.length ? last + 1 : 0;
-    }
+    const next = nextUp(p, (i) => history.find((h) => h.path === g.episodes[i].item.path)?.playedAt ?? 0);
     return { progress: p, done, next, resume: p[next] > 0.02 && p[next] < DONE ? p[next] : 0 };
   }, [g, history, watched]);
 }
@@ -173,6 +156,7 @@ export const SeriesCard: React.FC<{ group: LocalSeriesGroup; index?: number; wid
   const t = useT();
   const { playItem } = useApp();
   const menu = useContextMenu();
+  const menus = useItemMenus();
   const st = useSeriesState(group);
   const mark = useMarkAll(group, st.done);
   const show = useMemo(() => showItem(group), [group]);
@@ -188,6 +172,7 @@ export const SeriesCard: React.FC<{ group: LocalSeriesGroup; index?: number; wid
       { label: nextLabel, icon: 'play', onSelect: playNext },
       { type: 'sep' },
       { label: mark.label, icon: mark.all ? 'eye-off' : 'circle-check', onSelect: mark.run },
+      ...menus.rescrapeShow(group.episodes.map((e) => e.item)),
     ];
     menu.open(e, items);
   };
@@ -272,6 +257,7 @@ export const SeriesRow: React.FC<{ group: LocalSeriesGroup; index?: number; onOp
   const t = useT();
   const { playItem } = useApp();
   const menu = useContextMenu();
+  const menus = useItemMenus();
   const st = useSeriesState(group);
   const mark = useMarkAll(group, st.done);
   const show = useMemo(() => showItem(group), [group]);
@@ -288,6 +274,7 @@ export const SeriesRow: React.FC<{ group: LocalSeriesGroup; index?: number; onOp
       { label: nextLabel, icon: 'play', onSelect: playNext },
       { type: 'sep' },
       { label: mark.label, icon: mark.all ? 'eye-off' : 'circle-check', onSelect: mark.run },
+      ...menus.rescrapeShow(group.episodes.map((e) => e.item)),
     ]);
   const art = group.meta.backdropUrl;
   return (
@@ -355,7 +342,7 @@ export const LocalSeriesPage: React.FC<{ group: LocalSeriesGroup; onBack: () => 
   }, [seasons, season]);
   const shown = group.episodes.map((e, i) => ({ ...e, i })).filter((e) => (e.meta.season ?? 0) === season);
   const { servers } = useApp();
-  const downloadable = canDownload(group.episodes[0].item, servers);
+  const downloadable = shown.filter((e) => canDownload(e.item, servers));
 
   useBack(onBack);
 
@@ -462,15 +449,15 @@ export const LocalSeriesPage: React.FC<{ group: LocalSeriesGroup; onBack: () => 
             <span className="t-xs t-num ml-1" style={{ color: 'var(--ink-3)' }}>
               {t('detail.series.watchedOf', { done: shown.filter((e) => st.progress[e.i] >= DONE).length, total: shown.length })}
             </span>
-            {downloadable && (
+            {downloadable.length > 0 && (
               <div className="ml-auto">
-                <SeasonDownloads eps={shown.map((e) => ({ k: e.item, req: () => requestFromItem(withMeta(e.item, e.meta)), watched: st.progress[e.i] >= DONE }))} />
+                <SeasonDownloads eps={downloadable.map((e) => ({ k: e.item, req: () => requestFromItem(withMeta(e.item, e.meta)), watched: st.progress[e.i] >= DONE }))} />
               </div>
             )}
           </div>
           <div className="space-y-1.5">
             {shown.map((e, k) => (
-              <EpisodeRow key={e.item.path} item={e.item} seed={e.meta} progress={st.progress[e.i]} index={k} downloadable={downloadable} />
+              <EpisodeRow key={e.item.path} item={e.item} seed={e.meta} progress={st.progress[e.i]} index={k} downloadable={canDownload(e.item, servers)} />
             ))}
           </div>
         </section>
@@ -487,14 +474,16 @@ const EpisodeRow: React.FC<{ item: MediaItem; seed: MetaView; progress: number; 
   const menus = useItemMenus();
   // Follows later changes (a match corrected from this row's menu).
   const m = useMeta(raw) ?? seed;
-  const item = useMemo(() => withMeta(raw, m), [raw, m]);
+  const scraped = showsScrapedTitle();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const item = useMemo(() => withMeta(raw, m), [raw, m, scraped]);
   const open = () => openLocalDetail(raw);
   const img = m.stillUrl || m.backdropUrl;
   const dur = item.durationSec || (m.runtimeMin ? m.runtimeMin * 60 : 0);
   const done = progress >= DONE;
   const partial = progress > 0.02 && !done;
-  const name = (showsScrapedTitle() && m.episodeTitle) || raw.title;
-  const overview = showsScrapedTitle() ? m.episodeOverview : '';
+  const name = (scraped && m.episodeTitle) || ownTitle(raw);
+  const overview = scraped ? m.episodeOverview : '';
   return (
     <div
       role="button"
@@ -531,7 +520,7 @@ const EpisodeRow: React.FC<{ item: MediaItem; seed: MetaView; progress: number; 
       <div className="min-w-0 flex-1 py-1">
         <div className="flex items-center gap-2">
           <span className="t-base truncate font-semibold" title={name}>
-            {m.episode ? `${m.episode}. ` : ''}
+            {scraped && m.episode ? `${m.episode}. ` : ''}
             {name}
           </span>
           {done && (

@@ -87,6 +87,33 @@ func (j *driveJob) open(ctx context.Context, url, preload string) (*mygo.Window,
 const qrScan = `() => {
 	const say = document.body ? document.body.innerText : '';
 	const out = { qr: '', scanned: /扫描成功|扫码成功|已扫码|手机上确认|手机上点击确认/.test(say), expired: /二维码(已)?(失效|过期)|点击刷新/.test(say) };
+	// The squares in three of its corners tell a code whose small modules are
+	// drawn with grey edges, as on a screen at 100 %.
+	const cornered = (c) => {
+		const w = c.width, h = c.height;
+		if (w < 60 || w > 1600 || Math.abs(w - h) > 4) return false;
+		const t = document.createElement('canvas'); t.width = w; t.height = h;
+		const g = t.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(c, 0, 0);
+		const d = g.getImageData(0, 0, w, h).data;
+		const dark = (x, y) => { const i = ((y | 0) * w + (x | 0)) * 4; return d[i] + d[i + 1] + d[i + 2] < 384; };
+		let x0 = w, y0 = h, x1 = -1, y1 = -1;
+		for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (dark(x, y)) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+		const size = x1 - x0 + 1;
+		if (size < 50 || Math.abs(size - (y1 - y0 + 1)) > 4) return false;
+		let run = 0;
+		while (run < size && dark(x0 + run, y0 + 1)) run++;
+		const m = run / 7;
+		if (m < 1.5 || size / m < 20 || size / m > 180) return false;
+		const square = (cx, cy) => {
+			let ok = 0;
+			for (let i = 0; i < 7; i++) for (let j = 0; j < 7; j++) {
+				const on = i % 6 === 0 || j % 6 === 0 || (i > 1 && i < 5 && j > 1 && j < 5);
+				if (dark(cx + (i + 0.5) * m, cy + (j + 0.5) * m) === on) ok++;
+			}
+			return ok >= 44;
+		};
+		return square(x0, y0) && square(x1 + 1 - run, y0) && square(x0, y1 + 1 - run);
+	};
 	for (const e of document.querySelectorAll('canvas, img')) {
 		const r = e.getBoundingClientRect();
 		if (r.width < 90 || r.width > 420 || Math.abs(r.width - r.height) > 4) continue;
@@ -104,7 +131,7 @@ const qrScan = `() => {
 			const d = g.getImageData(0, 0, n, n).data;
 			let dark = 0, light = 0;
 			for (let i = 0; i < d.length; i += 4) { const v = d[i] + d[i + 1] + d[i + 2]; if (v < 150) dark++; else if (v > 615) light++; }
-			if (dark < n * n * 0.25 || dark + light < n * n * 0.8) continue;
+			if ((dark < n * n * 0.25 || dark + light < n * n * 0.8) && !cornered(c)) continue;
 			out.qr = c.toDataURL('image/png');
 			break;
 		} catch (x) { /* another site's picture */ }

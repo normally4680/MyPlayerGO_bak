@@ -33,11 +33,22 @@ extension API.WatchedItem {
     }
 }
 
+extension API.MediaItem {
+    /// Which version of a media server's film an address is of: Emby and
+    /// Jellyfin name it, at Plex it is the part that is sent. "": none is said.
+    static func version(of address: String) -> String {
+        if let m = address.firstMatch(of: /\/library\/parts\/(\d+)\//) { return "part:" + m.1 }
+        return URLComponents(string: address)?.queryItems?.first { $0.name == "MediaSourceId" }?.value ?? ""
+    }
+}
+
 extension API.DownloadRequest {
     init(_ m: API.MediaItem) {
         self.init()
         (serverId, path, streamUrl, remoteId, mediaId) = (m.serverId, m.path, m.streamUrl, m.remoteId, m.id)
         (title, originalTitle, year, kind, episodeLabel) = (m.title, m.originalTitle, m.year, m.kind, m.episodeLabel)
         (posterUrl, backdropUrl, durationSec, sizeBytes) = (m.posterUrl, m.backdropUrl, Double(m.durationSec), m.sizeBytes)
+        // A Blu-ray folder comes whole; a media server gives its films one by one.
+        folder = m.container == "BDMV" && m.remoteId.isEmpty
     }
 }

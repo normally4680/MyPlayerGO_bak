@@ -151,6 +151,14 @@ const DriveScan: React.FC<SignInProps> = ({ kind, serverId = '', onDone }) => {
   }, [asked, kind, start]);
 
   const phase = !asked ? 'idle' : failed ? 'error' : (st?.phase ?? 'loading');
+  // No code after a while: the page itself is a way in.
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    setLate(false);
+    if (phase !== 'loading') return undefined;
+    const timer = window.setTimeout(() => setLate(true), 6000);
+    return () => window.clearTimeout(timer);
+  }, [phase, kind]);
   const over = phase === 'scanned' || phase === 'opening' || phase === 'done';
   const page = phase === 'idle' || phase === 'page' || (meta.how === 'page' && phase === 'loading');
   const title =
@@ -210,7 +218,7 @@ const DriveScan: React.FC<SignInProps> = ({ kind, serverId = '', onDone }) => {
             {t('drives.showPage')}
           </Button>
         ) : (phase === 'qr' || phase === 'loading') && meta.otherWays ? (
-          <Button variant="ghost" size="sm" disabled={phase === 'loading'} onClick={showPage}>
+          <Button variant="ghost" size="sm" disabled={phase === 'loading' && !late} onClick={showPage}>
             {t('drives.otherWays')}
           </Button>
         ) : null}

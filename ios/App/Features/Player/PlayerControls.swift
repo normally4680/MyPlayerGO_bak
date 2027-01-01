@@ -47,11 +47,12 @@ private struct TopControls: View {
 
     private var line: String {
         guard let i = session.item, !i.episodeLabel.isEmpty else { return "" }
-        let name = i.title == session.title ? "" : i.title
+        let name = i.title == session.title || i.rawName != nil ? "" : i.title
         return [i.episodeLabel, name].filter { !$0.isEmpty }.joined(separator: "  ")
     }
     /// Without a match it is the file that plays.
     private var file: String? {
+        if let name = session.item?.rawName { return name }
         guard let i = session.item, i.isScrapable, i.posterUrl.isEmpty, MetaStore.shared.slot(for: i).meta == nil else { return nil }
         return MetaStore.fileName(i.path)
     }
@@ -70,14 +71,17 @@ private struct TopControls: View {
         .motion(.quick, value: ui.engine.pictureInPicture.isPossible)
     }
 
+    /// With room for all of the buttons, also for the one of the small window, which comes and goes.
+    private var letteringWidth: CGFloat { min(150, max(60, metrics.size.width - metrics.leading - metrics.trailing - 4 * 42 - 2 * 8 - 3 * 12)) }
+
     private var row: some View {
         HStack(spacing: 12) {
             PlayerDisc(.chevronDown, L("pl.minimize")) { ui.minimize() }.accessibilityIdentifier("player.close")
             VStack(alignment: .leading, spacing: 1) {
-                if let logo = session.logoURL {
-                    // Its picture is there already; flush with the line below.
-                    ZStack { if let i = ImageStore.shared.cached(logo)?.image { Image(uiImage: Lettering.shared.light(i) ?? i).resizable().scaledToFit() } else { RemoteImage(logo, mode: .fit, placeholder: false) } }
-                        .frame(maxWidth: 150, maxHeight: 38, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+                if let i = session.lettering {
+                    // Flush with the line below; of one size, whatever stands beside it.
+                    Image(uiImage: Lettering.shared.light(i) ?? i).resizable().scaledToFit()
+                        .frame(maxWidth: letteringWidth, maxHeight: 38, alignment: .leading).fixedSize(horizontal: false, vertical: true)
                         .accessibilityElement().accessibilityLabel(title).accessibilityIdentifier("player.title").transition(.opacity)
                 } else {
                     Text(verbatim: title).font(.system(file == nil ? .headline : .footnote, weight: .semibold)).lineLimit(file == nil ? 1 : 2).truncationMode(.middle).accessibilityIdentifier("player.title")
@@ -169,7 +173,7 @@ struct MoreMenu: View {
                 .playerBed(Circle(), isInteractive: true).contentShape(.circle)
         }
         .menuOrder(.fixed)
-        .opacity(ui.hidesButton(.picture) ? 0 : 1)
+        .playerHidden(ui.hidesButton(.picture), isSudden: true)
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(PlayerScreen.space)).whole } action: { ui.anchor(.picture, $0) }
         .accessibilityLabel(L("common.more")).accessibilityIdentifier("player.more")
         .simultaneousGesture(TapGesture().onEnded { ui.poke() })
@@ -183,24 +187,24 @@ private struct CentreControls: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let big: CGFloat = metrics.isPad ? 88 : 72, small: CGFloat = metrics.isPad ? 60 : 52
+        let big = metrics.playSize, small: CGFloat = metrics.isPad ? 60 : 52
         HStack(spacing: metrics.isLandscape ? 28 : 16) {
             // At the end there is only: again, or the next one on its card.
             if hasNeighbours, !isOver {
                 PlayerDisc(.skipBack, L("pl.previousEpisode"), style: .solid, size: small * 0.86, glyph: 22) { ui.session.playPrevious() }.modifier(Seat(isTaken: session.queue.previous != nil, size: small * 0.86))
             }
             if ui.engine.canSeek, session.kind != .live, !isOver { seek(.back, model.settings.seekBackSec, small) }
-            // While it waits the ring is there, and no button under it.
-            if ui.isWaiting { Color.clear.frame(width: big, height: big).accessibilityHidden(true) } else {
-            PlayerDisc(L(ui.engine.wantsToPlay ? "common.pause" : "common.play"), size: big) {
+            // While it waits the ring goes around it, and what is pressed holds.
+            PlayerDisc(L(session.wantsToPlay ? "common.pause" : "common.play"), size: big) {
                 Haptics.tap()
-                ui.engine.togglePlayPause()
+                session.togglePlayPause()
                 ui.poke()
             } label: {
-                Icon(isOver ? .rotateCcw : ui.engine.wantsToPlay ? .pause : .play, style: isOver ? .line : .solid, size: big * 0.5)
+                Icon(isOver ? .rotateCcw : session.wantsToPlay ? .pause : .play, style: isOver ? .line : .solid, size: big * 0.5)
             }
-            .accessibilityIdentifier("player.play").blurFade()
-            }
+            .accessibilityIdentifier("player.play")
+            .accessibilityValue(ui.isWaiting ? L("kit.loading") : "")
+            .background { if ui.isWaiting { Spinner(size: big + 14, line: 4).foregroundStyle(.white).shadow(color: .black.opacity(0.45), radius: 6).fixedSize().accessibilityHidden(true).blurFade() } }
             if ui.engine.canSeek, session.kind != .live, !isOver { seek(.forward, model.settings.seekForwardSec, small) }
             if hasNeighbours, !isOver {
                 PlayerDisc(.skipForward, L("pl.nextEpisode"), style: .solid, size: small * 0.86, glyph: 22) { ui.session.playNext() }.modifier(Seat(isTaken: session.queue.next != nil, size: small * 0.86))
@@ -209,7 +213,7 @@ private struct CentreControls: View {
         .motion(.layout, value: ui.engine.canSeek)
         .motion(.layout, value: isOver)
         .motion(.fade, value: ui.isWaiting)
-        .playerHidden(!isShown)
+        .playerHidden(!ui.showsPlay(metrics))
     }
 
     private var isOver: Bool { ui.engine.state == .ended }
@@ -223,9 +227,6 @@ private struct CentreControls: View {
             if isTaken { content } else { Color.clear.frame(width: size, height: size).accessibilityHidden(true) }
         }
     }
-
-    /// Out of the way of the finger on the line, of cards, of the ring.
-    private var isShown: Bool { ui.scrubTime == nil && (ui.card == nil || metrics.isPad) && !(ui.isWaiting && !ui.engine.hasPicture) }
 
     private func seek(_ side: PlayerUI.Side, _ step: Int, _ size: CGFloat) -> some View {
         let back = side == .back
@@ -331,7 +332,7 @@ struct CardButton<Label: View>: View {
 
     var body: some View {
         PlayerDisc(title, size: 40) { ui.open(kind) } label: { label }
-            .opacity(ui.hidesButton(kind) ? 0 : 1)
+            .playerHidden(ui.hidesButton(kind), isSudden: true)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(PlayerScreen.space)).whole } action: { ui.anchor(kind, $0) }
             .accessibilityIdentifier("player.\(kind.rawValue)")
     }

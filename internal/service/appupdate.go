@@ -34,7 +34,9 @@ import (
 // SHA-256 is checked. 重启并更新 (or 下载并安装) hands it to the helper
 // (update.StartApply), which installs it silently once the app has quit and
 // starts it again; a ready update the user did not apply is installed the
-// same way, without the restart, when the app quits.
+// same way, without the restart, when the app quits. A version that comes out
+// while another one waits takes its place: the checks go on, and 重启并更新
+// looks once more before it installs.
 
 // UpdateState is what 关于 shows (event myplayergo:update).
 type UpdateState struct {
@@ -258,8 +260,8 @@ func (u *updater) restore() {
 			_ = os.Remove(filepath.Join(u.dir, "ready.json"))
 		} else if fi, err := os.Stat(rf.File); err == nil && fi.Size() == rf.Size && update.Newer(rf.Version, cur) && u.canInstall {
 			u.ready = &rf
-			u.st.Phase, u.st.Version, u.st.Notes, u.st.PageURL = "ready", rf.Version, rf.Notes, rf.PageURL
-			u.st.Installable, u.st.Error = true, ""
+			u.offerReady()
+			u.retryAt = time.Now() // is there a newer one by now?
 		} else {
 			_ = os.Remove(filepath.Join(u.dir, "ready.json"))
 		}
@@ -288,6 +290,14 @@ func (u *updater) restore() {
 			}
 		}
 	}
+}
+
+// offerReady shows the downloaded version (with the lock held).
+func (u *updater) offerReady() {
+	rf := u.ready
+	u.st.Phase, u.st.Version, u.st.Notes, u.st.PageURL = "ready", rf.Version, rf.Notes, rf.PageURL
+	u.st.Installable, u.st.InstallAfter, u.st.Error = true, false, ""
+	u.st.Speed, u.st.Bytes, u.st.Total = 0, rf.Size, rf.Size
 }
 
 func (u *updater) snapshot() UpdateState {
@@ -349,10 +359,12 @@ func (a *AppAPI) updatePrefsChanged(prev, next store.SoftwareSettings) {
 
 // check asks the feed for a newer version. An automatic check downloads it
 // when 自动下载更新 allows; a manual one (检查更新) only reports it.
-func (u *updater) check(manual bool) UpdateState {
+func (u *updater) check(manual bool) UpdateState { return u.checkWithin(manual, 30*time.Second) }
+
+func (u *updater) checkWithin(manual bool, wait time.Duration) UpdateState {
 	u.mu.Lock()
 	switch u.st.Phase {
-	case "downloading", "ready", "applying":
+	case "downloading", "applying":
 		st := u.st
 		u.mu.Unlock()
 		return st
@@ -363,12 +375,14 @@ func (u *updater) check(manual bool) UpdateState {
 		return st
 	}
 	u.checking = true
-	u.st.Phase, u.st.Error = "checking", ""
+	if manual || u.ready == nil { // a version that waits stays on offer meanwhile
+		u.st.Phase, u.st.Error = "checking", ""
+	}
 	st := u.st
 	u.mu.Unlock()
 	UpdateEvent.Broadcast(st)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), wait)
 	rel, err := update.Latest(ctx, u.hc, update.Feed())
 	cancel()
 
@@ -382,7 +396,14 @@ func (u *updater) check(manual bool) UpdateState {
 	u.st.AutoDownload = u.autoDownload()
 	u.retryAt = time.Time{}
 	start := false
+	installable := err == nil && u.canInstall && rel.Asset != nil && rel.Asset.SHA256 != ""
 	switch {
+	case u.st.Phase == "applying": // 重启并更新 came in between
+	case u.ready != nil && (!installable || !update.Newer(rel.Version, u.ready.Version)):
+		u.offerReady()
+		if err != nil && !errors.Is(err, update.ErrNoRelease) {
+			u.retryAt = now.Add(time.Hour)
+		}
 	case errors.Is(err, update.ErrNoRelease):
 		u.st.Phase = "latest"
 	case err != nil:
@@ -393,7 +414,7 @@ func (u *updater) check(manual bool) UpdateState {
 	default:
 		u.rel = rel
 		u.st.Phase, u.st.Version, u.st.Notes, u.st.PageURL = "available", rel.Version, rel.Notes, rel.PageURL
-		u.st.Installable = u.canInstall && rel.Asset != nil && rel.Asset.SHA256 != ""
+		u.st.Installable = installable
 		u.st.Bytes, u.st.Total = 0, 0
 		if rel.Asset != nil {
 			u.st.Total = rel.Asset.Size
@@ -436,7 +457,12 @@ func (u *updater) download() UpdateState {
 		u.mu.Lock()
 		u.downloading = false
 		install := false
-		if err != nil {
+		if err != nil && u.ready != nil {
+			// The version already here will do, for now.
+			install = u.st.InstallAfter
+			u.offerReady()
+			u.retryAt = time.Now().Add(time.Hour)
+		} else if err != nil {
 			u.st.Phase, u.st.Speed, u.st.InstallAfter = "failed", 0, false
 			u.st.Error = i18n.T("svc.update.downloadFailed")
 			if errors.Is(err, update.ErrChecksum) {
@@ -450,6 +476,9 @@ func (u *updater) download() UpdateState {
 			}
 			raw, _ := json.Marshal(rf)
 			_ = os.WriteFile(filepath.Join(u.dir, "ready.json"), raw, 0o644)
+			if old := u.ready; old != nil && !strings.EqualFold(old.File, rf.File) {
+				_ = os.Remove(old.File)
+			}
 			u.ready = &rf
 			u.st.Phase, u.st.Speed, u.st.Bytes = "ready", 0, rf.Size
 			install = u.st.InstallAfter
@@ -488,6 +517,22 @@ func (u *updater) apply() error {
 	return nil
 }
 
+// applyNewest is 重启并更新: when a newer version than the downloaded one is
+// out, that one is downloaded and installed, so nobody updates twice. Without
+// an answer in a few seconds the downloaded one it is.
+func (u *updater) applyNewest() error {
+	if u.snapshot().Phase == "ready" {
+		if st := u.checkWithin(true, applyLook); st.Phase == "available" {
+			_, err := u.install()
+			return err
+		}
+	}
+	return u.apply()
+}
+
+// applyLook is how long 重启并更新 waits for the feed.
+var applyLook = 5 * time.Second
+
 // startApply and quitForUpdate hand the installer to the helper and quit
 // (tests replace them).
 var (
@@ -507,7 +552,7 @@ func (u *updater) applyOnQuit() {
 	}
 	u.mu.Lock()
 	rf := u.ready
-	ok := rf != nil && u.st.Phase == "ready"
+	ok := rf != nil && (u.st.Phase == "ready" || u.st.Phase == "checking")
 	u.mu.Unlock()
 	if ok {
 		noApplyOnQuit.Store(true)
@@ -549,7 +594,7 @@ func (u *updater) install() (UpdateState, error) {
 	phase, rel, ok := u.st.Phase, u.rel, u.st.Installable
 	if phase == "ready" {
 		u.mu.Unlock()
-		err := u.apply()
+		err := u.applyNewest()
 		return u.snapshot(), err
 	}
 	if rel == nil || !ok {
@@ -569,5 +614,6 @@ func (u *updater) install() (UpdateState, error) {
 	return u.download(), nil
 }
 
-// UpdateApply quits, installs the downloaded version and starts it.
-func (a *AppAPI) UpdateApply() error { return a.updater().apply() }
+// UpdateApply quits, installs the downloaded version (or a newer one that has
+// come out since) and starts it.
+func (a *AppAPI) UpdateApply() error { return a.updater().applyNewest() }

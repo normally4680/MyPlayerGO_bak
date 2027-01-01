@@ -800,7 +800,6 @@ func (c *Controller) ApplyHdrMap(hdr store.HdrToneMappingSettings) error {
 	c.splitCompare = hdr.SplitCompare
 	c.toneSent = ""
 	c.mu.Unlock()
-	_ = c.send("set_property", "hdr-compute-peak", hdr.ComputePeak)
 	gamut := hdr.GamutMode
 	if gamut == "" {
 		gamut = "perceptual"
@@ -846,6 +845,7 @@ func (c *Controller) applyTone() {
 	tpeak := c.targetPeak
 	src := c.snap.SrcPeak
 	prevClip := c.vfClip
+	mapped := c.dolbyMaps()
 	c.mu.Unlock()
 	if tpeak <= 0 {
 		tpeak = 203
@@ -857,7 +857,7 @@ func (c *Controller) applyTone() {
 		if targetHDR && !presetOn {
 			curve = "clip"
 		}
-	} else if src <= 0 || float64(h.ClipPeak) < src {
+	} else if !mapped && (src <= 0 || float64(h.ClipPeak) < src) {
 		clip = h.ClipPeak
 	}
 	// The display's peak: a preset's on an HDR display, the setting's
@@ -877,11 +877,14 @@ func (c *Controller) applyTone() {
 		dyn = 1
 	}
 	on := hdrFilm && (gain > 1 || dyn > 0)
+	// Measuring the film's peak reads every pixel: only for a curve that
+	// asks for it. Cut at the display's peak, the picture is the same.
+	measure := h.ComputePeak && !mapped && !(targetHDR && curve == "clip")
 	pq := 0.0
 	if targetHDR {
 		pq = 1
 	}
-	key := fmt.Sprintf("%s|%.2f|%.2f|%d|%v|%.2f|%v|%.0f|%v|%v", curve, knee, contrast, clip, on, gain, dyn, tpeak, presetOn, peakOpt)
+	key := fmt.Sprintf("%s|%.2f|%.2f|%d|%v|%.2f|%v|%.0f|%v|%v|%v", curve, knee, contrast, clip, on, gain, dyn, tpeak, presetOn, peakOpt, measure)
 	c.mu.Lock()
 	if key == c.toneSent {
 		c.mu.Unlock()
@@ -892,6 +895,7 @@ func (c *Controller) applyTone() {
 	c.mu.Unlock()
 
 	_ = c.send("set_property", "tone-mapping", curve)
+	_ = c.send("set_property", "hdr-compute-peak", measure)
 	_ = c.send("set_property", "target-peak", peakOpt)
 	_ = c.send("set_property", "tone-mapping-knee-offset", knee)
 	_ = c.send("set_property", "hdr-contrast-recovery", contrast)
@@ -926,7 +930,7 @@ func (c *Controller) applyTone() {
 // is sent only when it changes: each change rebuilds mpv's pipeline (and
 // restarts its HDR peak detection), so switching HDR 分析's parts, which
 // are params of one shader, costs none.
-func (c *Controller) syncShaders() {
+func (c *Controller) syncShaders() error {
 	c.syncAnalysisParams()
 	anime4k := c.EnhanceShaders() // (takes a lock syncEnhance holds)
 	c.shMu.Lock()
@@ -934,6 +938,7 @@ func (c *Controller) syncShaders() {
 	c.mu.Lock()
 	mode := c.analysisMode
 	analysis := mode != "off" && mode != "" || c.analysisOv.any()
+	vrOn := c.vr.mode.Enabled
 	split := c.splitCompare
 	sp := c.shaderPaths
 	prev := c.shaderList
@@ -944,6 +949,9 @@ func (c *Controller) syncShaders() {
 	// real and is gone; a setting saved on still does nothing.
 	_ = split
 	list := []string{}
+	if vrOn && sp.VrProjection != "" {
+		list = append(list, sp.VrProjection)
+	}
 	if sp.ToneAdjust != "" {
 		list = append(list, sp.ToneAdjust)
 	}
@@ -961,22 +969,33 @@ func (c *Controller) syncShaders() {
 	list = slices.Concat(anime4k, plugins, list)
 	key := strings.Join(list, "|")
 	if key == prev {
-		return
+		return nil
+	}
+	if vrOn {
+		if err := sp.EnsureVrProjection(); err != nil {
+			return err
+		}
 	}
 	if len(plugins) > 0 {
 		c.hearShaders()
 	}
-	if c.send("set_property", "glsl-shaders", list) == nil {
-		c.mu.Lock()
-		c.shaderList = key
-		c.mu.Unlock()
+	// The first gpu-next render can stall IPC while the driver compiles
+	// the projection. Allow that wait only for the chain switch and rebind.
+	timeout := 2 * time.Second
+	if vrOn {
+		timeout = 8 * time.Second
+	}
+	if _, err := c.conn().call(timeout, "set_property", "glsl-shaders", list); err != nil {
+		return err
 	}
 	c.mu.Lock()
+	c.shaderList = key
 	all := len(c.shOpts) > 0
 	c.mu.Unlock()
 	if all {
-		_ = c.setShaderOpts(nil)
+		return c.setShaderOptsTimeout(nil, timeout)
 	}
+	return nil
 }
 
 /* ---------- HDR 分析 ---------- */
@@ -1130,6 +1149,10 @@ func (c *Controller) watchAnalysisRate() {
 // setShaderOpts merges kv into the shaders' parameters and sends them all
 // (glsl-shader-opts is one list shared by every shader).
 func (c *Controller) setShaderOpts(kv map[string]string) error {
+	return c.setShaderOptsTimeout(kv, 2*time.Second)
+}
+
+func (c *Controller) setShaderOptsTimeout(kv map[string]string, timeout time.Duration) error {
 	c.mu.Lock()
 	if c.shOpts == nil {
 		c.shOpts = map[string]string{}
@@ -1147,7 +1170,8 @@ func (c *Controller) setShaderOpts(kv map[string]string) error {
 		parts[i] = k + "=" + c.shOpts[k]
 	}
 	c.mu.Unlock()
-	return c.send("set_property", "glsl-shader-opts", strings.Join(parts, ","))
+	_, err := c.conn().call(timeout, "set_property", "glsl-shader-opts", strings.Join(parts, ","))
+	return err
 }
 
 /* ---------- Statistics ---------- */

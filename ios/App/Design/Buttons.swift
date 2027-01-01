@@ -183,11 +183,14 @@ struct ErrorLine: View {
 /// An open ring that turns.
 struct Spinner: View {
     var size: CGFloat = 20
+    /// How thick, for one that goes around something: that one fills its size.
+    var line: CGFloat?
     @State private var turning = false
     var body: some View {
+        let across = line.map { size - $0 } ?? size * 0.78
         Circle().trim(from: 0, to: 0.7)
-            .stroke(style: StrokeStyle(lineWidth: max(1.5, size * 0.1), lineCap: .round))
-            .frame(width: size * 0.78, height: size * 0.78)
+            .stroke(style: StrokeStyle(lineWidth: line ?? max(1.5, size * 0.1), lineCap: .round))
+            .frame(width: across, height: across)
             .rotationEffect(.degrees(turning ? 360 : 0))
             .animation(.linear(duration: 0.85).repeatForever(autoreverses: false), value: turning)
             .frame(width: size, height: size)

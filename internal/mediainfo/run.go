@@ -54,7 +54,7 @@ var ErrNoStreams = errors.New("mediainfo: no streams")
 // with its own libcurl) and parses the JSON report. The output goes to a
 // temporary log file, which MediaInfo always writes as UTF-8 whatever the
 // console code page is.
-func Run(ctx context.Context, exe, target string, timeout time.Duration, extra ...string) (*File, error) {
+func Run(ctx context.Context, exe, target, userAgent string, timeout time.Duration, extra ...string) (*File, error) {
 	if exe == "" {
 		return nil, errors.New("mediainfo: not installed")
 	}
@@ -72,8 +72,11 @@ func Run(ctx context.Context, exe, target string, timeout time.Duration, extra .
 	defer os.Remove(logPath)
 
 	args := append([]string{"--Output=JSON", "--Full", "--LogFile=" + logPath}, extra...)
-	if ua := streamua.For(target); ua != "" {
-		args = append(args, "--File_Curl=UserAgent,"+ua)
+	if userAgent == "" {
+		userAgent = streamua.For(target)
+	}
+	if ua := streamua.Clean(userAgent); ua != "" {
+		args = append(args, "--File_Curl;UserAgent="+ua)
 	}
 	cmd := exec.CommandContext(ctx, exe, append(args, target)...)
 	// No console window; below-normal priority (it may parse a big file).
@@ -109,7 +112,7 @@ func Run(ctx context.Context, exe, target string, timeout time.Duration, extra .
 // within budget. Over a network share a full parse of some files (a
 // Matroska file with many subtitle tracks) reads for many seconds and adds
 // nothing to what the headers say.
-func RunBudget(ctx context.Context, exe, target string, budget, timeout time.Duration) (*File, error) {
+func RunBudget(ctx context.Context, exe, target, userAgent string, budget, timeout time.Duration) (*File, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel() // stops whichever run is still going
 	type result struct {
@@ -118,11 +121,11 @@ func RunBudget(ctx context.Context, exe, target string, budget, timeout time.Dur
 	}
 	full, quick := make(chan result, 1), make(chan result, 1)
 	go func() {
-		f, err := Run(ctx, exe, target, timeout)
+		f, err := Run(ctx, exe, target, userAgent, timeout)
 		full <- result{f, err}
 	}()
 	go func() {
-		f, err := Run(ctx, exe, target, timeout, "--ParseSpeed=0")
+		f, err := Run(ctx, exe, target, userAgent, timeout, "--ParseSpeed=0")
 		quick <- result{f, err}
 	}()
 	timer := time.NewTimer(budget)

@@ -736,9 +736,11 @@ export const ASPECT_MODES: { id: string; readonly label: string; readonly hint?:
 ];
 const RATIOS = ['16:9', '4:3', '21:9', '2.39:1', '1.85:1'];
 
-export const AspectPanel: React.FC<{ ctl: PlayerController; maxH: number }> = ({ ctl, maxH }) => {
+export const AspectPanel: React.FC<{ ctl: PlayerController; maxH: number; onOpenVr?: () => void }> = ({ ctl, maxH, onOpenVr }) => {
   const tr = useT();
   const mode = ctl.snap.aspectMode || 'fit';
+  const vrAllowed = Boolean(onOpenVr) && ctl.prefs.vrExtOn !== false && !ctl.snap.audio && !ctl.snap.image && !ctl.snap.discMenuActive;
+  const vrOn = Boolean(ctl.snap.vr?.enabled);
   const [sizes, setSizes] = useState<{ fit: number[]; now: number }>({ fit: [], now: 0 });
   const sizable = ctl.kind === 'mpv' && !ctl.win.fullscreen && !ctl.snap.audio && !ctl.snap.image;
   useEffect(() => {
@@ -793,6 +795,25 @@ export const AspectPanel: React.FC<{ ctl: PlayerController; maxH: number }> = ({
             })}
           </div>
         </div>
+        {vrAllowed && (
+          <div className="border-t border-white/10 px-2 pt-2.5">
+            <button
+              type="button"
+              onClick={onOpenVr}
+              className="ease-ui flex h-9 w-full items-center justify-between rounded-[10px] px-2.5 text-[12px] font-medium text-white/85 hover:bg-white/10"
+              style={{ background: vrOn ? 'color-mix(in srgb, var(--accent) 26%, transparent)' : 'rgba(255,255,255,0.06)' }}
+            >
+              <span className="flex items-center gap-2">
+                <Icon name="globe" size={14} still color="currentColor" />
+                <span>{tr('player.cards.vr')}</span>
+              </span>
+              <span className="flex items-center gap-1 text-[11px] text-white/60">
+                <span>{vrOn ? tr('player.vr.on') : tr('player.vr.off')}</span>
+                <Glyph name="chevron-right" size={12} strokeWidth={2} />
+              </span>
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

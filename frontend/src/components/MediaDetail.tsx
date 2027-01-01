@@ -17,7 +17,7 @@ import { useImmersive } from './ms/msCore';
 import type { ItemDetail, MediaItem, MSSource, MSStream, ProbeResult } from '../types/app';
 import { useFullBackdrop } from '../lib/backdrop';
 import { useLogo } from '../lib/logo';
-import { metaKey, metaToDetail, useMeta, withMeta } from '../lib/meta';
+import { metaKey, metaToDetail, ownTitle, useMeta, withMeta } from '../lib/meta';
 import { resumeSec, watchProgress } from '../lib/resume';
 import { ticketable, useMakeTicket } from './ticket/TicketSheet';
 import { sourceFromItem } from './ticket/ticketModel';
@@ -128,7 +128,7 @@ export const MediaDetail: React.FC<{ item: MediaItem; onBack: () => void }> = ({
   useBack(onBack);
 
   // A media server's details, else what was scraped for the file.
-  const d = serverDetail ?? (scraped ? metaToDetail(scraped, rawItem.title) : null);
+  const d = serverDetail ?? (scraped ? metaToDetail(scraped, ownTitle(rawItem)) : null);
   const backdrop = useFullBackdrop(d?.backdropUrl || item.backdropUrl, scraped && !serverDetail ? metaKey(rawItem) : undefined);
   const poster = d?.posterUrl || item.posterUrl;
   const [logo, logoFailed] = useLogo(d?.logoUrl || item.logoUrl);

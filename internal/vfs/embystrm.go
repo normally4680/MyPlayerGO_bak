@@ -189,8 +189,9 @@ func mbPlaybackInfo(ctx context.Context, srv store.MountServer, s mbSession, ite
 // StrmTarget is where a .strm item plays from.
 type StrmTarget struct {
 	URL       string
-	UserAgent string // when the server asks for one
+	UserAgent string // when the server or .strm asks for one
 	Referrer  string
+	LocalPath bool // true when URL is a resolved local filesystem path
 }
 
 // ResolveStrm finds the address that plays the .strm item behind stream (a

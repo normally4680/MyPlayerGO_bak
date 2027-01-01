@@ -91,20 +91,22 @@ final class FileDetails {
     /// The path of a copy on this device; the app that has downloads sets it.
     static var localCopy: (API.MediaItem) -> String? = { _ in nil }
 
+    static func probe(_ i: API.MediaItem) async throws -> MediaDetails { try await MediaProbe.details(of: source(i)) }
+
     /// Opened as the player opens it: the copy on the phone first, else the
     /// bytes from Go.
-    static func probe(_ i: API.MediaItem) async throws -> MediaDetails {
+    static func source(_ i: API.MediaItem) async throws -> MediaSource {
         let isImage = i.path.lowercased().hasSuffix(".iso")
         var (server, path) = (i.serverId, i.playablePath)
         if let copy = localCopy(i) { (server, path) = ("local", copy) }
         if i.hasBlurayMenu, !isImage {
             let files = try await Backend.shared.hostDiscFiles(server, path: path)
             try Task.checkCancellation()
-            return try await MediaProbe.details(of: .discFolder(GoDiscFolder(server: server, files: files)))
+            return .discFolder(GoDiscFolder(server: server, files: files))
         }
-        guard path.contains("://") else { return try await MediaProbe.details(of: .file(URL(filePath: path))) }
+        guard path.contains("://") else { return .file(URL(filePath: path)) }
         let source = try await Task.detached(priority: .utility) { [server, path] in try GoByteSource.open(server: server, path: path) }.value
-        return try await MediaProbe.details(of: .bytes(source, name: MetaStore.fileName(path)))
+        return .bytes(source, name: MetaStore.fileName(path))
     }
 
     // MARK: Kept

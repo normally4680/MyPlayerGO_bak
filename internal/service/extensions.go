@@ -645,6 +645,9 @@ func (a *AppAPI) syncExtensions() bool {
 				e.Version, changed = v, true
 			}
 		}
+		if e.ID == store.VrExtensionID && (!e.Installed || e.Kind != "builtin") {
+			e.Installed, e.Kind, changed = true, "builtin", true
+		}
 		if a4k := installed[extEnhance]; e.ID == extEnhance && (e.Enhance == nil || e.Enhance.Anime4KInstalled != a4k) {
 			enhanceParts(e).Anime4KInstalled, changed = a4k, true
 		}
@@ -678,7 +681,7 @@ func (a *AppAPI) saveExtensions(exts []store.ExtensionItem) error {
 		seen[e.ID] = true
 	}
 	for _, e := range prev {
-		if extSources[e.ID].Dir != nil && !seen[e.ID] {
+		if (extSources[e.ID].Dir != nil || e.ID == store.VrExtensionID) && !seen[e.ID] {
 			exts = append(exts, e)
 		}
 	}
@@ -753,6 +756,7 @@ func (a *AppAPI) extensionsChanged() {
 	if a.mpv != nil {
 		a.mpv.RefreshHdr()
 	}
+	a.vrExtensionChanged()
 	a.emitExtensions()
 }
 

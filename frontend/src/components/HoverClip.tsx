@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { isStrmPath } from '../lib/strm';
 import { useApp } from '../context/AppStore';
 import { isLocalPath } from './menus';
 import type { MediaItem } from '../types/app';
@@ -20,7 +21,7 @@ export const HoverClip: React.FC<{ item?: MediaItem | null }> = ({ item }) => {
   const mode = settings.hoverPreview ?? '';
   const path = item ? playablePath(item) : '';
   const ok = Boolean(
-    isDesktop && gatewayBase && item && path && mode && item.isRealFile !== false && item.kind !== 'music' && item.kind !== 'image' && !(settings.blurAdult && `${item.posterUrl}${item.backdropUrl}`.includes('adult=1')) && !/\.iso$/i.test(path) && !item.hasBlurayMenu && (mode === 'all' || (isLocalPath(item.path, item.serverId) && !item.path.startsWith('\\\\'))),
+    isDesktop && gatewayBase && item && path && mode && item.isRealFile !== false && item.kind !== 'music' && item.kind !== 'image' && !(settings.blurAdult && `${item.posterUrl}${item.backdropUrl}`.includes('adult=1')) && !/\.iso$/i.test(path) && !isStrmPath(item.path) && !isStrmPath(path) && !item.hasBlurayMenu && (mode === 'all' || (isLocalPath(item.path, item.serverId) && !item.path.startsWith('\\\\'))),
   );
   const at = useRef<HTMLSpanElement>(null);
   const [on, setOn] = useState(false);

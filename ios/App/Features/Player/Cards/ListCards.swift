@@ -13,7 +13,7 @@ struct EpisodesCard: View {
             CardTitle(title: L(session.kind == .audio ? "pl.queue" : "pl.episodes"))
             CardShelf(wide: ui.isWideCard && !q.isPlain, items: Array(q.items.enumerated()).map { .init(index: $0.offset, value: $0.element) }, current: q.index) { i, on in
                 Button { guard !on else { return }; Haptics.select(); ui.closeCard(); session.play(fromQueue: i) } label: {
-                    if q.isPlain { PlainRow(item: i, isCurrent: on) } else { StillRow(wide: ui.isWideCard, title: i.listTitle,
+                    if q.isPlain { PlainRow(item: i, isCurrent: on) } else { StillRow(wide: ui.isWideCard, title: i.rawName ?? i.listTitle,
                              detail: i.listDetail,
                              isCurrent: on, progress: on ? 0 : i.progress) {
                         RemoteImage(i.posterUrl, icon: .film)
@@ -32,7 +32,7 @@ private struct PlainRow: View {
     var body: some View {
         HStack(spacing: 12) {
             if !item.posterUrl.isEmpty { RemoteImage(item.posterUrl, icon: .music).frame(width: 40, height: 40).clipShape(.rect(cornerRadius: 7, style: .continuous)) }
-            Text(verbatim: item.episodeLabel.isEmpty ? item.title : item.playerTitle).font(.system(.callout, weight: isCurrent ? .semibold : .regular)).foregroundStyle(.white).lineLimit(1)
+            Text(verbatim: item.rawName ?? (item.episodeLabel.isEmpty ? item.title : item.playerTitle)).font(.system(.callout, weight: isCurrent ? .semibold : .regular)).foregroundStyle(.white).lineLimit(1)
             Spacer(minLength: 8)
             if isCurrent { Icon(.audioLines, size: 18).foregroundStyle(.white) }
             else if item.durationSec > 0 { Text(verbatim: PlayerText.time(Double(item.durationSec))).font(.system(.footnote)).monospacedDigit().foregroundStyle(.white.opacity(0.62)) }

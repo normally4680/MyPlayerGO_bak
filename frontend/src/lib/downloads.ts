@@ -1,9 +1,10 @@
 import { useSyncExternalStore } from 'react';
 import { t } from '../i18n';
 import { getDesktopPlatform, isMyGoDesktop, onDesktopEvent } from './bridge';
-import { formatBytes } from './servers';
+import { formatBytes, isMediaServerProtocol } from './servers';
+import { isStrmPath } from './strm';
 import { INITIAL_MEDIA } from '../data/mockData';
-import type { MediaItem, MediaKind, MountServer, MSItem } from '../types/app';
+import type { MediaItem, MediaKind, MountServer, MSItem, MSSource } from '../types/app';
 
 /*
  * 下载: original files of remote sources (SMB, WebDAV, Jellyfin, Emby) kept
@@ -63,6 +64,8 @@ export interface DownloadItem {
   filesDone?: number;
   /** A folder holding a Blu-ray: it plays as a disc. */
   disc?: boolean;
+  /** Which of a media server's files of this item it is (versionOf). */
+  version?: string;
 }
 
 /** A video inside a finished folder download; path is its remote address (playing it uses the local file). */
@@ -195,10 +198,22 @@ export interface DownloadKey {
   serverId: string;
   path?: string;
   remoteId?: string;
+  /** Which of the item's files (versionOf), where a page has one picked. */
+  version?: string;
 }
 
-export function sameDownload(d: { serverId: string; path?: string; remoteId?: string }, k: DownloadKey): boolean {
+/** Which of a media server's files a stream address plays, '' when it doesn't say (Go: vfs.VersionOf). */
+export function versionOf(streamUrl?: string): string {
+  const part = /\/library\/parts\/([^/?]+)/.exec(streamUrl ?? '');
+  if (part) return `part:${part[1]}`;
+  if (!/\/Videos\/[^/]+\/stream/i.test(streamUrl ?? '')) return '';
+  const id = /[?&]MediaSourceId=([^&]*)/.exec(streamUrl ?? '');
+  return id ? decodeURIComponent(id[1]) : '';
+}
+
+export function sameDownload(d: { serverId: string; path?: string; remoteId?: string; version?: string }, k: DownloadKey): boolean {
   if (d.serverId !== k.serverId) return false;
+  if (k.version && d.version && k.version !== d.version) return false;
   if (k.remoteId && d.remoteId) return d.remoteId === k.remoteId;
   return Boolean(k.path) && d.path === k.path;
 }
@@ -228,7 +243,7 @@ function onThisPC(p: string, serverId?: string): boolean {
 export function canDownload(k: DownloadKey | null | undefined, servers: MountServer[]): boolean {
   if (!k || !k.serverId || k.serverId === 'local' || onThisPC(k.path || '', k.serverId)) return false;
   const srv = servers.find((s) => s.id === k.serverId);
-  return Boolean(srv && DOWNLOAD_PROTOCOLS.has(srv.protocol));
+  return Boolean(srv && DOWNLOAD_PROTOCOLS.has(srv.protocol) && (isMediaServerProtocol(srv.protocol) || !isStrmPath(k.path)));
 }
 
 export function requestFromItem(item: MediaItem): DownloadRequest {
@@ -253,7 +268,7 @@ export function requestFromItem(item: MediaItem): DownloadRequest {
 }
 
 /** A media server's playable item (a film or an episode): the server's id is its remoteId. */
-export function requestFromMS(item: MSItem): DownloadRequest | null {
+export function requestFromMS(item: MSItem, source?: MSSource): DownloadRequest | null {
   const m = item.media;
   if (!m) return null;
   const ep = item.type === 'Episode';
@@ -268,11 +283,13 @@ export function requestFromMS(item: MSItem): DownloadRequest | null {
     posterUrl: m.posterUrl || item.posterUrl || undefined,
     backdropUrl: item.thumbUrl || item.backdropUrl || m.backdropUrl || undefined,
     durationSec: item.runtimeSec || m.durationSec || undefined,
+    // The version picked on the page; its file is another one.
+    ...(source?.streamUrl ? { streamUrl: source.streamUrl, sizeBytes: source.size || undefined } : {}),
   };
 }
 
-export function msKey(item: MSItem): DownloadKey {
-  return { serverId: item.serverId, path: item.media?.path, remoteId: item.id };
+export function msKey(item: MSItem, source?: MSSource): DownloadKey {
+  return { serverId: item.serverId, path: item.media?.path, remoteId: item.id, version: versionOf(source?.streamUrl) || undefined };
 }
 
 export function requestForFolder(serverId: string, path: string, name: string): DownloadRequest {

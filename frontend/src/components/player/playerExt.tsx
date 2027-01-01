@@ -20,6 +20,7 @@ export const HDR_ID = 'ext-hdr-falsecolor';
 export const SUBTRANS_ID = 'ext-subtitle-translate';
 export const SUBSYNC_ID = 'ext-subtitle-sync';
 export const SPEECH_ID = 'ext-speech-subtitles';
+export const VR_ID = 'ext-vr-player';
 
 /** An extension's download size, wherever it is shown ('' when not known). */
 export const extSize = (e?: ExtensionItem) => (e?.sizeBytes ? formatBytes(e.sizeBytes) : extSizeLabel(e?.size ?? ''));

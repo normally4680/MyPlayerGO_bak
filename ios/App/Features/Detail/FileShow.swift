@@ -62,7 +62,8 @@ struct FileShowScreen: View {
             DetailMenu {
                 MatchMenu(files: all, request: $match)
                 Section {
-                    if all.first.map(model.canDownload) == true { Button { model.download(all.map(MetaStore.shared.dressed)) } label: { Label(L("common.download"), icon: .download) } }
+                    let files = model.downloadable(all)
+                    if !files.isEmpty { Button { model.download(files.map(MetaStore.shared.dressed)) } label: { Label(L("common.download"), icon: .download) } }
                     if let r = all.first?.folderRoute { Button { router.push(r) } label: { Label(L("menus.openFolder"), icon: .folderOpen) } }
                 }
             }

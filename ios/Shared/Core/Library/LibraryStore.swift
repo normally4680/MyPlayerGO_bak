@@ -33,14 +33,27 @@ final class LibraryStore {
     @ObservationIgnored private var regrouping: Task<Void, Never>?
     @ObservationIgnored private var scanned = ""
     @ObservationIgnored private var scannedAt = Date.distantPast
-    @ObservationIgnored private let backend = Backend.shared
+    /// Grows with every change of account: what was asked for before is another's.
+    @ObservationIgnored private var era = 0
+    @ObservationIgnored private let calls: Calls
 
-    init() {
+    /// What is asked of the backend; the tests have their own.
+    struct Calls {
+        var cached: () async throws -> [API.MediaItem] = { try await Backend.shared.getCachedLibrary() }
+        var metas: () async throws -> [API.SearchMeta] = { try await Backend.shared.searchMetaAll() }
+        var scan: (_ byUser: Bool) async throws -> [API.MediaItem] = { try await $0 ? Backend.shared.rescanAllSources() : Backend.shared.scanAllSources() }
+        var state: () async throws -> API.BackendStatePayload = { try await Backend.shared.getState() }
+    }
+
+    init(calls: Calls = Calls(), listens: Bool = true) {
+        self.calls = calls
+        guard listens else { return }
         Task { [weak self] in
             for await c in Backend.shared.events(API.Events.meta) { self?.matched(c) }
         }
         Task { [weak self] in
-            for await _ in Backend.shared.events(API.Events.accountSwitched) { self?.forget() }
+            // The model may hear of it later than this.
+            for await s in Backend.shared.events(API.Events.accountSwitched) { AppModel.shared.receive(s); self?.forget() }
         }
         Task { [weak self] in
             // A server is back.
@@ -51,8 +64,11 @@ final class LibraryStore {
         }
     }
 
-    private func forget() {
-        items = []; shelves = []; matches = [:]; works = [:]; workOf = [:]; hasLoaded = false; scanned = ""; failures = [:]
+    /// The library of another account.
+    func forget() {
+        era += 1
+        isScanning = false
+        items = []; shelves = []; matches = [:]; works = [:]; workOf = [:]; hasLoaded = false; scanned = ""; scannedAt = .distantPast; failures = [:]
         Task { await load() }
     }
 
@@ -66,15 +82,18 @@ final class LibraryStore {
 
     /// What was known last time at once, then what is there now.
     func load() async {
+        let mine = era
         if !hasLoaded {
-            async let cached = try? backend.getCachedLibrary()
-            async let metas = try? backend.searchMetaAll()
+            async let cached = try? calls.cached()
+            async let metas = try? calls.metas()
             let (c, m) = await (cached ?? [], metas ?? [])
+            guard mine == era else { return }
             for x in m { matches[x.key] = Match(x) }
             // The backend's list forgets a server that was away.
             let own = Self.kept()
             if items.isEmpty, !c.isEmpty || !own.isEmpty { items = files(Self.joined(c, keeping: own, of: Set(own.map(\.serverId)).subtracting(c.map(\.serverId)), servers: AppModel.shared.servers)) }
             await regroup()
+            guard mine == era else { return }
             hasLoaded = true
         }
         // New files show without being asked for; a server that was away is tried sooner.
@@ -87,9 +106,11 @@ final class LibraryStore {
         while byUser, isScanning, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(100)) }
         guard !isScanning else { return }
         isScanning = true
-        defer { isScanning = false }
+        let mine = era, account = AppModel.shared.activeProfileId
+        defer { if mine == era { isScanning = false } }
         scanned = sources
-        guard let all = try? await (byUser ? backend.rescanAllSources() : backend.scanAllSources()), let state = try? await backend.getState() else { return }
+        // A slow server answers when somebody else may be here: what it has isn't theirs.
+        guard let all = try? await calls.scan(byUser), let state = try? await calls.state(), mine == era, state.activeProfileId == account else { return }
         scannedAt = .now
         let away = state.servers.filter { !$0.isMediaServer && !$0.libraryPaths.isEmpty && $0.status == "error" }
         let said = Dictionary(away.map { ($0.id, $0.lastError.withoutTrace) }, uniquingKeysWith: { a, _ in a })
@@ -160,7 +181,7 @@ final class LibraryStore {
     private struct Source: Hashable { var server: String, shortcut: String, path: String }
 
     private func regroup() async {
-        let model = AppModel.shared
+        let model = AppModel.shared, mine = era
         let (items, matches) = (items, matches)
         let names = Dictionary(model.shortcuts.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
         let servers = Dictionary(model.servers.map { ($0.id, $0.displayName) }, uniquingKeysWith: { a, _ in a })
@@ -179,6 +200,7 @@ final class LibraryStore {
             }
             return (shelves, order.count == 1 ? shelves[0].works : Works.group(items, matches: matches))
         }.value
+        guard mine == era else { return }
         works = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         workOf = [:]
         for w in all { for f in w.files { workOf[Works.fileKey(f)] = w.id } }

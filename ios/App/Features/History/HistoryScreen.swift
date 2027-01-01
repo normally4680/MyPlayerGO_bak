@@ -79,7 +79,7 @@ private struct HistoryRow: View {
         let h = HistoryLook(entry)
         Button { h.raw.isAudio ? h.play(session) : h.open(router) } label: {
             HStack(spacing: 14) {
-                Artwork(image: h.image, shape: .thumb, icon: h.raw.isAudio ? .music : .film, progress: h.isDone ? 0 : h.progress, watched: h.isDone, radius: Radius.thumb).frame(width: type.isAccessibilitySize ? 84 : 112)
+                Artwork(image: h.image, shape: .thumb, icon: h.raw.isAudio ? .music : .film, progress: h.isDone ? 0 : h.progress, watched: h.isDone, radius: Radius.thumb, others: h.others, more: entry.showPictures).frame(width: type.isAccessibilitySize ? 84 : 112)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(verbatim: h.title).font(.system(.subheadline, weight: .medium)).foregroundStyle(.ink1).lineLimit(2)
                     if !h.episode.isEmpty { Text(verbatim: h.episode).font(.footnote).foregroundStyle(.ink2).lineLimit(1) }
@@ -101,6 +101,7 @@ private struct HistoryRow: View {
             }
         }
         .contextMenu { HistoryMenu(look: h, remove: remove) }
+        .filmFrame(h.raw, progress: h.progress, seconds: entry.durationSec, isWanted: h.wantsFrame)
     }
 }
 

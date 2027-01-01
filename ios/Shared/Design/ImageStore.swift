@@ -22,9 +22,12 @@ nonisolated final class ImageStore: Sendable {
     private nonisolated(unsafe) let memory = NSCache<NSString, Entry>()
     private nonisolated(unsafe) let tones = NSCache<NSString, UIColor>()
     private let flights = Mutex<[String: Flight]>([:])
+    /// Where the picture of an address was that has none itself.
+    private let found = Mutex<[String: String]>([:])
     private let copies = Gate(4)
     private let session: URLSession
-    private let folder: URL
+    /// Emptied and kept small with all that lies in it.
+    let folder: URL
     private static let diskLimit = 400 << 20
 
     init() {
@@ -48,7 +51,24 @@ nonisolated final class ImageStore: Sendable {
     }
 
     /// What is in memory now, at any size.
-    func cached(_ address: String) -> Entry? { memory.object(forKey: Self.key(address) as NSString) }
+    func cached(_ address: String) -> Entry? { memory.object(forKey: Self.key(found.withLock { $0[address] } ?? address) as NSString) }
+
+    /// The first of several places that has a picture; `more` is asked when
+    /// none does. The place is remembered: the empty ones aren't asked again.
+    func load(_ address: String, or others: [String], more: (@MainActor @Sendable () async -> [String])? = nil, pixels: Int) async -> Entry? {
+        if let there = found.withLock({ $0[address] }), let e = await load(there, pixels: pixels) { return e }
+        func first(of all: [String]) async -> Entry? {
+            for a in all where !Task.isCancelled {
+                guard let e = await load(a, pixels: pixels) else { continue }
+                if a != address { found.withLock { $0[address] = a } }
+                return e
+            }
+            return nil
+        }
+        if let e = await first(of: [address] + others) { return e }
+        guard let more, !Task.isCancelled else { return nil }
+        return await first(of: more())
+    }
 
     /// The picture for a view whose longer side has `pixels`. Nil when there
     /// is none or the task was cancelled.
@@ -241,14 +261,17 @@ struct RemoteImage: View {
     /// One of quite another shape than its place isn't cut in two: it stands
     /// whole, on itself out of focus.
     var adapts = false
+    /// Where else it may lie, and who knows of more places.
+    var others: [String] = []
+    var more: (@MainActor @Sendable () async -> [String])?
 
     @State private var shown: (address: String, image: UIImage)?
     @State private var pixels = 0
     @Environment(\.displayScale) private var scale
     @Environment(\.liftsVeil) private var liftsVeil
 
-    init(_ address: String?, icon: IconName = .film, mode: ContentMode = .fill, placeholder: Bool = true, alignment: Alignment = .center, adapts: Bool = false) {
-        self.adapts = adapts
+    init(_ address: String?, icon: IconName = .film, mode: ContentMode = .fill, placeholder: Bool = true, alignment: Alignment = .center, adapts: Bool = false, others: [String] = [], more: (@MainActor @Sendable () async -> [String])? = nil) {
+        self.adapts = adapts; self.others = others; self.more = more
         self.address = address ?? ""; self.icon = icon; self.mode = mode; self.placeholder = placeholder; self.alignment = alignment
     }
 
@@ -291,7 +314,7 @@ struct RemoteImage: View {
         .task(id: Request(address: address, pixels: pixels)) {
             guard !address.isEmpty, pixels > 0 else { return }
             let had = self.image != nil
-            guard let e = await ImageStore.shared.load(address, pixels: pixels), !Task.isCancelled else { return }
+            guard let e = await ImageStore.shared.load(address, or: others, more: more, pixels: pixels), !Task.isCancelled else { return }
             if had { shown = (address, e.image) } else { withMotion(.fade) { shown = (address, e.image) } }
         }
         .accessibilityHidden(true)

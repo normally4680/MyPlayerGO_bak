@@ -663,7 +663,7 @@ func TestCalendarManyMatches(t *testing.T) {
 		_ = os.WriteFile(filepath.Join(dir, "index.json"), b, 0o644)
 		a.meta().store = scrape.NewStore(dir)
 		addServers(a, store.MountServer{ID: "nas", Name: "NAS", Protocol: "SMB", Host: "127.0.0.1", Port: 1, Path: "anime"})
-		a.writeLibraryCache(lib, nil)
+		a.writeLibraryCache(a.store.AccountDir(), lib, nil)
 		c.save(filepath.Join(c.dir, "week.json"), calWeek{At: at("2026-12-28 04:00").UnixMilli(), Shows: shows})
 		took := func(what string, f func()) {
 			began := time.Now()
@@ -689,7 +689,7 @@ func TestCalendarManyMatches(t *testing.T) {
 		if have != 60 {
 			t.Errorf("%d to play", have)
 		}
-		for _, f := range []string{filepath.Join(c.dir, "week.json"), a.libraryCachePath()} {
+		for _, f := range []string{filepath.Join(c.dir, "week.json"), libraryCachePath(a.store.AccountDir())} {
 			fi, _ := os.Stat(f)
 			t.Logf("%s: %d bytes", filepath.Base(f), fi.Size())
 		}

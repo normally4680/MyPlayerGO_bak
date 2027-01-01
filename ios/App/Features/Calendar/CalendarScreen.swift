@@ -6,13 +6,14 @@ struct CalendarScreen: View {
     @State private var days = CalendarWeek.days()
     @State private var now = Date.now
     @AppStorage("calendar.mine") private var wantsMine = false
-    @Environment(Router.self) private var router
-    private let week = CalendarStore.shared
+    @Environment(AppModel.self) private var model
+    private let week = CalendarStore.shared, preferences = Preferences.shared
 
     private var isMine: Bool { wantsMine && week.isSignedIn }
+    private var hidden: [String] { model.settings.calendarHide }
 
     var body: some View {
-        let shown = isMine ? week.items.filter(\.watching) : week.items
+        let shown = week.shown(mine: isMine), byTime = preferences.calendarByTime
         let list = shown.filter { $0.weekday == day }, today = days.first { $0.id == day }
         ZStack {
             Color.canvas.ignoresSafeArea()
@@ -24,17 +25,16 @@ struct CalendarScreen: View {
                         if week.at == 0, week.items.isEmpty { GridSkeleton() } else {
                             DayPicks(items: CalendarWeek.picks(list))
                             if list.isEmpty { EmptyState(.calendar, L(isMine ? "calendar.emptyMine" : "calendar.empty")).padding(.top, 90) }
-                            ForEach(CalendarWeek.parts(list, isToday: today?.isToday == true, now: now)) { p in
+                            ForEach(CalendarWeek.parts(list, isToday: today?.isToday == true, byTime: byTime, now: now)) { p in
                                 VStack(alignment: .leading, spacing: 12) {
-                                    SectionTitle(p.id == "day" ? today?.long ?? "" : L("calendar." + p.id)).padding(.horizontal, Space.margin(.compact))
+                                    if !byTime { SectionTitle(p.id == "day" ? today?.long ?? "" : L("calendar." + p.id)).padding(.horizontal, Space.margin(.compact)) }
                                     PosterGrid(.poster, items: p.items) { AiringCard(item: $0) }
                                 }
                             }
-                            Text(L("calendar.data")).font(.caption).foregroundStyle(.ink4).padding(.horizontal, Space.margin(.compact))
                         }
                     }
                     .padding(.top, 14).padding(.bottom, 28)
-                    .id("\(day) \(isMine)").transition(.opacity)
+                    .id("\(day) \(isMine) \(byTime)").transition(.opacity)
                 }
                 .refreshable { await week.refresh() }
                 .transition(.opacity)
@@ -42,18 +42,29 @@ struct CalendarScreen: View {
         }
         .motion(.fade, value: day)
         .motion(.fade, value: isMine)
+        .motion(.fade, value: byTime)
+        .motion(.layout, value: hidden)
         .motion(.fade, value: week.items.isEmpty)
         .safeAreaBar(edge: .top, spacing: 0) { DayStrip(days: days, items: shown, day: $day) }
         .navigationTitle(today?.month ?? L("nav.calendar"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if week.isSignedIn {
-                ToolbarItem(placement: .primaryAction) {
-                    Menu {
-                        Picker(L("nav.calendar"), selection: $wantsMine) { Text(L("calendar.all")).tag(false); Text(L("calendar.watching")).tag(true) }
-                    } label: { Label(L(isMine ? "calendar.watching" : "calendar.all"), icon: .filter, style: isMine ? .solid : .line) }
-                    .accessibilityIdentifier("calendar.filter")
-                }
+            ToolbarItem(placement: .primaryAction) {
+                Menu {
+                    if week.isSignedIn { MenuChoice(L("nav.calendar"), $wantsMine, [(false, L("calendar.all")), (true, L("calendar.watching"))]) }
+                    // What one watches shows wherever it is from.
+                    if !isMine {
+                        Section(L("calendar.range")) {
+                            ForEach(CalendarWeek.regions, id: \.self) { r in
+                                MenuOption(L("calendar.region." + r), isOn: !hidden.contains(r)) { model.settings.calendarHide = CalendarWeek.toggled(r, in: hidden) }
+                                    .disabled(CalendarWeek.isLast(r, in: hidden)).menuActionDismissBehavior(.disabled)
+                            }
+                        }
+                    }
+                    MenuChoice(L("calendar.layout"), Binding { byTime } set: { preferences.calendarByTime = $0 }, [(false, L("calendar.inParts")), (true, L("calendar.byTime"))])
+                    // The regions don't change the icon: another one would close the menu, which stays open for the next.
+                } label: { Label(L("calendar.range"), icon: .filter, style: isMine ? .solid : .line) }
+                .accessibilityIdentifier("calendar.filter")
             }
         }
         .task { await week.load() }

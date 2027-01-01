@@ -250,12 +250,13 @@ export function buildLibrary(media: MediaItem[], metas: Map<string, SMeta>, show
   for (const group of versions.values()) {
     group.sort((a, b) => rank(b.item) - rank(a.item));
     const { item, meta: m } = group[0];
-    const shown = (showScraped && m?.title) || item.title;
+    // 显示刮削后的片名 off: files go by their whole name, a media server's items by their title.
+    const shown = showScraped ? m?.title || item.title : item.kind === 'music' || item.remoteId || !item.isRealFile ? item.title : baseName(item.path);
     const facts = factsOfItem(item);
     const music = item.kind === 'music';
     const year = m?.year || item.year || 0;
     if (m) addPeople(m, shown);
-    const orig = m?.originalTitle && m.originalTitle !== shown ? m.originalTitle : item.originalTitle && item.originalTitle !== shown ? item.originalTitle : '';
+    const orig = m?.originalTitle && m.originalTitle !== shown ? m.originalTitle : showScraped && item.originalTitle && item.originalTitle !== shown ? item.originalTitle : '';
     const others: FieldInput[] = group.slice(1).map((g) => ({ text: baseName(g.item.path), w: 0.3, fuzzy: true }));
     docs.push({
       prep: prepare({

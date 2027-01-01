@@ -417,7 +417,7 @@ func (a *AppAPI) imageThumbURL(serverID, p string) string {
 // doesn't allow taking one.
 func (a *AppAPI) frameThumbURL(serverID, p string) string {
 	switch mode := a.store.Snapshot().Settings.FrameThumbs; {
-	case a.gateway == nil, mode == "off", mode != "on" && !onThisPC(p):
+	case a.gateway == nil, vfs.IsStrmFile(p), mode == "off", mode != "on" && !onThisPC(p):
 		return ""
 	}
 	return a.gateway.BaseURL + "/thumb/frame?server=" + url.QueryEscape(serverID) + "&path=" + url.QueryEscape(p)

@@ -264,6 +264,9 @@ func (c *Controller) EnhanceShaders() []string {
 }
 
 func (c *Controller) anime4kPaths(e Enhance) []string {
+	if c.VrEnabled() {
+		return nil
+	}
 	names := anime4kChain(e.Anime4K, e.Anime4KHQ)
 	if len(names) == 0 {
 		return nil

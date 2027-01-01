@@ -92,38 +92,61 @@ export const MatchSheet: React.FC = () => {
       });
   };
 
-  // A new file: start from what its name says, with the candidates automatic matching saw.
+  // A new file: its name fills the boxes at once, then come the candidates
+  // automatic matching saw. A search started meanwhile (another source, the
+  // button) keeps its own results, but never the last file's title.
   useEffect(() => {
-    if (!item) return;
+    if (!item) return undefined;
     const my = ++seq.current;
+    let here = true;
+    let filled = { query: '', year: '', kind: '' as Kind };
+    const fill = (g: MetaGuess) => {
+      const last = filled;
+      const next = { query: guessQuery(g) || item.title, year: g.year ? String(g.year) : '', kind: (g.kindSure ? (g.kind === 'tv' ? 'tv' : 'movie') : '') as Kind };
+      filled = next;
+      setGuess(g);
+      // What the user has typed or picked by now stays.
+      setQuery((q) => (q === last.query ? next.query : q));
+      setYear((y) => (y === last.year ? next.year : y));
+      setKind((k) => (k === last.kind ? next.kind : k));
+    };
     setStep(matchPickerWantsCustom() ? 'custom' : 'search');
     setPicked(null);
+    setGuess(null);
+    setQuery('');
+    setYear('');
+    setKind('');
     setResults([]);
     setError('');
     setSearched(false);
     setSource('');
     setBusy(true);
+    let suggested = false;
+    void desktopBridge
+      .metaGuess(name)
+      .then((g) => here && !suggested && fill(g))
+      .catch(() => {});
     void desktopBridge
       .metaSuggest(metaKey(item), name)
       .then((s) => {
-        if (my !== seq.current) return;
-        const g = s.guess;
-        setGuess(g);
-        setQuery(guessQuery(g) || item.title);
-        setYear(g.year ? String(g.year) : '');
-        setKind(g.kindSure ? (g.kind === 'tv' ? 'tv' : 'movie') : '');
-        setResults(s.candidates);
+        if (!here) return;
+        suggested = true;
+        fill(s.guess);
+        if (my === seq.current) setResults(s.candidates);
       })
       .catch((e) => {
-        if (my !== seq.current) return;
-        setQuery(item.title);
-        setError(errorMessage(e));
+        if (!here) return;
+        setQuery((q) => q || item.title);
+        if (my === seq.current) setError(errorMessage(e));
       })
       .finally(() => {
         if (my !== seq.current) return;
         setBusy(false);
         setSearched(true);
       });
+    return () => {
+      here = false;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item]);
 

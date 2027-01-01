@@ -20,12 +20,18 @@ import (
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/i18n"
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/mediainfo"
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/mpv"
+	"github.com/WhiteBr1ck/MyPlayerGO/internal/vfs"
 )
 
 // probeWithMediaInfo reads target with the bundled MediaInfo. ok is false
 // when MediaInfo is missing or couldn't read it (the caller then probes
 // with mpv).
 func (a *AppAPI) probeWithMediaInfo(req mpv.PlayRequest, target, name string) (mpv.ProbeResult, bool) {
+	// MediaInfo CLI supports a custom User-Agent but not Referer.
+	// Go straight to mpv rather than making an unauthenticated first request.
+	if req.Referrer != "" {
+		return mpv.ProbeResult{}, false
+	}
 	exe := mediainfo.Locate(a.store.PortableRoot)
 	if exe == "" || os.Getenv("MPG_NO_MEDIAINFO") != "" { // the env var tests the mpv fallback
 		return mpv.ProbeResult{}, false
@@ -40,9 +46,9 @@ func (a *AppAPI) probeWithMediaInfo(req mpv.PlayRequest, target, name string) (m
 	// A transport stream's headers don't say enough (a TrueHD stream's
 	// Atmos, Dolby Vision): only other network files may take the quick read.
 	if strings.Contains(src, "://") && !transportStream.MatchString(unescaped(src)) {
-		f, err = mediainfo.RunBudget(context.Background(), exe, src, 3*time.Second, 45*time.Second)
+		f, err = mediainfo.RunBudget(context.Background(), exe, src, req.UserAgent, 3*time.Second, 45*time.Second)
 	} else {
-		f, err = mediainfo.Run(context.Background(), exe, src, 45*time.Second)
+		f, err = mediainfo.Run(context.Background(), exe, src, req.UserAgent, 45*time.Second)
 	}
 	if err != nil {
 		log.Printf("mediainfo: %v (after %s); falling back to the mpv probe", err, time.Since(t0).Round(time.Millisecond))
@@ -123,6 +129,11 @@ func (a *AppAPI) PlayerFileRates() (FileRates, error) {
 	req := a.mpv.CurrentRequest()
 	exe := mediainfo.Locate(a.store.PortableRoot)
 	src := mediaInfoSource(req.Path)
+	// Avoid reopening a protected stream without its Referer. The playing
+	// demuxer may already know the declared rates, including individual tracks.
+	if !req.Live && req.Referrer != "" && vfs.IsStrmFile(req.DisplayPath) {
+		return demuxRates(a.mpv.Snapshot().Tracks), nil
+	}
 	if req.Live || req.Path == "" || src == "" || exe == "" {
 		return FileRates{}, errRatesUnread
 	}
@@ -138,7 +149,7 @@ func (a *AppAPI) PlayerFileRates() (FileRates, error) {
 			}
 		}
 	}
-	f, err := mediainfo.Run(context.Background(), exe, src, 30*time.Second, "--ParseSpeed=0")
+	f, err := mediainfo.Run(context.Background(), exe, src, req.UserAgent, 30*time.Second, "--ParseSpeed=0")
 	if err != nil {
 		log.Printf("mediainfo: bit rates: %v", err)
 		return FileRates{}, errRatesUnread
@@ -154,6 +165,24 @@ func buffered(s mpv.LiveSnapshot) bool {
 		return false
 	}
 	return s.CacheEnd-s.TimePos >= 10 || s.Duration > 0 && s.CacheEnd >= s.Duration-1
+}
+
+func demuxRates(tracks []mpv.TrackInfo) FileRates {
+	r := FileRates{Audio: []float64{}}
+	for _, t := range tracks {
+		if t.External {
+			continue
+		}
+		switch t.Type {
+		case "video":
+			if t.Selected {
+				r.Video = t.DemuxBitrate
+			}
+		case "audio":
+			r.Audio = append(r.Audio, t.DemuxBitrate)
+		}
+	}
+	return r
 }
 
 func ratesOf(f *mediainfo.File) FileRates {

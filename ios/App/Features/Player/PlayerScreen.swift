@@ -203,8 +203,7 @@ private struct PlayerContent: View {
             // moving them in turn was a layout without an end (closing the phone).
             PlayerControls(ui: ui, metrics: metrics).disabled(ui.isPinching).playerHidden(ui.presence == 0)
                 .frame(width: metrics.size.width, height: metrics.size.height)
-            // On the play button while that shows.
-            WaitingRing(ui: ui)
+            WaitingRing(ui: ui, metrics: metrics)
             Group {
                 SkipPill(ui: ui, metrics: metrics)
                 TicketOffer(ui: ui, metrics: metrics)

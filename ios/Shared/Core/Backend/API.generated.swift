@@ -985,6 +985,7 @@ nonisolated extension API {
         var reqParallel: Int = 0
         var rescan: String = ""
         var needsLogin: Bool = false
+        var syncKey: String = ""
 
         init() {}
 
@@ -1021,6 +1022,7 @@ nonisolated extension API {
             self.reqParallel = try from.decodeIfPresent(Int.self, forKey: .reqParallel) ?? 0
             self.rescan = try from.decodeIfPresent(String.self, forKey: .rescan) ?? ""
             self.needsLogin = try from.decodeIfPresent(Bool.self, forKey: .needsLogin) ?? false
+            self.syncKey = try from.decodeIfPresent(String.self, forKey: .syncKey) ?? ""
         }
     }
 
@@ -1067,6 +1069,24 @@ nonisolated extension API {
             self.channelId = try from.decodeIfPresent(String.self, forKey: .channelId) ?? ""
             self.userAgent = try from.decodeIfPresent(String.self, forKey: .userAgent) ?? ""
             self.referrer = try from.decodeIfPresent(String.self, forKey: .referrer) ?? ""
+        }
+    }
+
+    /// service.HostUpdate
+    struct HostUpdate: Codable, Hashable, Sendable {
+        var version: String = ""
+        var notes: String = ""
+        var pageUrl: String = ""
+        var published: Int = 0
+
+        init() {}
+
+        init(from decoder: Decoder) throws {
+            let from = try decoder.container(keyedBy: CodingKeys.self)
+            self.version = try from.decodeIfPresent(String.self, forKey: .version) ?? ""
+            self.notes = try from.decodeIfPresent(String.self, forKey: .notes) ?? ""
+            self.pageUrl = try from.decodeIfPresent(String.self, forKey: .pageUrl) ?? ""
+            self.published = try from.decodeIfPresent(Int.self, forKey: .published) ?? 0
         }
     }
 
@@ -1214,6 +1234,7 @@ nonisolated extension API {
         var doviProfile: Int = 0
         var doviEl: String = ""
         var doviElDisabled: Bool = false
+        var dolbyMapped: Bool = false
         var hwdecCurrent: String = ""
         var buffering: Bool = false
         var cacheEnd: Double = 0
@@ -1301,6 +1322,7 @@ nonisolated extension API {
             self.doviProfile = try from.decodeIfPresent(Int.self, forKey: .doviProfile) ?? 0
             self.doviEl = try from.decodeIfPresent(String.self, forKey: .doviEl) ?? ""
             self.doviElDisabled = try from.decodeIfPresent(Bool.self, forKey: .doviElDisabled) ?? false
+            self.dolbyMapped = try from.decodeIfPresent(Bool.self, forKey: .dolbyMapped) ?? false
             self.hwdecCurrent = try from.decodeIfPresent(String.self, forKey: .hwdecCurrent) ?? ""
             self.buffering = try from.decodeIfPresent(Bool.self, forKey: .buffering) ?? false
             self.cacheEnd = try from.decodeIfPresent(Double.self, forKey: .cacheEnd) ?? 0
@@ -2358,6 +2380,7 @@ nonisolated extension API {
         var lyrics: Bool = false
         var musicStyle: String = ""
         var pictureDisplay: Bool = false
+        var fileNames: Bool = false
 
         init() {}
 
@@ -2379,6 +2402,7 @@ nonisolated extension API {
             self.lyrics = try from.decodeIfPresent(Bool.self, forKey: .lyrics) ?? false
             self.musicStyle = try from.decodeIfPresent(String.self, forKey: .musicStyle) ?? ""
             self.pictureDisplay = try from.decodeIfPresent(Bool.self, forKey: .pictureDisplay) ?? false
+            self.fileNames = try from.decodeIfPresent(Bool.self, forKey: .fileNames) ?? false
         }
     }
 
@@ -2655,6 +2679,7 @@ nonisolated extension API {
         var scrapeProviders: [String] = []
         var screenshotButton: Bool = false
         var hideHdrSplash: Bool = false
+        var keepDolbyVision: Bool = false
         var fullscreenHideChrome: String = ""
         var ticketPromptOff: Bool = false
         var skipAutoIntro: Bool = false
@@ -2785,6 +2810,7 @@ nonisolated extension API {
             self.scrapeProviders = try from.decodeIfPresent([String].self, forKey: .scrapeProviders) ?? []
             self.screenshotButton = try from.decodeIfPresent(Bool.self, forKey: .screenshotButton) ?? false
             self.hideHdrSplash = try from.decodeIfPresent(Bool.self, forKey: .hideHdrSplash) ?? false
+            self.keepDolbyVision = try from.decodeIfPresent(Bool.self, forKey: .keepDolbyVision) ?? false
             self.fullscreenHideChrome = try from.decodeIfPresent(String.self, forKey: .fullscreenHideChrome) ?? ""
             self.ticketPromptOff = try from.decodeIfPresent(Bool.self, forKey: .ticketPromptOff) ?? false
             self.skipAutoIntro = try from.decodeIfPresent(Bool.self, forKey: .skipAutoIntro) ?? false
@@ -3876,6 +3902,7 @@ nonisolated extension API {
         var files: Int = 0
         var filesDone: Int = 0
         var disc: Bool = false
+        var version: String = ""
 
         init() {}
 
@@ -3907,6 +3934,7 @@ nonisolated extension API {
             self.files = try from.decodeIfPresent(Int.self, forKey: .files) ?? 0
             self.filesDone = try from.decodeIfPresent(Int.self, forKey: .filesDone) ?? 0
             self.disc = try from.decodeIfPresent(Bool.self, forKey: .disc) ?? false
+            self.version = try from.decodeIfPresent(String.self, forKey: .version) ?? ""
         }
     }
 
@@ -4831,6 +4859,10 @@ nonisolated extension Backend {
     /// names, only what changed). fast: only the clock moved.
     func hostState(_ patch: JSONValue, fast: Bool) async throws { try await run("HostState", [patch, fast]) }
 
+    /// HostUpdateLook looks for a published version of the iOS app newer than
+    /// current (检查更新). It only says so: whoever wants it signs and installs it.
+    @discardableResult func hostUpdateLook(_ current: String) async throws -> API.HostUpdate { try await call("HostUpdateLook", [current]) }
+
     /// HostVoid makes a HostPlay still at work give up: a channel was chosen.
     func hostVoid() async throws { try await run("HostVoid", []) }
 
@@ -5228,6 +5260,11 @@ nonisolated extension Backend {
     /// RescanAllSources is ScanAllSources for the user's own refresh: it also
     /// reads the servers whose folders aren't due yet (Rescan).
     @discardableResult func rescanAllSources() async throws -> [API.MediaItem] { try await call("RescanAllSources", []) }
+
+    /// RescanDueSources reads the servers again whose time has come (检查新影片)
+    /// while the app stays open. It returns the library as it is then, nil when no
+    /// server was read. What is playing keeps its server to itself.
+    @discardableResult func rescanDueSources() async throws -> [API.MediaItem] { try await call("RescanDueSources", []) }
 
     @discardableResult func rescanFontFolder(_ folderID: String) async throws -> API.FontFolder { try await call("RescanFontFolder", [folderID]) }
 

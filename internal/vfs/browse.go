@@ -75,6 +75,16 @@ func pathCrumbs(rootName, p string) []Crumb {
 
 // ListDir lists one folder of a server.
 func ListDir(srv store.MountServer, gatewayBase, p string) (Listing, error) {
+	return listDir(srv, gatewayBase, p, false)
+}
+
+// OpenDir is ListDir for the folder the user opens: it waits for nothing the
+// app reads by itself.
+func OpenDir(srv store.MountServer, gatewayBase, p string) (Listing, error) {
+	return listDir(srv, gatewayBase, p, true)
+}
+
+func listDir(srv store.MountServer, gatewayBase, p string, urgent bool) (Listing, error) {
 	if p == "" {
 		p = "/"
 	}
@@ -85,7 +95,7 @@ func ListDir(srv store.MountServer, gatewayBase, p string) (Listing, error) {
 	case "SMB":
 		entries, err = listSMB(srv, gatewayBase, p)
 	case "WebDAV":
-		entries, err = listWebDAV(srv, gatewayBase, p)
+		entries, err = listWebDAV(srv, gatewayBase, p, urgent)
 	case "Jellyfin", "Emby":
 		entries, crumbs, err = listMediaServer(srv, gatewayBase, p)
 	case "Plex":
@@ -225,10 +235,10 @@ func scanRoot(srv store.MountServer, gatewayBase, root string, limit int) ([]Med
 		case "SMB":
 			entries, err = listSMB(srv, gatewayBase, n.path)
 		case "WebDAV":
-			entries, err = listWebDAV(srv, gatewayBase, n.path)
+			entries, err = listWebDAV(srv, gatewayBase, n.path, false)
 			if refused(srv, err) {
 				time.Sleep(davPause)
-				entries, err = listWebDAV(srv, gatewayBase, n.path)
+				entries, err = listWebDAV(srv, gatewayBase, n.path, false)
 			}
 			if refusedNow++; !refused(srv, err) {
 				refusedNow = 0

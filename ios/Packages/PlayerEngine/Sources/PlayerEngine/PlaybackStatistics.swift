@@ -74,7 +74,7 @@ public struct PlaybackStatistics: Sendable, Equatable {
     public var droppedFrames: Int?
     /// Seconds ready to play.
     public var bufferSeconds: Double?
-    /// Megabits per second from the source.
+    /// Megabits per second from the source, as the mean of a few seconds.
     public var networkThroughput: Double?
     /// Bytes read from the source so far.
     public var bytesRead: Int64?

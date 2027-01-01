@@ -14,6 +14,7 @@ struct SubtitleSettings: View {
                 SettingsLink(L("player.subStyle.font"), value: style.fontFamily.isEmpty ? L("common.default") : style.fontFamily) { FontList(family: s.fontFamily) }.setting("player.subStyle.font")
                 SettingsSlider(L("player.subStyle.fontSize"), value: s.fontSize, in: 24...72) { "\($0)" }.setting("player.subStyle.fontSize")
                 SwatchRow(title: L("player.subStyle.color"), hex: s.textColor, colors: ["#BEBEBE", "#FFFFFF", "#FFE066", "#8FD3FF", "#A8E6A1"]).setting("player.subStyle.color")
+                SettingsSlider(L("player.subStyle.textOpacityAria"), value: Binding { style.textOpacity == 0 ? 100 : style.textOpacity } set: { model.subtitleStyle.textOpacity = $0 }, in: 20...100, step: 5) { "\($0)%" }.setting("player.subStyle.textOpacityAria")
                 SettingsToggle(L("player.subStyle.bold"), isOn: s.bold).setting("player.subStyle.bold")
                 SettingsToggle(L("player.subStyle.italic"), isOn: s.italic).setting("player.subStyle.italic")
             }

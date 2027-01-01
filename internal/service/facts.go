@@ -118,7 +118,7 @@ func (a *AppAPI) MediaFacts(serverID string, paths []string) map[string]vfs.Vide
 // sniffFile opens a file as the player would and reads its header; ok is
 // false when it couldn't be opened.
 func (a *AppAPI) sniffFile(serverID, p string) (vfs.VideoFacts, bool) {
-	if !vfs.IsVideoFile(p) {
+	if !vfs.IsVideoFile(p) || vfs.IsStrmFile(p) {
 		return vfs.VideoFacts{}, true
 	}
 	req, err := a.resolvePlayable(mpv.PlayRequest{Path: p, ServerID: serverID, ForceDirect: true})

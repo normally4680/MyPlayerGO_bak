@@ -37,6 +37,7 @@ type ipcLine struct {
 	ID        int64           `json:"id"`
 	Reason    string          `json:"reason"`
 	FileError string          `json:"file_error"`
+	EntryID   int64           `json:"playlist_entry_id"` // start-file, end-file
 	Args      []string        `json:"args"`
 	Prefix    string          `json:"prefix"` // log-message
 	Text      string          `json:"text"`

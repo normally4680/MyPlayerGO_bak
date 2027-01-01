@@ -72,6 +72,21 @@ export function useItemMenus() {
     ];
   };
 
+  /** 重新刮削 for a show: every episode of it. */
+  const rescrapeShow = (episodes: MediaItem[]): MenuEntry[] => {
+    if (!episodes.some(scrapable)) return [];
+    return [
+      {
+        label: t('menus.rescrape'),
+        icon: 'sync',
+        onSelect: () =>
+          void rescrapeItems(episodes)
+            .then((count) => showToast(t('menus.scrapingStarted', { count })))
+            .catch((e) => showToast(errorMessage(e))),
+      },
+    ];
+  };
+
   const scrapeFolder = (target: FolderTarget, force: boolean) => {
     showToast(t('menus.findingVideos'));
     desktopBridge
@@ -191,5 +206,8 @@ export function useItemMenus() {
     { label: t('menus.removeServer'), icon: 'trash', danger: true, onSelect: opts.onDelete },
   ];
 
-  return { media, picture, folder, filmFolder, server };
+  /** 重新刮削 for a show kept in a folder of its own. */
+  const rescrapeShowFolder = (target: FolderTarget): MenuEntry[] => (desktopBridge.isDesktop() ? [{ label: t('menus.rescrape'), icon: 'sync', onSelect: () => scrapeFolder(target, true) }] : []);
+
+  return { media, picture, folder, filmFolder, rescrapeShow, rescrapeShowFolder, server };
 }

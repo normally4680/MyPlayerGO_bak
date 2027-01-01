@@ -12,6 +12,9 @@ struct ContinueEntry: Identifiable, Hashable {
     var playedAt: Double
     /// Nothing of it was seen yet: the episode after the last one watched.
     var isNext = false
+
+    /// How long it is, from what is left of it.
+    var seconds: Double { left > 0 && progress < 1 ? Double(left) / (1 - progress) : 0 }
 }
 
 enum Continue {

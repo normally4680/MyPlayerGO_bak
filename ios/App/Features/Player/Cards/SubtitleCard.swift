@@ -56,8 +56,8 @@ private struct SubtitleMain: View {
     var body: some View {
         if wide {
             HStack(alignment: .top, spacing: 0) {
-                VStack(spacing: 0) { CardTitle(title: L("player.cards.subtitle")); SubtitleTracks(ui: ui).padding(.bottom, 12) }.frame(maxWidth: .infinity)
-                VStack(spacing: 0) { SubtitleAdjust(ui: ui).padding(.top, 16); CardLine(); links }.padding(.bottom, 10).frame(maxWidth: .infinity)
+                CardColumn { VStack(spacing: 0) { CardTitle(title: L("player.cards.subtitle")); SubtitleTracks(ui: ui).padding(.bottom, 12) } }
+                CardColumn { VStack(spacing: 0) { SubtitleAdjust(ui: ui).padding(.top, 16); CardLine(); links }.padding(.bottom, 10) }
             }
         } else {
             VStack(spacing: 0) {
@@ -150,6 +150,7 @@ private struct SubtitleStylePage: View {
                 }
             }
             .padding(.leading, 20).padding(.trailing, 14)
+            FlatSlider(title: L("player.subStyle.textOpacityAria"), value: Double(s.textOpacity == 0 ? 100 : s.textOpacity), range: 20...100, step: 5, text: { "\(Int($0))%" }) { model.subtitleStyle.textOpacity = Int($0) }
             CardToggle(title: L("player.subStyle.bold"), isOn: s.bold) { model.subtitleStyle.bold = $0 }
             CardToggle(title: L("player.subStyle.outline"), isOn: s.outline) { v in withMotion(.layout) { model.subtitleStyle.outline = v } }
             if s.outline, !s.background {

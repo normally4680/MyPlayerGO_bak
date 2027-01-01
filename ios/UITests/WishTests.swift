@@ -12,6 +12,11 @@ final class WishTests: XCTestCase {
         for _ in 0..<5 where !(b.exists && b.isHittable) { any(app, "player.picture").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap(); _ = b.waitForExistence(timeout: 2) }
         return b
     }
+    /// The ring: around the play button, which says so, or alone.
+    private func waits(_ app: XCUIApplication) -> Bool {
+        let play = app.buttons["player.play"]
+        return any(app, "player.waiting").exists || play.exists && ["正在载入", "Loading"].contains(play.value as? String ?? "")
+    }
     nonisolated private func lab(_ query: String) {
         let done = DispatchSemaphore(value: 0)
         URLSession.shared.dataTask(with: URL(string: "http://127.0.0.1:18700/fail?" + query)!) { _, _, _ in done.signal() }.resume()
@@ -20,10 +25,11 @@ final class WishTests: XCTestCase {
 
     /// Letting go of the line gives the buttons back at once, on a slow net too.
     func testScrubOnASlowNet() {
-        defer { lab("proto=webdav&mode=ok") }
+        // Also after a failure, which ends the test without its `defer`.
+        addTeardownBlock { self.lab("proto=webdav&mode=ok") }
         // Not faster than the film from the start, else all of it is here before the drag.
         lab("proto=webdav&mode=slow&kbps=70000")
-        let app = launch(["-player-demo", "-player-server", "WebDAV", "-player-file", "测试/HDR/Test Jellyfin 4K HEVC HDR10 50M.mp4", "-player-zh", "-player-glass", "-player-script", "speed"])
+        let app = launch(["-fresh", "-player-demo", "-player-server", "WebDAV", "-player-file", "测试/HDR/Test Jellyfin 4K HEVC HDR10 50M.mp4", "-player-zh", "-player-glass", "-player-script", "speed"])
         any(app, "player.picture").appear(40); sleep(2)
         lab("proto=webdav&mode=slow&kbps=4000")
         let line = controls(app, "player.scrubber")
@@ -32,7 +38,7 @@ final class WishTests: XCTestCase {
         XCTAssertTrue(app.buttons["player.back"].isHittable, "the buttons are gone after the drag")
         XCTAssertTrue(app.buttons["player.speed"].isHittable)
         sleep(1); snap("scrub-waits"); sleep(2); snap("scrub-waits-2")
-        XCTAssertFalse(app.buttons["player.play"].exists, "nothing waits: the film was here already")
+        XCTAssertTrue(waits(app), "nothing waits: the film was here already")
         lab("proto=webdav&mode=ok")
         sleep(6); XCTAssertTrue(controls(app, "player.play").waitForExistence(timeout: 15), "it doesn't go on"); snap("scrub-plays")
     }
@@ -44,7 +50,12 @@ final class WishTests: XCTestCase {
         let t = controls(app, "player.time"), was = t.label
         t.tap(); sleep(1); snap("time-total")
         XCTAssertNotEqual(any(app, "player.time").label, was)
-        XCTAssertFalse(app.buttons["player.play"].exists && app.buttons["player.play"].isHittable, "a button lies under the ring")
+        // The ring goes around the button, which says what happens once the film is there.
+        let play = controls(app, "player.play")
+        XCTAssertTrue(waits(app))
+        XCTAssertTrue(play.isHittable, "nothing to press while it waits")
+        XCTAssertEqual(play.label, "暂停"); play.pressed(); sleep(1); snap("ring-paused"); XCTAssertEqual(play.label, "播放")
+        XCTAssertFalse(waits(app), "a paused film waits for nothing")
     }
 
     func testGesturePage() {

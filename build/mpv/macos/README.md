@@ -3,6 +3,7 @@
 `build-libmpv.sh` builds pinned FFmpeg 9.1 (with Vulkan + `libplacebo` enabled), pinned `libbluray` 1.5.1 from source, and a patched `libmpv.2.dylib` (plus `mpv` CLI helper) linked against both for macOS arm64 with:
 
 - FFmpeg 9.1 built from source with `--enable-vulkan --enable-libplacebo` (plus VideoToolbox, AudioToolbox, dav1d, opus, vpx, svt-av1, x264, x265, mp3lame, vmaf, openssl, NEON — matching Homebrew's FFmpeg 9.1 config so a single FFmpeg copy serves both `libmpv` and `mpv`, enabling `vf=lavfi=[libplacebo=...]` for Dolby Vision Profile 5 scrub thumbnails via MoltenVK)
+- `libplacebo` 7.387.0 built from source with `build/mpv/patches/libplacebo/` (idle shaders cost no pass), with its own Vulkan headers: conda-forge's lack `VK_KHR_portability_subset`, which MoltenVK needs
 - `libbluray` 1.5.1 built from VideoLAN source (matching `libbluray-j2se-1.5.1.jar` and `libbluray-awt-j2se-1.5.1.jar`)
 - `vo=gpu-next` + `gpu-api=vulkan` + `gpu-context=macvk` (MoltenVK, HDR/EDR, compute shaders, VideoToolbox zero-copy hwdec)
 - `build/mpv/patches/0001-stream_bluray-open-discs-served-over-HTTP.patch`: HTTP Blu-ray disc support

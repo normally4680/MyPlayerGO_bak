@@ -241,10 +241,10 @@ func TestBangumi(t *testing.T) {
 		// Media servers: by the show's TMDB ID; not with the switch off.
 		ep := vfs.OutsideItem{Type: "Episode", Show: map[string]string{"tmdb": "209867"}, Season: 1, Episode: 29}
 		f.set(func() { f.seen, f.kind = map[int]bool{}, map[int]int{} })
-		a.bgmMarkServer(store.MountServer{}, ep, nil, true)
+		a.bgmMarkServer(a.bgmDir(), ep, nil, true)
 		told("a server's", "515759 is 3", "515759: [51575901] = 2")
 		a.BangumiServers(false)
-		a.bgmMarkServer(store.MountServer{}, ep, nil, false)
+		a.bgmMarkServer(a.bgmDir(), ep, nil, false)
 		told("switched off")
 
 		// Out of reach: later. The token ends: asked for again, nothing lost.

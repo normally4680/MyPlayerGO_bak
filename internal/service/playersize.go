@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo"
 
+	"github.com/WhiteBr1ck/MyPlayerGO/internal/mpv"
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/winx"
 )
 
@@ -103,23 +104,71 @@ func (a *AppAPI) PlayerSetSize(percent int) PlayerSizes {
 		sizeUnmaximize(s.w)
 	}
 	if s, ok := a.playerSizing(); ok {
+		k := float64(percent) / 100
 		if r, ok := s.at(percent); ok {
-			ps := a.playerShell()
-			ps.mu.Lock()
-			ps.sizing = true // the picture's shape changes: behind the curtain
-			ps.mu.Unlock()
-			sizeSetBounds(s.w, r)
-			// At 125 % or 175 % the bounds don't hit every pixel.
-			hw, hh := s.host.Size()
-			k := float64(percent) / 100
-			dx, dy := int(math.Round(s.fw*k))-int(hw), int(math.Round(s.fh*k))-int(hh)
-			if dx|dy != 0 && abs(dx) < 4 && abs(dy) < 4 {
-				mygo.RunOnMain(func() { winx.GrowWindow(s.w.NativeHandle(), dx, dy) })
-			}
-			ps.mu.Lock()
-			ps.sizing = false
-			ps.mu.Unlock()
+			a.resizePlayer(s, r, math.Round(s.fw*k), math.Round(s.fh*k))
 		}
 	}
 	return a.PlayerSizes()
+}
+
+// resizePlayer gives the window the bounds r, for a picture of w × h pixels.
+func (a *AppAPI) resizePlayer(s playerSizing, r mygo.Rectangle, w, h float64) {
+	ps := a.playerShell()
+	ps.mu.Lock()
+	ps.sizing = true // the picture's shape changes: behind the curtain
+	ps.mu.Unlock()
+	sizeSetBounds(s.w, r)
+	// At 125 % or 175 % the bounds don't hit every pixel.
+	hw, hh := s.host.Size()
+	dx, dy := int(w)-int(hw), int(h)-int(hh)
+	if dx|dy != 0 && abs(dx) < 4 && abs(dy) < 4 {
+		mygo.RunOnMain(func() { winx.GrowWindow(s.w.NativeHandle(), dx, dy) })
+	}
+	ps.mu.Lock()
+	ps.sizing = false
+	ps.mu.Unlock()
+}
+
+/* ---------- 影片大小: the window opens at the film's size ---------- */
+
+// filmFit is how many times the film's size the picture gets: once, or what
+// comes nearest to it that the screen and the smallest window allow. barsW and
+// barsH are what the window has around the picture, all in pixels.
+func filmFit(fw, fh, barsW, barsH, areaW, areaH, minW, minH float64) float64 {
+	least := max((minW-barsW)/fw, (minH-barsH)/fh)
+	most := min((areaW-barsW)/fw, (areaH-barsH)/fh)
+	return min(max(1, least), most)
+}
+
+// fitsFilm says the window takes the size of the film that is about to show.
+func (a *AppAPI) fitsFilm(s mpv.LiveSnapshot) bool {
+	return !s.Image && !s.Live && a.store.Snapshot().Settings.PlayerFilmSize
+}
+
+// showFitted shows the picture in a window of the film's size. A film of the
+// same size as the one before leaves the window as the user has it.
+func (a *AppAPI) showFitted(host *winx.VideoHost) {
+	ps := a.playerShell()
+	if s, ok := a.playerSizing(); ok && !s.w.IsMaximized() {
+		film := [2]int{int(s.fw), int(s.fh)}
+		ps.mu.Lock()
+		same := ps.sizedFor == film
+		ps.sizedFor = film
+		ps.mu.Unlock()
+		if !same {
+			barsW, barsH := float64(s.b.Width)*s.scale-s.hw, float64(s.b.Height)*s.scale-s.hh
+			k := filmFit(s.fw, s.fh, barsW, barsH, float64(s.area.Width)*s.scale, float64(s.area.Height)*s.scale, playerMinW*s.scale, playerMinH*s.scale)
+			w, h := math.Floor(s.fw*k), math.Floor(s.fh*k)
+			if r, ok := sizedWindow(s.b, s.area, s.scale, w-s.hw, h-s.hh); ok {
+				a.resizePlayer(s, r, w, h)
+			}
+		}
+	}
+	ps.mu.Lock()
+	show := ps.showVideo && ps.host == host
+	ps.mu.Unlock()
+	if show {
+		host.Show()
+	}
 }

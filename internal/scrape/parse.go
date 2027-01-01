@@ -3,6 +3,7 @@ package scrape
 import (
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -198,7 +199,8 @@ func ParseName(fileName string) Guess {
 		setYear(&g, m[1])
 		name = reParenYear.ReplaceAllString(name, " ")
 	}
-	if loc := reAnimeEp.FindStringSubmatchIndex(name); loc != nil {
+	// After an episode code the number belongs to the episode's title: "S02E09 - 4 Days Out".
+	if loc := reAnimeEp.FindStringSubmatchIndex(name); loc != nil && !hasEpisodeCode(name[:loc[0]]) {
 		if n, _ := strconv.Atoi(name[loc[2]:loc[3]]); n > 0 && !(n >= 1900 && n <= 2099) {
 			if g.Episode == 0 {
 				g.Episode = n
@@ -250,6 +252,11 @@ func ParseName(fileName string) Guess {
 	}
 	g.rate(raw, fps, bracket != "")
 	return g
+}
+
+// hasEpisodeCode: s carries a full code, "S02E09" or "2x09".
+func hasEpisodeCode(s string) bool {
+	return reSxEAny.MatchString(s) || slices.ContainsFunc(reSplit.Split(s, -1), reTokXxY.MatchString)
 }
 
 // titleAfterLead: s begins with a title, not only with numbering ("S01E02").

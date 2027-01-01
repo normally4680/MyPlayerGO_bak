@@ -26,6 +26,8 @@ final class Preferences {
     var tabBarMinimizes: Bool { didSet { store(tabBarMinimizes, "tabBarMinimizes") } }
     var minimizing: Minimizing { didSet { store(minimizing.rawValue, "minimizing") } }
     var startsPiPOnLeaving: Bool { didSet { store(startsPiPOnLeaving, "startsPiPOnLeaving") } }
+    /// 日历: a day in one grid by time, not in parts.
+    var calendarByTime: Bool { didSet { store(calendarByTime, "calendarByTime") } }
 
     /// 手势: all of them, and what each one does.
     var gestures: Bool { didSet { store(gestures, "gestures") } }
@@ -53,6 +55,7 @@ final class Preferences {
         tabBarMinimizes = defaults.object(forKey: "tabBarMinimizes") as? Bool ?? true
         minimizing = defaults.string(forKey: "minimizing").flatMap(Minimizing.init) ?? .pause
         startsPiPOnLeaving = defaults.bool(forKey: "startsPiPOnLeaving")
+        calendarByTime = defaults.bool(forKey: "calendarByTime")
         gestures = defaults.object(forKey: "gestures") as? Bool ?? true
         gesture = defaults.data(forKey: "gesture").flatMap { try? JSONDecoder().decode(Gestures.self, from: $0) } ?? Gestures()
         showsTotalTime = defaults.bool(forKey: "showsTotalTime")
@@ -70,6 +73,7 @@ final class Preferences {
         tabBarMinimizes = true
         minimizing = .pause
         startsPiPOnLeaving = false
+        calendarByTime = false
         gestures = true
         gesture = Gestures()
         showsTotalTime = false

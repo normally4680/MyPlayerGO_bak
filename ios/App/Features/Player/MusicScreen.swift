@@ -80,8 +80,8 @@ struct MusicScreen: View {
             // As large as that, or as there is room for.
             .frame(maxWidth: max(80, side), maxHeight: max(80, side)).layoutPriority(1)
             // Steps back while nothing plays.
-            .scaleEffect(ui.engine.wantsToPlay || Motion.isReduced ? 1 : 0.86)
-            .animation(Motion.isReduced ? nil : .spring(duration: 0.5, bounce: 0.28), value: ui.engine.wantsToPlay)
+            .scaleEffect(ui.session.wantsToPlay || Motion.isReduced ? 1 : 0.86)
+            .animation(Motion.isReduced ? nil : .spring(duration: 0.5, bounce: 0.28), value: ui.session.wantsToPlay)
             .animation(Motion.fade.animation, value: cover)
             .allowsHitTesting(false).accessibilityHidden(true)
     }
@@ -126,11 +126,11 @@ struct MusicScreen: View {
                 if ui.engine.currentPosition > 5 || session.queue.previous == nil { ui.jump(to: 0) } else { session.playPrevious() }
             }
             Spacer()
-            Button { Haptics.tap(); ui.engine.togglePlayPause() } label: {
-                ZStack { if ui.isWaiting { Spinner(size: 36).blurFade() } else { Icon(ui.engine.wantsToPlay ? .pause : .play, style: .solid, size: 40).blurFade() } }
+            Button { Haptics.tap(); ui.session.togglePlayPause() } label: {
+                ZStack { if ui.isWaiting { Spinner(size: 36).blurFade() } else { Icon(ui.session.wantsToPlay ? .pause : .play, style: .solid, size: 40).blurFade() } }
                     .foregroundStyle(.black).frame(width: 72, height: 72).background(.white, in: .circle)
             }
-            .buttonStyle(PressStyle(scale: 0.92)).accessibilityLabel(L(ui.engine.wantsToPlay ? "common.pause" : "common.play")).accessibilityIdentifier("player.play")
+            .buttonStyle(PressStyle(scale: 0.92)).accessibilityLabel(L(ui.session.wantsToPlay ? "common.pause" : "common.play")).accessibilityIdentifier("player.play")
             Spacer()
             skip(.skipForward, L("common.next"), session.queue.next != nil || session.repeats == .all) { session.playNext() }
             Spacer()

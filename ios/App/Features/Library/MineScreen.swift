@@ -150,7 +150,8 @@ struct HistoryCard: View {
     var body: some View {
         let h = HistoryLook(entry)
         MediaCard(.thumb, h.title, subtitle: [h.episode.split(separator: " ").first.map(String.init) ?? "", h.rest].filter { !$0.isEmpty }.joined(separator: "  "),
-                  artwork: Artwork(image: h.image, icon: h.raw.isAudio ? .music : .film, progress: h.isDone ? 0 : h.progress, watched: h.isDone, logo: h.logo), play: h.raw.isAudio ? nil : { h.play(session) }) { h.raw.isAudio ? h.play(session) : h.open(router) } menu: { HistoryMenu(look: h, remove: remove) }
+                  artwork: Artwork(image: h.image, icon: h.raw.isAudio ? .music : .film, progress: h.isDone ? 0 : h.progress, watched: h.isDone, logo: h.logo, others: h.others, more: entry.showPictures), play: h.raw.isAudio ? nil : { h.play(session) }) { h.raw.isAudio ? h.play(session) : h.open(router) } menu: { HistoryMenu(look: h, remove: remove) }
+            .filmFrame(h.raw, progress: h.progress, seconds: entry.durationSec, isWanted: h.wantsFrame)
     }
 }
 

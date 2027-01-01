@@ -71,21 +71,31 @@ func WindowDisplay(hwnd uintptr) *Display {
 	return nil
 }
 
+type monitorInfoEx struct { // MONITORINFOEXW
+	size          uint32
+	monitor, work [4]int32
+	flags         uint32
+	device        [32]uint16
+}
+
+func monitorInfo(hwnd uintptr) *monitorInfoEx {
+	mon, _, _ := procMonitorFromWindow.Call(hwnd, 2)
+	if mon == 0 {
+		return nil
+	}
+	mi := &monitorInfoEx{}
+	mi.size = uint32(unsafe.Sizeof(*mi))
+	if r, _, _ := procGetMonitorInfoW.Call(mon, uintptr(unsafe.Pointer(mi))); r == 0 {
+		return nil
+	}
+	return mi
+}
+
 // WindowRefresh is the refresh rate of the display the window is on, in
 // whole Hz (59 for 59.94); 0 when Windows doesn't say.
 func WindowRefresh(hwnd uintptr) int {
-	mon, _, _ := procMonitorFromWindow.Call(hwnd, 2)
-	if mon == 0 {
-		return 0
-	}
-	var mi struct { // MONITORINFOEXW
-		size          uint32
-		monitor, work [4]int32
-		flags         uint32
-		device        [32]uint16
-	}
-	mi.size = uint32(unsafe.Sizeof(mi))
-	if r, _, _ := procGetMonitorInfoW.Call(mon, uintptr(unsafe.Pointer(&mi))); r == 0 {
+	mi := monitorInfo(hwnd)
+	if mi == nil {
 		return 0
 	}
 	// DEVMODEW: 220 bytes, dmSize at 68, dmDisplayFrequency at 184.

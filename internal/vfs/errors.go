@@ -94,11 +94,14 @@ func humanize(err error, port int) *UserError {
 	if errors.As(err, &ue) {
 		return ue
 	}
-	if ue := humanizeRemote(err); ue != nil {
-		return ue
-	}
 	if errors.Is(err, drives.ErrSignIn) {
 		return &UserError{Message: i18n.T("drive.err.signIn"), signIn: true}
+	}
+	if said, ok := drives.Words(err); ok {
+		return &UserError{Message: i18n.T("drive.err.said", said)}
+	}
+	if ue := humanizeRemote(err); ue != nil {
+		return ue
 	}
 	if errors.Is(err, drives.ErrOff) {
 		return &UserError{Message: i18n.T("drive.err.off")}

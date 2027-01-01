@@ -32,13 +32,16 @@ struct Artwork: View {
     var radius: CGFloat = Radius.card
     /// The film's lettering, for a wide picture that has none in it.
     var logo = ""
+    /// Where else the picture may lie, and who knows of more places.
+    var others: [String] = []
+    var more: (@MainActor @Sendable () async -> [String])?
     @Environment(\.accent) private var accent
 
     var body: some View {
         let clip = RoundedRectangle(cornerRadius: radius, style: .continuous)
         Color.clear
             .aspectRatio(shape.aspect, contentMode: .fit)
-            .overlay { RemoteImage(image, icon: icon ?? (shape == .square ? .music : .film), adapts: true) }
+            .overlay { RemoteImage(image, icon: icon ?? (shape == .square ? .music : .film), adapts: true, others: others, more: more) }
             .overlay { if shape == .thumb, !logo.isEmpty, image?.isEmpty == false { CardLogo(address: logo).padding(.bottom, progress > 0 ? 10 : 0) } }
             .overlay(alignment: .bottom) {
                 if progress > 0 {

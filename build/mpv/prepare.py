@@ -3,7 +3,8 @@
 
     prepare.py <mpv-winbuild-cmake dir>
 
-- every patch in patches/ is applied to mpv (git am, like the build's own
+- every patch in patches/ and windows/patches/mpv/ is applied to mpv, those in
+  windows/patches/libplacebo/ and patches/libplacebo/ to libplacebo (git am, like the build's own
   patched packages);
 - libbluray is pinned to the release whose BD-J jars the 蓝光菜单 extension
   ships (the jars and the native library must match).
@@ -26,22 +27,27 @@ def write(f, s):
         f.write_text(s)
 
 
-patches = sorted((here / "patches").glob("*.patch"))
-for p in patches:
-    write(packages / p.name, p.read_text())
-
-mpv = packages / "mpv.cmake"
-s = mpv.read_text()
-if "MyPlayerGO patches" not in s and not all(p.name in s for p in patches):
+def patch(name, patches, before):
+    for p in patches:
+        write(packages / p.name, p.read_text())
+    f = packages / (name + ".cmake")
+    s = f.read_text()
+    if "MyPlayerGO patches" in s or all(p.name in s for p in patches):
+        return
     cmds = "\n".join(
-        "    PATCH_COMMAND ${EXEC} git am --3way ${CMAKE_CURRENT_SOURCE_DIR}/" + p.name if i == 0
-        else "        COMMAND ${EXEC} git am --3way ${CMAKE_CURRENT_SOURCE_DIR}/" + p.name
+        ("    PATCH_COMMAND" if i == 0 else "        COMMAND") + " ${EXEC} git am --3way ${CMAKE_CURRENT_SOURCE_DIR}/" + p.name
         for i, p in enumerate(patches))
-    marker = '    UPDATE_COMMAND ""\n    CONFIGURE_COMMAND'
+    marker = '    UPDATE_COMMAND ""\n    ' + before
     if marker not in s:
-        sys.exit("mpv.cmake changed: UPDATE_COMMAND/CONFIGURE_COMMAND not found")
-    s = s.replace(marker, '    UPDATE_COMMAND ""\n    # MyPlayerGO patches\n' + cmds + "\n    CONFIGURE_COMMAND", 1)
-    write(mpv, s)
+        sys.exit(name + ".cmake changed: UPDATE_COMMAND/CONFIGURE_COMMAND not found")
+    write(f, s.replace(marker, '    UPDATE_COMMAND ""\n    # MyPlayerGO patches\n' + cmds + "\n    " + before, 1))
+
+
+patches = sorted((here / "patches").glob("*.patch")) + sorted((here / "windows/patches/mpv").glob("*.patch"))
+patch("mpv", patches, "CONFIGURE_COMMAND")
+placebo = sorted((here / "windows/patches/libplacebo").glob("*.patch")) + sorted((here / "patches/libplacebo").glob("*.patch"))
+patch("libplacebo", placebo, "CONFIGURE_COMMAND")
+
 
 def pin(name, repo_url, tag):
     f = packages / (name + ".cmake")
@@ -75,4 +81,4 @@ for opt in ("NGHTTP3", "NGTCP2", "PROXY_HTTP3", "ECH"):
     s = s.replace("-DUSE_" + opt + "=ON", "-DUSE_" + opt + "=OFF")
 write(curl, s)
 
-print("prepared:", ", ".join(p.name for p in patches), "| libbluray", LIBBLURAY_TAG, "| openssl", OPENSSL_TAG)
+print("prepared:", ", ".join(p.name for p in patches + placebo), "| libbluray", LIBBLURAY_TAG, "| openssl", OPENSSL_TAG)

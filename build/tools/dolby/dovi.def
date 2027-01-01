@@ -1,0 +1,8 @@
+LIBRARY dovi.dll
+EXPORTS
+dovi_parse_unspec62_nalu
+dovi_convert_rpu_with_mode
+dovi_write_rpu
+dovi_rpu_get_error
+dovi_data_free
+dovi_rpu_free

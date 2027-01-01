@@ -92,6 +92,9 @@ func (s *dlTestServer) serve(w http.ResponseWriter, r *http.Request) {
 		id := strings.TrimSuffix(strings.TrimPrefix(p, "/Items/"), "/Download")
 		p = "/items/" + id
 	}
+	if strings.HasPrefix(p, "/Videos/") { // one version's own file
+		p = "/versions/" + r.URL.Query().Get("MediaSourceId")
+	}
 	s.mu.Lock()
 	data, ok := s.files[p]
 	status := s.status

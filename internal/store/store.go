@@ -70,6 +70,9 @@ type MountServer struct {
 	// NeedsLogin: the server came from the account's sync, which never
 	// carries credentials; the user still has to enter them on this PC.
 	NeedsLogin bool `json:"needsLogin,omitempty"`
+	// SyncKey tells the logins of one address apart in the account's sync,
+	// "" for the first of them.
+	SyncKey string `json:"syncKey,omitempty"`
 }
 
 // ServerLine is one address of a server.
@@ -414,6 +417,9 @@ type SoftwareSettings struct {
 	ScreenshotButton bool `json:"screenshotButton"`
 	// HideHdrSplash turns off the HDR format mark shown as an HDR film starts.
 	HideHdrSplash bool `json:"hideHdrSplash"`
+	// KeepDolbyVision leaves a display in the desktop's Dolby Vision mode while
+	// HDR plays (Windows; internal/mpv/dolby.go).
+	KeepDolbyVision bool `json:"keepDolbyVision,omitempty"`
 	// FullscreenHideChrome is when the player's bars hide in full screen:
 	// "1", "2", "3" or "5" (seconds after the pointer stops), "never", or
 	// "edge" (shown only while the pointer is near the top or bottom edge).
@@ -435,9 +441,18 @@ type SoftwareSettings struct {
 	SearchExclude    []string `json:"searchExclude"`
 	SearchOnlineOff  bool     `json:"searchOnlineOff"`
 	SearchHistoryOff bool     `json:"searchHistoryOff"`
+	// SearchPlayedOff leaves 最近播放 out of the empty search panel.
+	SearchPlayedOff bool `json:"searchPlayedOff,omitempty"`
 	// MultiInstance: playing another file from the library while one plays
 	// opens another player (its own process) instead of replacing it.
 	MultiInstance bool `json:"multiInstance"`
+	// PlayerCentered opens the player window in the middle of the screen, not
+	// where it was. PlayerFilmSize gives it the film's own size (100 %, or the
+	// nearest that fits the screen).
+	PlayerCentered bool `json:"playerCentered,omitempty"`
+	PlayerFilmSize bool `json:"playerFilmSize,omitempty"`
+	// ClickPause: a click on the picture pauses, and plays again.
+	ClickPause bool `json:"clickPause,omitempty"`
 	// ScreenshotMode: "clipboard", "saveas" (ask where) or "folder"
 	// (straight into ScreenshotFolder). ScreenshotCopy also copies the
 	// picture in the two saving modes.
@@ -578,6 +593,18 @@ type SoftwareSettings struct {
 	DownloadLimitMBps        int    `json:"downloadLimitMBps,omitempty"`
 	DownloadKeepWhilePlaying bool   `json:"downloadKeepWhilePlaying,omitempty"`
 	DownloadDeleteWatched    bool   `json:"downloadDeleteWatched,omitempty"`
+	// VR 全景播放 (internal/mpv/vr.go): VrAutoDetectOff disables automatic VR
+	// format detection; VrAuto2to1 treats untagged high-res (>=3840) 2:1 files
+	// as VR180 SBS; VrDefaultFov is the starting horizontal FOV in degrees
+	// (0 = 100); VrInvertMouse flips drag/free-look direction; VrKeywords are
+	// custom keywords or "re:<regex>" rules for auto-detection.
+	VrAutoDetectOff bool     `json:"vrAutoDetectOff,omitempty"`
+	VrAuto2to1      bool     `json:"vrAuto2to1,omitempty"`
+	VrDefaultFov    float64  `json:"vrDefaultFov,omitempty"`
+	VrInvertMouse   bool     `json:"vrInvertMouse,omitempty"`
+	VrSensitivity   float64  `json:"vrSensitivity,omitempty"`
+	VrLimit180Off   bool     `json:"vrLimit180Off,omitempty"`
+	VrKeywords      []string `json:"vrKeywords,omitempty"`
 }
 
 // KeepPlayerOwn keeps what only the player changes, and the user's own
@@ -689,6 +716,9 @@ type State struct {
 	// entry is on, with its shaders off. Never changed in place: a snapshot
 	// shares the map (SetPlugin).
 	Plugins map[string]PluginState `json:"plugins,omitempty"`
+	// VrMemory remembers user-chosen VR projection modes keyed by stable
+	// media ID or token-stripped path (vr.go).
+	VrMemory map[string]VrSavedMode `json:"vrMemory,omitempty"`
 }
 
 // PluginState is one plugin's switches.
@@ -811,6 +841,7 @@ func DefaultState() State {
 			SubSyncExtension(),
 			SpeechExtension(),
 			SubTransExtension(),
+			VrExtension(),
 		},
 		Profiles: []LocalProfile{
 			{
@@ -918,7 +949,8 @@ func DefaultState() State {
 //	19: 字幕自动对轴 joins them.
 //	20: 实时生成字幕 joins them.
 //	21: XeSS 插帧 joins them.
-const currentSchema = 21
+//	22: VR 全景播放 joins them (built-in switch, off by default).
+const currentSchema = 22
 
 // XessInterpExtension is XeSS 插帧's entry.
 func XessInterpExtension() ExtensionItem {
@@ -1182,6 +1214,9 @@ func migrateState(st *State) {
 	}
 	if st.SchemaVersion < 21 && !slices.ContainsFunc(st.Extensions, func(e ExtensionItem) bool { return e.ID == "ext-xess-interp" }) {
 		st.Extensions = append(st.Extensions, XessInterpExtension())
+	}
+	if st.SchemaVersion < 22 {
+		ensureVrExtension(st)
 	}
 	st.SchemaVersion = currentSchema
 }

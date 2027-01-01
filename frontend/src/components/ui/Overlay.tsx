@@ -105,9 +105,9 @@ export const Sheet: React.FC<SheetProps> = (props) => {
         }}
       >
         {(title || leading) && !subtitleBelow && (
-          <div className="flex shrink-0 items-start gap-3 px-5 pt-5 pb-3">
+          <div className={`flex shrink-0 gap-3 px-5 pt-5 pb-3 ${subtitle ? 'items-start' : 'items-center'}`}>
             {leading}
-            <div className="min-w-0 flex-1 pt-0.5">
+            <div className={`min-w-0 flex-1 ${subtitle ? 'pt-0.5' : ''}`}>
               {title && <div className="t-lg font-semibold">{title}</div>}
               {subtitle && (
                 <div className="t-xs mt-1" style={{ color: 'var(--ink-3)' }}>
@@ -134,7 +134,8 @@ export const Sheet: React.FC<SheetProps> = (props) => {
             )}
           </div>
         )}
-        <div className="scroll-area min-h-0 flex-1 px-5 pb-5">{children}</div>
+        {/* The scrollbar's room is part of the right margin. */}
+        <div className="scroll-area min-h-0 flex-1 pr-2.5 pb-5 pl-5">{children}</div>
         {footer && (
           <div className="hairline-t flex shrink-0 items-center gap-2 px-5 py-3.5" style={{ background: 'var(--bg-canvas)' }}>
             {footer}

@@ -1,4 +1,5 @@
 {
+"update.last": ["上次检查", "Last Checked", "上次檢查"],
   "prefs.library": ["媒体库与刮削", "Library & Metadata", "媒體庫與影片資料"],
   "prefs.network": ["网络与缓存", "Network & Cache", "網路與快取"],
   "prefs.data": ["历史与数据", "History & Data", "記錄與資料"],

@@ -1,8 +1,11 @@
+import { isStrmPath } from '../strm';
 import { chapterMarks, followsDrag } from '../../components/player/scrubMath';
+import { VR_ESCAPE_GRACE_MS, splitKeywords, vrActionAllowed, vrEscapeAction, vrFreeLookShouldExitOnFullscreen, vrInteractive, vrWantsMouseSpec, vrWantsPointerDown, vrWantsWheel } from '../../components/player/vrInput';
 import type { PluginInfo } from '../../types/app';
 import { accentInUse, LOOK_VARS, lookVars, pluginText, themeInUse } from '../pluginLook';
 import type { CalendarEpisode, CalendarItem, CalendarSource, HistoryEntry, MediaItem, MetaView } from '../../types/app';
 import { dateText, monthDays, moveTime, timeText, withDate, withTime } from '../../components/ticket/timeEdit';
+import { nextUp } from '../nextUp';
 import { heroFiles, notFirst, pickHero, playedTimes, shuffled, stillThere } from '../heroPicks';
 import { shouldAsk } from '../metaMiss';
 import { shelfUnits } from '../shelf';
@@ -25,6 +28,12 @@ function eq<T>(name: string, got: T, want: T) {
 const navs = (p: Page[]) => p.map((x) => x.nav);
 
 export function run(): number {
+  eq('local STRM with a hash', isStrmPath('D:/video/#1.strm'), true);
+  eq('STRM case and query', isStrmPath('https://nas/film.STRM?token=x'), true);
+  eq('STRM gateway path', isStrmPath('http://localhost/stream/smb/s?path=share%2Ffilm.strm'), true);
+  eq('STRM nested WebDAV URL', isStrmPath('http://localhost/stream/webdav/s?target=https%3A%2F%2Fnas%2Ffilm.strm%3Fa%3Db'), true);
+  eq('ordinary video in a STRM folder', isStrmPath('smb://nas/test.strm/film.mkv'), false);
+  eq('ordinary video with a query', isStrmPath('https://nas/film.mkv?name=film.strm'), false);
   // The home's cards
   const file = (path: string, more: Partial<MediaItem> = {}) => ({ id: path, path, serverId: 'nas', ...more }) as MediaItem;
   const units = shelfUnits([file('/a/2.mp4', { showPath: '/a' }), file('/f/film.mkv'), file('/f/film-trailer.mp4', { extra: true }), file('/a/1.mp4', { showPath: '/a' })]);
@@ -33,8 +42,14 @@ export function run(): number {
   // The home's big picture
   const paths = (l: MediaItem[]) => l.map((m) => m.path);
   const show = shelfUnits([file('/s/1.mkv', { showPath: '/s', modTime: 5 }), file('/s/2.mkv', { showPath: '/s', modTime: 9 }), file('/s/3.mkv', { showPath: '/s', modTime: 1 })])[0];
-  eq('an unseen show: the first, the newest', paths(heroFiles(show, new Map())), ['/s/1.mkv', '/s/2.mkv']);
-  eq('a show being watched: where one is', paths(heroFiles(show, playedTimes([{ path: '/s/3.mkv', playedAt: 7 }, { path: '/s/1.mkv', playedAt: 3 }] as HistoryEntry[])))[0], '/s/3.mkv');
+  const far = (of: Record<string, number>) => (m: MediaItem) => of[m.path] ?? 0;
+  eq('an unseen show: the first, the newest', paths(heroFiles(show, new Map(), far({}))), ['/s/1.mkv', '/s/2.mkv']);
+  const once = playedTimes([{ path: '/s/1.mkv', playedAt: 7 }] as HistoryEntry[]);
+  eq('an episode finished: the one after it', paths(heroFiles(show, once, far({ '/s/1.mkv': 1 })))[0], '/s/2.mkv');
+  eq('all of them finished: from the start', paths(heroFiles(show, once, far({ '/s/1.mkv': 1, '/s/2.mkv': 1, '/s/3.mkv': 1 })))[0], '/s/1.mkv');
+  eq('two left half way: the one played last', nextUp([0.4, 1, 0.3, 0], (i) => [9, 20, 5, 0][i]), 0);
+  eq('a glance is not a start', nextUp([1, 0.01, 0], () => 1), 1);
+  eq('a show being watched: where one is', paths(heroFiles(show, playedTimes([{ path: '/s/3.mkv', playedAt: 7 }, { path: '/s/1.mkv', playedAt: 3 }] as HistoryEntry[]), far({ '/s/3.mkv': 0.5, '/s/1.mkv': 0.5 })))[0], '/s/3.mkv');
   const works: Record<string, string> = { '/1': 'a', '/2': 'a', '/3': '', '/4': 'b', '/5': 'c' };
   const work = (m: MediaItem) => works[m.path] ?? '';
   const picks = pickHero([[file('/3')], [file('/1')], [file('/2')], [file('/3'), file('/4')], [file('/5')]], work, 3);
@@ -150,6 +165,20 @@ export function run(): number {
   eq('only what it gives', [vars['--bg-window'], vars['--bg-raised'], vars['--bg-canvas'], vars['--bg-sunken'], vars['--field-bg-focus']], ['#e3eae1', '#fcfefb', undefined, undefined, '#fcfefb']);
   eq('nothing for the other appearance', [lookVars(moss.dark, 'dark'), lookVars(undefined, 'light')], [{}, {}]);
   eq('only known variables', Object.keys(vars).every((k) => (LOOK_VARS as readonly string[]).includes(k)), true);
+
+  // VR chrome input guards: plain 2D video passthrough, Escape grace, and fullscreen exit during free-look
+  const flatVideo = { vrExtOn: true, vrEnabled: false, audio: false, image: false, discMenuActive: false };
+  const vrOffExt = { vrExtOn: false, vrEnabled: false, audio: false, image: false, discMenuActive: false };
+  const vrActive = { vrExtOn: true, vrEnabled: true, audio: false, image: false, discMenuActive: false };
+  eq('vr off leaves plain video mouse/wheel untouched', [vrInteractive(flatVideo), vrWantsMouseSpec('MouseMiddle', flatVideo), vrWantsPointerDown(0, flatVideo), vrWantsWheel(flatVideo)], [false, false, false, false]);
+  eq('vr ext disabled blocks VR actions', [vrActionAllowed(vrOffExt), vrActionAllowed({ ...vrOffExt, vrDetected: true }), vrActionAllowed({ ...vrActive, audio: true }), vrActionAllowed({ ...vrActive, discMenuActive: true })], [false, false, false, false]);
+  eq('the VR keys are a VR film\'s only', [vrActionAllowed(flatVideo), vrActionAllowed({ ...flatVideo, vrDetected: true }), vrActionAllowed(vrActive)], [false, true, true]);
+  eq('keywords split at commas', splitKeywords('VR180, 全景，a (b,c)\n x ,,'), ['VR180', '全景', 'a (b', 'c)', 'x']);
+  eq('a pattern keeps the commas in its brackets', splitKeywords('re:ab{2,3}-\\d+, x{1,2}, RE:[,;]y, z'), ['re:ab{2,3}-\\d+', 'x{1', '2}', 'RE:[,;]y', 'z']);
+  eq('an escaped or open bracket takes no other word', [splitKeywords('re:a\\{b, c}'), splitKeywords('re:a{2, c')], [['re:a\\{b', 'c}'], ['re:a{2', 'c']]);
+  eq('vr active captures middle click, left drag, and wheel only', [vrWantsMouseSpec('MouseMiddle', vrActive), vrWantsMouseSpec('MouseBack', vrActive), vrWantsPointerDown(0, vrActive), vrWantsPointerDown(2, vrActive), vrWantsWheel(vrActive)], [true, false, true, false, true]);
+  eq('vr free-look Escape exits first, swallows grace window, then passes through', [vrEscapeAction(true, 0, 1000), vrEscapeAction(false, 1000, 1000 + VR_ESCAPE_GRACE_MS - 1), vrEscapeAction(false, 1000, 1000 + VR_ESCAPE_GRACE_MS), vrEscapeAction(false, 0, 100)], ['exit-freelook', 'swallow', 'passthrough', 'passthrough']);
+  eq('exiting fullscreen during free-look forces free-look exit', [vrFreeLookShouldExitOnFullscreen(true, false, true), vrFreeLookShouldExitOnFullscreen(true, true, true), vrFreeLookShouldExitOnFullscreen(true, false, false), vrFreeLookShouldExitOnFullscreen(false, true, true)], [true, false, false, true]);
 
   console.log(`${passes} passed, ${failures} failed`);
   return failures;

@@ -73,6 +73,11 @@ final class SubtitleTextView: UIView {
         if style.background {
             UIColor.black.withAlphaComponent(CGFloat(style.backgroundOpacity == 0 ? 60 : style.backgroundOpacity) / 100).setFill()
             UIBezierPath(roundedRect: bounds, cornerRadius: 4 * scale).fill()
+        }
+        c.setAlpha(style.textShare)
+        c.beginTransparencyLayer(auxiliaryInfo: nil)
+        defer { c.endTransparencyLayer() }
+        if style.background {
             string([.foregroundColor: fill]).draw(with: box, options: options, context: nil)
             return
         }

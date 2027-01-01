@@ -1,10 +1,10 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useApp } from '../context/AppStore';
 import { t as tr, useT } from '../i18n';
 import { Sheet } from './ui/Overlay';
 import { Badge, Button, IconButton, PasswordField, Segmented, Switch, TextField } from './ui/Primitives';
 import { Glyph, Icon } from './icons/Icon';
-import { ServerLogo, ServerLogoTile } from './ServerLogo';
+import { ServerLogoTile } from './ServerLogo';
 import { PlexSignIn } from './PlexSignIn';
 import { DriveExtGate, DriveSignIn } from './DriveSignIn';
 import { DriveMark, DrivePicker, MoreDrives } from './DrivePicker';
@@ -61,6 +61,14 @@ function detectProtocol(raw: string): ServerProtocol | null {
 /** One tile for all the cloud drives; which one comes next. */
 const DRIVES_TILE = { id: 'drives', hue: '#1f6bff', get label() { return tr('drives.extName'); }, get blurb() { return tr('drives.tileHint'); } };
 
+/** A switch of the form, as high as its inputs. */
+const SwitchLine: React.FC<{ label: string; checked: boolean; onChange: (on: boolean) => void }> = ({ label, checked, onChange }) => (
+  <div className="field justify-between">
+    <span className="t-base">{label}</span>
+    <Switch size="sm" checked={checked} onChange={onChange} ariaLabel={label} />
+  </div>
+);
+
 /** How hard a WebDAV server or cloud drive is asked for its folders (vfs/davgate.go has the same defaults). */
 const AccessLimits: React.FC<{ draft: MountServer; drive: string | null; patch: (p: Partial<MountServer>) => void }> = ({ draft, drive, patch }) => {
   const t = useT();
@@ -68,12 +76,16 @@ const AccessLimits: React.FC<{ draft: MountServer; drive: string | null; patch: 
   const slow = Boolean(drive?.startsWith('115'));
   const rate = (n: number) => (n < 0 ? t('servers.editor.noLimit') : n < 1 ? t('servers.editor.perTwoSec') : t('servers.editor.perSec', { n }));
   const many = (n: number) => (n < 0 ? t('servers.editor.noLimit') : String(n));
+  // A cloud drive locks out who asks too often.
+  const quick = drive ? {} : { '5m': t('servers.editor.rescan5m'), '15m': t('servers.editor.rescan15m') };
+  const rescans = { start: t('servers.editor.rescanStart'), ...quick, '30m': t('servers.editor.rescan30m'), '1h': t('servers.editor.rescan1h'), '6h': t('servers.editor.rescan6h'), '12h': t('servers.editor.rescan12h'), '24h': t('servers.editor.rescan24h'), '7d': t('servers.editor.rescan7d'), manual: t('servers.editor.rescanManual') };
   const auto = (v: string) => t('servers.editor.autoIs', { v });
-  const rescans = { start: t('servers.editor.rescanStart'), '12h': t('servers.editor.rescan12h'), '24h': t('servers.editor.rescan24h'), '7d': t('servers.editor.rescan7d'), manual: t('servers.editor.rescanManual') };
-  const pick = (label: string, value: string, onChange: (v: string) => void, options: { value: string; label: string }[]) => (
+  // What isn't set comes to these: they are listed once, as the default.
+  const usual = { rate: slow ? 2 : drive ? 5 : -1, many: drive ? 2 : -1, rescan: drive ? '12h' : 'start' };
+  const pick = (label: string, usually: string, value: string, onChange: (v: string) => void, options: { value: string; label: string }[]) => (
     <label className="block min-w-0">
       <span className="field-label">{label}</span>
-      <Select ariaLabel={label} value={value} onChange={onChange} options={options} />
+      <Select field ariaLabel={label} value={value} onChange={onChange} options={[...options.filter((o) => o.value === usually), ...options.filter((o) => o.value !== usually)]} />
     </label>
   );
   return (
@@ -82,22 +94,10 @@ const AccessLimits: React.FC<{ draft: MountServer; drive: string | null; patch: 
         {t('servers.editor.sectionLimits')}
       </span>
       <div className="grid grid-cols-3 gap-2.5">
-        {pick(t('servers.editor.reqRate'), String(draft.reqRate ?? 0), (v) => patch({ reqRate: Number(v) }), [
-          { value: '0', label: auto(rate(slow ? 2 : drive ? 5 : -1)) },
-          ...(slow ? [1, 0.5] : [5, 2, 1, 0.5, -1]).map((n) => ({ value: String(n), label: rate(n) })),
-        ])}
-        {pick(t('servers.editor.reqParallel'), String(draft.reqParallel ?? 0), (v) => patch({ reqParallel: Number(v) }), [
-          { value: '0', label: auto(many(drive ? 2 : -1)) },
-          ...[1, 2, 4, -1].map((n) => ({ value: String(n), label: many(n) })),
-        ])}
-        {pick(t('servers.editor.rescan'), draft.rescan ?? '', (v) => patch({ rescan: v as MountServer['rescan'] }), [
-          { value: '', label: auto(drive ? rescans['12h'] : rescans.start) },
-          ...Object.entries(rescans).map(([value, label]) => ({ value, label })),
-        ])}
+        {pick(t('servers.editor.rescan'), usual.rescan, draft.rescan || usual.rescan, (v) => patch({ rescan: (v === usual.rescan ? '' : v) as MountServer['rescan'] }), Object.entries(rescans).map(([value, label]) => ({ value, label: value === usual.rescan ? auto(label) : label })))}
+        {pick(t('servers.editor.reqRate'), String(usual.rate), String(draft.reqRate || usual.rate), (v) => patch({ reqRate: Number(v) === usual.rate ? 0 : Number(v) }), (slow ? [2, 1, 0.5] : [-1, 5, 2, 1, 0.5]).map((n) => ({ value: String(n), label: n === usual.rate ? auto(rate(n)) : rate(n) })))}
+        {pick(t('servers.editor.reqParallel'), String(usual.many), String(draft.reqParallel || usual.many), (v) => patch({ reqParallel: Number(v) === usual.many ? 0 : Number(v) }), [-1, 4, 2, 1].map((n) => ({ value: String(n), label: n === usual.many ? auto(many(n)) : many(n) })))}
       </div>
-      <span className="t-xs block" style={{ color: 'var(--ink-3)' }}>
-        {t('servers.editor.limitsHint')}
-      </span>
     </section>
   );
 };
@@ -164,7 +164,6 @@ export const ServerEditor: React.FC<ServerEditorProps> = ({ open, server, onClos
     setDraft((d) => ({ ...d, ...p }));
     setResult(null);
   };
-  const preview = useMemo(() => displayAddress(draft), [draft]);
   const hostMissing = touched && !draft.host.trim();
   /** SFTP: a key pasted as text (shown as a chip, not as its secret text). */
   const pastedKey = (draft.privateKey ?? '').includes('-----BEGIN');
@@ -365,7 +364,6 @@ export const ServerEditor: React.FC<ServerEditorProps> = ({ open, server, onClos
             value={startFolder(draft)}
             placeholder={t('drives.startFolderPlaceholder')}
             onChange={(e) => patch({ path: driveRoot(draft) + e.target.value.trim().replace(/\\/g, '/').replace(/^(?=[^/])/, '/') })}
-            hint={t('drives.startFolderHint')}
             leading={
               <span style={{ color: 'var(--ink-3)' }}>
                 <Icon name="folder" size={15} still />
@@ -424,7 +422,7 @@ export const ServerEditor: React.FC<ServerEditorProps> = ({ open, server, onClos
               const text = e.clipboardData.getData('text');
               if (/[/\\]|:\d/.test(text) && applyPaste(text)) e.preventDefault();
             }}
-            hint={hostMissing ? <span style={{ color: 'var(--err)' }}>{t('servers.editor.hostRequired')}</span> : pasteHint || t('servers.editor.hostHint')}
+            hint={hostMissing ? <span style={{ color: 'var(--err)' }}>{t('servers.editor.hostRequired')}</span> : pasteHint || (editing ? undefined : t('servers.editor.hostHint'))}
           />
           <TextField
             label={t('servers.editor.port')}
@@ -436,7 +434,6 @@ export const ServerEditor: React.FC<ServerEditorProps> = ({ open, server, onClos
               const n = parseInt(e.target.value.replace(/\D/g, ''), 10);
               patch({ port: Number.isFinite(n) && n > 0 ? Math.min(65535, n) : undefined });
             }}
-            hint={t('servers.editor.portHint')}
           />
           {draft.protocol === 'NFS' && (
             <TextField
@@ -446,7 +443,6 @@ export const ServerEditor: React.FC<ServerEditorProps> = ({ open, server, onClos
               value={draft.mountPort ? String(draft.mountPort) : ''}
               placeholder={t('servers.editor.auto')}
               onChange={(e) => patch({ mountPort: numField(e.target.value, 65535) || undefined })}
-              hint={t('servers.editor.mountPortHint')}
             />
           )}
         </div>
@@ -492,15 +488,7 @@ export const ServerEditor: React.FC<ServerEditorProps> = ({ open, server, onClos
           </div>
         )}
         {((draft.scheme === 'https' && meta.usesHttp) || (draft.scheme === 'ftps' && draft.protocol === 'FTP')) && (
-          <div className="flex items-center justify-between rounded-[10px] px-3 py-2" style={{ background: 'var(--ctl-base)' }}>
-            <div>
-              <div className="t-xs font-medium">{t('servers.editor.skipTls')}</div>
-              <div className="t-xs" style={{ color: 'var(--ink-3)' }}>
-                {t('servers.editor.skipTlsHint')}
-              </div>
-            </div>
-            <Switch size="sm" checked={Boolean(draft.skipTlsVerify)} onChange={(skipTlsVerify) => patch({ skipTlsVerify })} ariaLabel={t('servers.editor.skipTls')} />
-          </div>
+          <SwitchLine label={t('servers.editor.skipTls')} checked={Boolean(draft.skipTlsVerify)} onChange={(skipTlsVerify) => patch({ skipTlsVerify })} />
         )}
         {hasLines && (
           <div className="space-y-2">
@@ -529,7 +517,6 @@ export const ServerEditor: React.FC<ServerEditorProps> = ({ open, server, onClos
             value={draft.userAgent ?? ''}
             placeholder={t('servers.editor.userAgentPlaceholder')}
             onChange={(e) => patch({ userAgent: e.target.value })}
-            hint={t('servers.editor.userAgentHint')}
           />
         )}
       </section>
@@ -543,7 +530,7 @@ export const ServerEditor: React.FC<ServerEditorProps> = ({ open, server, onClos
           <PlexSignIn draft={draft} patch={patch} />
         ) : draft.protocol === 'NFS' ? (
           <div className="grid grid-cols-2 gap-2.5">
-            <TextField label="UID" mono inputMode="numeric" value={draft.uid ? String(draft.uid) : ''} placeholder="0" onChange={(e) => patch({ uid: numField(e.target.value, 4294967295) || undefined })} hint={t('servers.editor.uidHint')} />
+            <TextField label="UID" mono inputMode="numeric" value={draft.uid ? String(draft.uid) : ''} placeholder="0" onChange={(e) => patch({ uid: numField(e.target.value, 4294967295) || undefined })} />
             <TextField label="GID" mono inputMode="numeric" value={draft.gid ? String(draft.gid) : ''} placeholder="0" onChange={(e) => patch({ gid: numField(e.target.value, 4294967295) || undefined })} />
           </div>
         ) : (
@@ -629,27 +616,10 @@ export const ServerEditor: React.FC<ServerEditorProps> = ({ open, server, onClos
           <TextField label={t('servers.editor.name')} value={draft.name} placeholder={drive ? meta.label : draft.host || t('servers.editor.namePlaceholder')} onChange={(e) => patch({ name: e.target.value })} />
           <TextField label={t('servers.editor.remark')} value={draft.remark ?? ''} placeholder={t('servers.editor.remarkPlaceholder')} onChange={(e) => patch({ remark: e.target.value })} />
         </div>
-        <div className="flex items-center justify-between rounded-[10px] px-3 py-2.5" style={{ background: 'var(--ctl-base)' }}>
-          <div className="flex items-center gap-2.5">
-            <Icon name="pin" size={16} still />
-            <span className="t-base font-medium">{t('servers.editor.pinToSidebar')}</span>
-          </div>
-          <Switch size="sm" checked={draft.pinned} onChange={(pinned) => patch({ pinned })} ariaLabel={t('servers.editor.pinToSidebar')} />
-        </div>
+        <SwitchLine label={t('servers.editor.pinToSidebar')} checked={draft.pinned} onChange={(pinned) => patch({ pinned })} />
       </section>
 
-      {/* Preview + result */}
-      <div className="space-y-2">
-        {!drive && (
-        <div className="flex h-10 items-center gap-2.5 rounded-[12px] px-3" style={{ background: 'var(--bg-sunken)', boxShadow: 'inset 0 0 0 0.5px var(--line)' }}>
-          <span style={{ color: meta.hue }}>
-            <ServerLogo protocol={draft.protocol} size={16} still />
-          </span>
-          <span className="t-xs t-mono min-w-0 flex-1 truncate" style={{ color: preview ? 'var(--ink-1)' : 'var(--ink-3)', userSelect: 'text' }}>
-            {preview ? `${preview}${draft.username ? `\u2003${t('servers.editor.previewUser', { user: draft.username })}` : ''}` : t('servers.editor.previewEmpty')}
-          </span>
-        </div>
-        )}
+      <div>
         {result && (
           <div
             className="anim-pop overflow-hidden rounded-[12px] px-3.5 py-3"
@@ -717,7 +687,7 @@ export const ServerEditor: React.FC<ServerEditorProps> = ({ open, server, onClos
         )
       }
       title={step === 'type' ? t('servers.editor.titleAdd') : step === 'drives' ? t('drives.pickTitle') : step === 'more' ? t('drives.more') : step === 'drive' ? t('drives.signInTitle', { name: inSentence(signLabel) }) : editing ? t('servers.editor.titleEdit', { name: server?.name }) : t('servers.editor.titleConnect', { label: meta.label })}
-      subtitle={step === 'type' ? t('servers.editor.subtitleAdd') : step === 'drives' ? t('drives.pickHint') : step === 'more' ? t('drives.moreHint') : step === 'drive' ? undefined : drive ? t('drives.viaExt') : meta.blurb}
+      subtitle={step === 'type' ? t('servers.editor.subtitleAdd') : step === 'drives' ? t('drives.pickHint') : step === 'more' ? t('drives.moreHint') : step === 'drive' ? undefined : editing ? undefined : drive ? t('drives.viaExt') : meta.blurb}
       footer={
         step === 'form' ? (
           <>

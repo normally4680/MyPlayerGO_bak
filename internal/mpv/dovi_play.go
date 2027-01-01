@@ -40,7 +40,7 @@ func (c *Controller) sniffDovi(req PlayRequest) {
 	}
 	go func() {
 		time.Sleep(1500 * time.Millisecond)
-		info, err := sniffDoviSource(src)
+		info, err := sniffDoviSource(src, req)
 		if err != nil || info.Profile == 0 {
 			return
 		}
@@ -78,7 +78,8 @@ func (c *Controller) SetDoviEL(enabled bool) error {
 	c.mu.Unlock()
 	_ = c.send("vf", "remove", "@mpgel")
 	if !enabled {
-		return c.send("vf", "add", "@mpgel:format=enhancement-layer=no")
+		// First: the layers are paired before the dolbyvision filter.
+		return c.send("vf", "pre", "@mpgel:format=enhancement-layer=no")
 	}
 	return nil
 }
@@ -92,11 +93,11 @@ func withDoviEL(format string, profile int, el string) string {
 }
 
 // sniffDoviProbe adds the RPU's word to a probed HEVC video.
-func sniffDoviProbe(v *ProbeVideo, path string) {
+func sniffDoviProbe(v *ProbeVideo, path string, playback PlayRequest) {
 	if !strings.EqualFold(v.Codec, "hevc") {
 		return
 	}
-	info, err := sniffDoviSource(path)
+	info, err := sniffDoviSource(path, playback)
 	if err != nil || info.Profile == 0 {
 		return
 	}
@@ -150,7 +151,7 @@ func parseEDLFirstTarget(edl string) string {
 // BDMV folder's largest clip, an EDL's first clip, or a stream on this
 // machine's SMB gateway — and scans its start. Remote servers are left
 // alone (it would compete with mpv for their bandwidth); ISOs too.
-func sniffDoviSource(path string) (DoviInfo, error) {
+func sniffDoviSource(path string, playback PlayRequest) (DoviInfo, error) {
 	if first := parseEDLFirstTarget(path); first != "" {
 		path = first
 	}
@@ -171,7 +172,14 @@ func sniffDoviSource(path string) (DoviInfo, error) {
 		}
 		req.Header.Set("Range", fmt.Sprintf("bytes=0-%d", doviScanBytes-1))
 		// As mpv asks: some drives tie a link to the client it was given to.
-		if ua := streamua.For(path); ua != "" {
+		if playback.Referrer != "" {
+			req.Header.Set("Referer", playback.Referrer)
+		}
+		ua := playback.UserAgent
+		if ua == "" {
+			ua = streamua.For(path)
+		}
+		if ua != "" {
 			req.Header.Set("User-Agent", ua)
 		} else {
 			req.Header.Set("User-Agent", "libmpv")

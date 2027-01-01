@@ -16,7 +16,7 @@ const (
 	audioProgID = "MyPlayerGO.Audio"
 )
 
-var videoExts = []string{".mkv", ".mp4", ".m4v", ".mov", ".avi", ".ts", ".m2ts", ".mts", ".webm", ".wmv", ".flv", ".iso"}
+var videoExts = []string{".mkv", ".mp4", ".m4v", ".mov", ".avi", ".ts", ".m2ts", ".mts", ".webm", ".wmv", ".flv", ".iso", ".strm"}
 
 var audioExts = []string{".mp3", ".flac", ".m4a", ".aac", ".wav", ".aif", ".aiff", ".ape", ".ogg", ".oga", ".opus", ".wma", ".dsf", ".dff", ".wv"}
 

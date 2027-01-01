@@ -17,7 +17,7 @@ struct WorkLook {
             poster = [meta?.custom == true ? meta!.posterUrl : "", cover ?? "", meta?.posterUrl ?? "", w.sample.posterUrl].first { !$0.isEmpty } ?? ""
             wide = [meta?.backdropUrl ?? "", w.sample.backdropUrl].first { !$0.isEmpty } ?? poster
         } else {
-            title = i.title
+            title = i.shownTitle
             subtitle = i.year > 0 ? String(i.year) : ""
             poster = i.posterUrl
             wide = i.backdropUrl.isEmpty ? i.posterUrl : i.backdropUrl
@@ -29,9 +29,13 @@ extension AppModel {
     /// The episode to go on with: the one left half way last, else the one
     /// after the last watched, else the first.
     func nextEpisode(_ files: [API.MediaItem]) -> API.MediaItem {
+        Self.next(of: files, history: history) { isWatched($0) || progress(of: $0) >= Continue.done }
+    }
+
+    nonisolated static func next(of files: [API.MediaItem], history: [API.HistoryEntry], isDone: (API.MediaItem) -> Bool) -> API.MediaItem {
         let at = Dictionary(files.map { ($0.path, $0) }, uniquingKeysWith: { a, _ in a })
         if let h = history.filter({ at[$0.path] != nil && $0.durationSec > 0 && $0.positionSec > $0.durationSec * 0.02 && $0.positionSec < $0.durationSec * Continue.done }).max(by: { $0.playedAt < $1.playedAt }) { return at[h.path]! }
-        guard let last = files.lastIndex(where: { isWatched($0) || progress(of: $0) >= Continue.done }), last + 1 < files.count else { return files.first ?? API.MediaItem() }
+        guard let last = files.lastIndex(where: isDone), last + 1 < files.count else { return files.first ?? API.MediaItem() }
         return files[last + 1]
     }
 }

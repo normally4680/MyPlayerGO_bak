@@ -4,8 +4,14 @@ import Foundation
 struct HistoryLook {
     let entry: API.HistoryEntry
     let raw: API.MediaItem
-    let title: String, episode: String, image: String
-    /// The lettering on `image`, where that has none.
+    let title: String, episode: String
+    /// Where its picture may lie, the best place first.
+    let pictures: [String]
+    var image: String { pictures.first ?? "" }
+    var others: [String] { Array(pictures.dropFirst()) }
+    /// Nobody has a picture of it: it gets one out of the film.
+    let wantsFrame: Bool
+    /// The lettering on the picture, where that has none.
     let logo: String
     let progress: Double
     var isDone: Bool { progress > Continue.done }
@@ -17,17 +23,14 @@ struct HistoryLook {
         raw = LibraryStore.shared.item(id: entry.mediaId, path: entry.path) ?? API.MediaItem(history: entry)
         let m = MetaStore.shared.slot(for: raw).meta, i = raw.dressed(with: m)
         let isEpisode = m?.kind == "tv" && (m?.episode ?? 0) > 0 && model.settings.showScrapedTitle
-        title = isEpisode ? m!.title : i.title
+        title = isEpisode ? m!.title : i.shownTitle
         episode = isEpisode ? [i.episodeLabel, m!.episodeTitle].filter { !$0.isEmpty }.joined(separator: "  ") : ""
         progress = entry.durationSec > 0 ? min(1, entry.positionSec / entry.durationSec) : 0
-        // The server's own picture of an item it played.
-        var served = ""
-        if !entry.remoteId.isEmpty, model.server(entry.serverId)?.isMediaServer == true {
-            func part(_ s: String) -> String { s.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? s }
-            served = "\(model.gatewayBase)/proxy/image/\(part(entry.serverId))/\(part(entry.remoteId))?type=Backdrop&w=480"
-        }
-        logo = served.isEmpty ? m?.wideLogo ?? "" : ""
-        image = [served, m?.stillUrl ?? "", i.backdropUrl, i.posterUrl].first { !$0.isEmpty } ?? ""
+        let own = entry.ownPictures
+        logo = own.isEmpty ? m?.wideLogo ?? "" : ""
+        let all = (own + [m?.stillUrl ?? "", i.backdropUrl, i.posterUrl]).filter { !$0.isEmpty }
+        wantsFrame = all.isEmpty && !raw.isAudio
+        pictures = wantsFrame ? [FilmFrames.shared.slot(for: raw).image].filter { !$0.isEmpty } : all
     }
 
     /// An item of a media server that is still there.
@@ -43,6 +46,40 @@ struct HistoryLook {
     func open(_ router: Router) {
         guard isServed else { router.push(.file(raw)); return }
         Task { do { router.push(.item(try await Backend.shared.msItem(entry.serverId, id: entry.remoteId))) } catch { Toast.error(error.localizedDescription) } }
+    }
+}
+
+extension API.HistoryEntry {
+    /// The media server's item it was: recorded, or read from its address
+    /// (entries made before it was recorded).
+    var itemID: String {
+        if !remoteId.isEmpty { return remoteId }
+        return path.firstMatch(of: /(?i)\/(?:Videos|Audio)\/([0-9a-f-]+)\//).map { String($0.1) } ?? ""
+    }
+
+    /// The pictures its media server may have of it. Whether it has them only
+    /// asking tells: an episode has a still and mostly no backdrop.
+    var ownPictures: [String] {
+        guard !itemID.isEmpty, let s = AppModel.shared.server(serverId), s.isMediaServer else { return [] }
+        return pictures(of: itemID, Self.kinds(s.protocol, isEpisode: title.contains(/\sS\d+E\d+$/)))
+    }
+
+    /// An episode without one has its show's; the server knows which show.
+    func showPictures() async -> [String] {
+        guard !ownPictures.isEmpty, let i = try? await Backend.shared.msItem(serverId, id: itemID), !i.seriesId.isEmpty else { return [] }
+        return pictures(of: i.seriesId, Self.kinds("", isEpisode: false))
+    }
+
+    /// Emby and Jellyfin keep an episode's still as its Primary; Plex and
+    /// 飞牛影视 as its Thumb, and give the show's poster for the other.
+    private static func kinds(_ server: String, isEpisode: Bool) -> [String] {
+        if !isEpisode { return ["Backdrop", "Thumb", "Primary"] }
+        return ["Plex", ServerKind.feiniu].contains(server) ? ["Thumb", "Backdrop", "Primary"] : ["Primary", "Thumb", "Backdrop"]
+    }
+
+    private func pictures(of id: String, _ kinds: [String]) -> [String] {
+        func part(_ s: String) -> String { s.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? s }
+        return kinds.map { "\(AppModel.shared.gatewayBase)/proxy/image/\(part(serverId))/\(part(id))?type=\($0)&w=480" }
     }
 }
 

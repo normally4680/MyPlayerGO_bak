@@ -58,6 +58,8 @@ import type {
   SubSyncState,
   WatchedItem,
   ScreenshotFormat,
+  VrCamera,
+  VrMode,
 } from '../types/app';
 
 declare global {
@@ -375,6 +377,15 @@ export interface PlayerPrefs {
   /** The music screen's look: '' the record player, 'cover' the cover. */
   musicStyle?: '' | 'cover';
   pictureDisplay?: boolean;
+  /** Files go by their whole name (显示刮削后的片名 is off). */
+  fileNames?: boolean;
+  clickPause?: boolean;
+  /** Built-in VR panoramic playback switch and player preferences. */
+  vrExtOn?: boolean;
+  vrInvertMouse?: boolean;
+  vrDefaultFov?: number;
+  vrSensitivity?: number;
+  vrLimit180?: boolean;
 }
 
 /** Where the film data comes from ('' = the source's own address). */
@@ -500,6 +511,9 @@ export const desktopBridge = {
   bangumiServers: (on: boolean) => rpc<void>('BangumiServers', on),
   traktSyncNow: () => rpc<TraktState>('TraktSyncNow'),
   openExternal: (url: string) => rpc<void>('OpenExternal', url),
+  /** Whether Windows has the Dolby Vision Extensions, and their page in the Store. */
+  dolbyExtension: () => rpc<boolean>('DolbyExtension'),
+  getDolbyExtension: () => rpc<void>('GetDolbyExtension'),
   // Scraping
   metaLookup: (reqs: { key: string; name: string }[]) => rpc<Record<string, MetaView>>('MetaLookup', reqs),
   /** The first max of the files (in order) that are matched, of different works and with a backdrop; nothing is scraped. */
@@ -558,6 +572,8 @@ export const desktopBridge = {
   scanFolder: (folderPath: string, shortcutId: string) => rpc<MediaItem[]>('ScanFolder', folderPath, shortcutId),
   scanAllSources: () => rpc<MediaItem[]>('ScanAllSources'),
   rescanAllSources: () => rpc<MediaItem[]>('RescanAllSources'),
+  /** The library after the servers due by now were read again, null when none was. */
+  rescanDueSources: () => rpc<MediaItem[] | null>('RescanDueSources'),
   getCachedLibrary: () => rpc<MediaItem[]>('GetCachedLibrary'),
 
   addFontFolder: (folderPath: string) => rpc<FontFolder>('AddFontFolder', folderPath),
@@ -676,6 +692,13 @@ export const desktopBridge = {
   bdjRuntimeStatus: () => rpc<BDJStatus>('BDJRuntimeStatus'),
   mpvSetChapter: (index: number) => rpc<void>('MpvSetChapter', index),
   mpvSetAspect: (mode: string) => rpc<void>('MpvSetAspect', mode),
+  mpvSetVrMode: (mode: VrMode, remember: boolean) => rpc<void>('MpvSetVrMode', mode, remember),
+  mpvSetVrCamera: (cam: VrCamera) => rpc<void>('MpvSetVrCamera', cam),
+  mpvGetVrCamera: () => rpc<VrCamera>('MpvGetVrCamera'),
+  mpvResetVrCamera: () => rpc<void>('MpvResetVrCamera'),
+  mpvRedetectVr: () => rpc<void>('MpvRedetectVr'),
+  playerSetVrInvertMouse: (invert: boolean) => rpc<void>('PlayerSetVrInvertMouse', invert),
+  playerSetVrSensitivity: (sens: number) => rpc<void>('PlayerSetVrSensitivity', sens),
   /** `floats`: how many of the first rects float (cards, menus, prompts) rather than being islands; HDR 分析's panels make room only for islands. */
   mpvSetIslandBlur: (b: { mode: 'show' | 'hide' | 'off'; rects?: number[]; title?: number[]; level?: number; floats?: number }) =>
     rpc<void>('MpvSetIslandBlur', { rects: [], title: [], level: 1, floats: 0, ...b, seq: nextBlurSeq() }),

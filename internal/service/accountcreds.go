@@ -248,13 +248,17 @@ func loginKeysOf(f loginKeyFile) *loginKeys {
 /* ---------- The section ---------- */
 
 func collectLogins(c *syncCtx) (map[string]localItem, bool) {
+	return collectLoginsOf(c, func(s store.MountServer) bool { return s.SyncKey == "" })
+}
+
+func collectLoginsOf(c *syncCtx, which func(store.MountServer) bool) (map[string]localItem, bool) {
 	if c.logins == nil {
 		return nil, false // left as the account has it
 	}
 	out := map[string]localItem{}
 	for _, s := range c.st.Servers {
-		id := serverIdentity(s)
-		if id == "" || (s.Username == "" && s.Password == "" && s.PrivateKey == "" && s.KeyPassphrase == "") {
+		id := serverKey(s)
+		if id == "" || !which(s) || (s.Username == "" && s.Password == "" && s.PrivateKey == "" && s.KeyPassphrase == "") {
 			continue
 		}
 		if _, dup := out[id]; dup {
@@ -290,7 +294,7 @@ func applyLogins(c *syncCtx, ch syncChanges) map[string]bool {
 	_ = c.a.store.Update(func(st *store.State) {
 		for i := range st.Servers {
 			s := &st.Servers[i]
-			id := serverIdentity(*s)
+			id := serverKey(*s)
 			if l, ok := set[id]; ok {
 				s.Username, s.Password = l.User, l.Password
 				s.PrivateKey, s.KeyPassphrase = l.Key, l.KeyPassphrase
@@ -470,7 +474,7 @@ func (a *AppAPI) AccountPasswordSet(current, next string) (SyncResult, error) {
 	}
 	// Times start fresh with the new key (its ciphertexts differ).
 	if s.loaded {
-		delete(s.led.Sections, loginsSection)
+		s.led.forgetLogins()
 	}
 	err = a.writeLoginKeyFile(f)
 	s.mu.Unlock()
@@ -518,7 +522,7 @@ func (a *AppAPI) AccountPasswordEnter(pass string) (SyncResult, error) {
 		return SyncResult{}, err
 	}
 	if s.loaded {
-		delete(s.led.Sections, loginsSection)
+		s.led.forgetLogins()
 	}
 	err = a.writeLoginKeyFile(loginKeyFile{Header: remote, Key: base64.RawStdEncoding.EncodeToString(master), Seen: true})
 	s.mu.Unlock()

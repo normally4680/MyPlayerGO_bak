@@ -563,7 +563,7 @@ func listRFS(srv store.MountServer, gatewayBase, p string) ([]Entry, error) {
 			continue
 		}
 		m := BuildMediaItemFromPath(RemoteAddress(srv, conn), name, fi.Size(), srv.ID, "", RemoteStreamURL(gatewayBase, srv, conn), false)
-		out = append(out, Entry{Name: name, Path: childPath, Kind: kindForExt(ext), Size: fi.Size(), ModTime: fi.ModTime().UnixMilli(), Media: &m})
+		out = append(out, Entry{Name: name, Path: childPath, Kind: kindForExt(ext), Size: m.SizeBytes, ModTime: fi.ModTime().UnixMilli(), Media: &m})
 	}
 	// Subfolders that are Blu-ray disc folders ("原盘").
 	if len(dirs) > 0 {

@@ -61,7 +61,7 @@ var clips = struct {
 }{sem: make(chan struct{}, 2), look: map[string]string{}}
 
 func (a *AppAPI) clipAllowed(serverID, path string) bool {
-	if vfs.IsAudioFile(path) || vfs.IsImageFile(path) || strings.EqualFold(extOf(fileOf(path)), ".iso") {
+	if vfs.IsAudioFile(path) || vfs.IsImageFile(path) || vfs.IsStrmFile(path) || strings.EqualFold(extOf(fileOf(path)), ".iso") {
 		return false
 	}
 	switch a.store.Snapshot().Settings.HoverPreview {

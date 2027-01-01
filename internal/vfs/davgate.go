@@ -15,14 +15,18 @@ import (
  * How often a WebDAV server is asked for its folders. A cloud drive counts
  * these requests and locks out who sends too many, so they are spread out:
  * for the drives of the 网盘 extension by themselves, for a WebDAV server
- * (AList and the like) as the user sets it. Playing is not held back.
+ * (AList and the like) as the user sets it. Playing is not held back, and
+ * the folder the user opens goes before what reads folders by itself (the
+ * library's scan, covers, the search), which can be ten requests in line.
  */
 
 type davGate struct {
 	mu   sync.Mutex
 	free *sync.Cond
 	live int
-	next time.Time
+	// urgent are the user's own requests waiting or under way.
+	urgent int
+	next   time.Time
 }
 
 var davGates sync.Map // "host:port" → *davGate
@@ -47,7 +51,7 @@ func davLimits(srv store.MountServer) (rate float64, parallel int) {
 }
 
 // davEnter waits for srv's turn; the caller calls leave when it has its answer.
-func davEnter(srv store.MountServer) (leave func()) {
+func davEnter(srv store.MountServer, urgent bool) (leave func()) {
 	rate, parallel := davLimits(srv)
 	if rate <= 0 && parallel <= 0 {
 		return func() {}
@@ -58,7 +62,10 @@ func davEnter(srv store.MountServer) (leave func()) {
 	v, _ := davGates.LoadOrStore(fmt.Sprintf("%s:%d", strings.ToLower(e.Host), e.Port), fresh)
 	g := v.(*davGate)
 	g.mu.Lock()
-	for parallel > 0 && g.live >= parallel {
+	if urgent {
+		g.urgent++ // one more at the same time than set, for as long as it lasts
+	}
+	for parallel > 0 && (urgent && g.live > parallel || !urgent && (g.live >= parallel || g.urgent > 0)) {
 		g.free.Wait()
 	}
 	g.live++
@@ -75,6 +82,9 @@ func davEnter(srv store.MountServer) (leave func()) {
 	return func() {
 		g.mu.Lock()
 		g.live--
+		if urgent {
+			g.urgent--
+		}
 		g.mu.Unlock()
 		g.free.Broadcast()
 	}

@@ -28,7 +28,9 @@ struct TitleLogo: View {
                     .shadow(color: inks ? .white.opacity(0.5) : .black.opacity(scheme == .light ? 0.4 : 0.3), radius: 10, y: inks ? 0 : 2)
                     .transition(.opacity)
             } else if logo.isEmpty && isSettled || isMissing {
-                Text(verbatim: title).font(.system(size: (title.count > 12 ? 30 : 36) * min(scale, 1.4), weight: .bold)).foregroundStyle(scheme == .light ? .ink1 : .white)
+                // The name of a file is one long word: it breaks after its dots.
+                let isFile = title.split(separator: " ").contains { $0.count > 24 }
+                Text(verbatim: isFile ? title.replacing(/[._\-]/) { $0.0 + "\u{200B}" } : title).font(.system(size: (isFile ? 24 : title.count > 12 ? 30 : 36) * min(scale, 1.4), weight: .bold)).foregroundStyle(scheme == .light ? .ink1 : .white)
                     .multilineTextAlignment(leading ? .leading : .center).lineLimit(3).minimumScaleFactor(0.7)
                     .shadow(color: scheme == .light ? .white.opacity(0.5) : .black.opacity(0.35), radius: 12, y: scheme == .light ? 0 : 2)
                     .transition(.opacity)

@@ -78,7 +78,7 @@ struct ServerFilmScreen: View {
         } discs: {
             HeartButton(isOn: i.favorite) { MediaServers.shared.setFavorite(i, !i.favorite) }
             RoundButton(.check, L(i.played ? "ms.markUnplayed" : "ms.markPlayed"), isOn: i.played) { MediaServers.shared.setPlayed(i, !i.played) }.accessibilityIdentifier("detail.watched")
-            if let m = owner(source).playItem { DownloadDisc(item: m) }
+            if let m = film.download(version), model.canDownload(m) { DownloadDisc(item: m) }
             DetailMenu {
                 if i.progress > 0 { Button { play(i, fromStart: true) } label: { Label(L("detail.fromStart"), icon: .rotateCcw) } }
                 if i.isEpisode { Button { router.push(.item(i.series)) } label: { Label(L("detail.goToSeries"), icon: .tv) } }
@@ -90,7 +90,7 @@ struct ServerFilmScreen: View {
                 }
             }
         }
-        if let m = owner(source).playItem { DownloadNote(item: m) }
+        if let m = film.download(version), model.canDownload(m) { DownloadNote(item: m) }
     }
 
     private func play(_ i: API.MSItem, fromStart: Bool = false) { film.play(version, in: session, fromStart: fromStart, tracks: tracks) }

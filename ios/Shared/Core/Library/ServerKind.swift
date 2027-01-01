@@ -15,6 +15,8 @@ struct ServerKind: Identifiable, Hashable {
 
     /// 飞牛影视 is the protocol's name, in every language.
     static let feiniu = "飞牛影视"
+    /// The backend downloads from these (`validate` in internal/service/downloads.go).
+    static let downloads: Set = ["SMB", "WebDAV", "NFS", "SFTP", "FTP", "Jellyfin", "Emby", "Plex"]
     /// Signs in with a name and a password, and with nothing else.
     var needsPassword: Bool { id == Self.feiniu }
     /// The orders it can put a wall in.

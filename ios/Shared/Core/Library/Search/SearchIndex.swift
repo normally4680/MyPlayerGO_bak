@@ -67,7 +67,8 @@ actor SearchIndex {
 
     // MARK: Building
 
-    func setLibrary(_ works: [Work], metas list: [API.SearchMeta], scraped: Bool) {
+    /// `names`: the files that go by their whole name, by `Works.fileKey`.
+    func setLibrary(_ works: [Work], metas list: [API.SearchMeta], scraped: Bool, names whole: [String: String] = [:]) {
         words = Vocabulary()
         let metas = Dictionary(list.map { ($0.key, $0) }, uniquingKeysWith: { _, b in b })
         var docs: [Doc] = [], count: [String: Int] = [:]
@@ -95,7 +96,7 @@ actor SearchIndex {
             // Without a match as its page says it: "银翼杀手2049 (2017)" is of 2017.
             let plain = API.MediaItem.split(first.title)
             let own = w.isShow ? w.folders.first?.name ?? first.title : plain.year > 0 ? plain.title : first.title
-            let shown = scraped && m?.title.isEmpty == false ? m!.title : own
+            let shown = scraped && m?.title.isEmpty == false ? m!.title : w.isShow ? own : whole[Works.fileKey(first)] ?? own
             let year = m?.year ?? (plain.year > 0 ? plain.year : first.year)
             if let m {
                 for g in m.genres { count[g, default: 0] += 1 }
@@ -117,7 +118,7 @@ actor SearchIndex {
             for f in w.files {
                 let e = metas[Works.fileKey(f)]
                 let code = e.map { $0.season + $0.episode > 0 ? String(format: "S%02dE%02d", $0.season, $0.episode) : "" } ?? f.episodeLabel
-                let title = e?.episodeTitle.isEmpty == false ? e!.episodeTitle : Self.name(f.path)
+                let title = whole[Works.fileKey(f)] ?? (e?.episodeTitle.isEmpty == false ? e!.episodeTitle : Self.name(f.path))
                 docs.append(Doc(prep: PreparedDoc([.title(e?.episodeTitle ?? ""), .title(shown, 0.55, context: true), .title(m?.originalTitle ?? "", 0.5, context: true), SearchField(Self.name(f.path), 0.35, fuzzy: true)],
                                                   year: e?.year ?? 0, season: e?.season ?? 0, episode: e?.episode ?? 0, readsNumbers: e == nil, vocabulary: words),
                                 hit: SearchHit(id: "episode/" + Works.fileKey(f), group: .episodes, title: title, sub: [shown, code].filter { !$0.isEmpty }.joined(separator: "  "),

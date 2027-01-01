@@ -69,6 +69,10 @@ func TestParseName(t *testing.T) {
 		{"Doctor.Who.2005.S01E01.mkv", want{Title: "Doctor Who", Year: 2005, Season: 1, Episode: 1, Kind: "tv"}},
 		{"The Office Season 2 Episode 3.mkv", want{Title: "The Office", Season: 2, Episode: 3, Kind: "tv"}},
 		{"Friends EP05.mkv", want{Title: "Friends", Season: 1, Episode: 5, Kind: "tv"}},
+		// An episode title that begins with a number.
+		{"Breaking Bad - S02E09 - 4 Days Out.mkv", want{Title: "Breaking Bad", Season: 2, Episode: 9, Kind: "tv"}},
+		{"Show (2019) - S01E05 - 100 Percent [WEBDL-1080p].mkv", want{Title: "Show", Year: 2019, Season: 1, Episode: 5, Kind: "tv"}},
+		{"Show - 1x05 - 24 Hours.mkv", want{Title: "Show", Season: 1, Episode: 5, Kind: "tv"}},
 
 		// Anime fansubs.
 		{"[Lilith-Raws][Some Show][05][1080p][CHT].mp4", want{Title: "Some Show", Season: 1, Episode: 5, Kind: "tv"}},

@@ -101,6 +101,8 @@ FFMPEG_TARBALL_SHA256="${FFMPEG_TARBALL_SHA256:-1a4d394ae63d190a526cd052eb4415c1
 LIBBLURAY_REPO="${LIBBLURAY_REPO:-https://code.videolan.org/videolan/libbluray.git}"
 LIBBLURAY_TAG="${LIBBLURAY_TAG:-1.5.1}"
 LIBBLURAY_COMMIT="${LIBBLURAY_COMMIT:-a24f4fad4d62893de647abc8671397747b2359dd}"
+LIBPLACEBO_REPO="${LIBPLACEBO_REPO:-https://code.videolan.org/videolan/libplacebo.git}"
+LIBPLACEBO_COMMIT="${LIBPLACEBO_COMMIT:-275f7dea27924cdd34ab2e6c20e448b6bc4fab65}" # 7.387.0, as conda-forge's
 BUILD_DIR="${BUILD_DIR:-$DEFAULT_BUILD_DIR}"
 OUT_DIR="${OUT_DIR:-$DEFAULT_OUT_DIR}"
 
@@ -108,6 +110,7 @@ PATCH_HTTP_BLURAY="$REPO_ROOT/build/mpv/patches/0001-stream_bluray-open-discs-se
 PATCH_MACVK_WID="$SCRIPT_DIR/patches/0002-mac-vulkan-wid-embedding.patch"
 PATCH_DISPLAYLINK="$SCRIPT_DIR/patches/0003-mac-displaylink-fallback.patch"
 PATCH_FFMPEG_VK="$SCRIPT_DIR/patches/ffmpeg-0001-vulkan-portability-subset.patch"
+PATCH_PLACEBO_HOOKS="$REPO_ROOT/build/mpv/patches/libplacebo/0002-renderer-skip-hooks-that-would-do-nothing-without-re.patch"
 
 PKG_CONFIG_BIN="$(command -v pkg-config || command -v pkgconf || true)"
 if [ -z "$PKG_CONFIG_BIN" ]; then
@@ -125,7 +128,7 @@ if [ "$TARGET_ARCH" = "x86_64" ] && ! command -v nasm >/dev/null 2>&1 && ! comma
   exit 1
 fi
 
-for patch in "$PATCH_HTTP_BLURAY" "$PATCH_MACVK_WID" "$PATCH_DISPLAYLINK" "$PATCH_FFMPEG_VK"; do
+for patch in "$PATCH_HTTP_BLURAY" "$PATCH_MACVK_WID" "$PATCH_DISPLAYLINK" "$PATCH_FFMPEG_VK" "$PATCH_PLACEBO_HOOKS"; do
   if [ ! -f "$patch" ]; then
     echo "error: missing patch file: $patch" >&2
     exit 1
@@ -139,6 +142,8 @@ FFMPEG_SRC_DIR="$BUILD_DIR/ffmpeg-${FFMPEG_VERSION}"
 FFMPEG_BUILD_DIR="$BUILD_DIR/build-ffmpeg"
 BLURAY_SRC_DIR="$BUILD_DIR/libbluray"
 BLURAY_MESON_DIR="$BUILD_DIR/build-libbluray"
+PLACEBO_SRC_DIR="$BUILD_DIR/libplacebo"
+PLACEBO_MESON_DIR="$BUILD_DIR/build-libplacebo"
 
 mkdir -p "$BUILD_DIR"
 
@@ -169,6 +174,18 @@ git -C "$BLURAY_SRC_DIR" fetch --tags origin "$LIBBLURAY_TAG" 2>/dev/null || git
 git -C "$BLURAY_SRC_DIR" reset --hard "$LIBBLURAY_COMMIT"
 git -C "$BLURAY_SRC_DIR" clean -fdx
 
+if [ ! -d "$PLACEBO_SRC_DIR/.git" ]; then
+  echo "==> Cloning libplacebo..."
+  git clone --filter=blob:none "$LIBPLACEBO_REPO" "$PLACEBO_SRC_DIR"
+fi
+
+echo "==> Checking out libplacebo commit $LIBPLACEBO_COMMIT..."
+git -C "$PLACEBO_SRC_DIR" fetch origin "$LIBPLACEBO_COMMIT" 2>/dev/null || git -C "$PLACEBO_SRC_DIR" fetch origin
+git -C "$PLACEBO_SRC_DIR" reset --hard "$LIBPLACEBO_COMMIT"
+git -C "$PLACEBO_SRC_DIR" submodule update -q --init 3rdparty/jinja 3rdparty/markupsafe 3rdparty/fast_float 3rdparty/Vulkan-Headers
+git -C "$PLACEBO_SRC_DIR" apply --check "$PATCH_PLACEBO_HOOKS"
+git -C "$PLACEBO_SRC_DIR" apply "$PATCH_PLACEBO_HOOKS"
+
 if [ ! -d "$SRC_DIR/.git" ]; then
   echo "==> Cloning mpv..."
   git clone --filter=blob:none "$MPV_REPO" "$SRC_DIR"
@@ -187,7 +204,7 @@ git -C "$SRC_DIR" apply "$PATCH_MACVK_WID"
 git -C "$SRC_DIR" apply --check "$PATCH_DISPLAYLINK"
 git -C "$SRC_DIR" apply "$PATCH_DISPLAYLINK"
 
-rm -rf "$FFMPEG_BUILD_DIR" "$BLURAY_MESON_DIR" "$MESON_DIR" "$OUT_DIR"
+rm -rf "$FFMPEG_BUILD_DIR" "$BLURAY_MESON_DIR" "$PLACEBO_MESON_DIR" "$MESON_DIR" "$OUT_DIR"
 
 export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-14.0}"
 
@@ -228,12 +245,12 @@ strip = 'strip'
 pkg-config = '${PKG_CONFIG_BIN}'
 
 [built-in options]
-c_args = ['-arch', '${TARGET_ARCH}', '-mmacosx-version-min=${MACOSX_DEPLOYMENT_TARGET}', '-I${DEPS_PREFIX}/include']
-c_link_args = ['-arch', '${TARGET_ARCH}', '-mmacosx-version-min=${MACOSX_DEPLOYMENT_TARGET}', '-L${DEPS_PREFIX}/lib']
-cpp_args = ['-arch', '${TARGET_ARCH}', '-mmacosx-version-min=${MACOSX_DEPLOYMENT_TARGET}', '-I${DEPS_PREFIX}/include']
-cpp_link_args = ['-arch', '${TARGET_ARCH}', '-mmacosx-version-min=${MACOSX_DEPLOYMENT_TARGET}', '-L${DEPS_PREFIX}/lib']
-objc_args = ['-arch', '${TARGET_ARCH}', '-mmacosx-version-min=${MACOSX_DEPLOYMENT_TARGET}', '-I${DEPS_PREFIX}/include']
-objc_link_args = ['-arch', '${TARGET_ARCH}', '-mmacosx-version-min=${MACOSX_DEPLOYMENT_TARGET}', '-L${DEPS_PREFIX}/lib']
+c_args = ['-arch', '${TARGET_ARCH}', '-mmacosx-version-min=${MACOSX_DEPLOYMENT_TARGET}', '-I${OUT_DIR}/include', '-I${DEPS_PREFIX}/include']
+c_link_args = ['-arch', '${TARGET_ARCH}', '-mmacosx-version-min=${MACOSX_DEPLOYMENT_TARGET}', '-L${OUT_DIR}/lib', '-L${DEPS_PREFIX}/lib']
+cpp_args = ['-arch', '${TARGET_ARCH}', '-mmacosx-version-min=${MACOSX_DEPLOYMENT_TARGET}', '-I${OUT_DIR}/include', '-I${DEPS_PREFIX}/include']
+cpp_link_args = ['-arch', '${TARGET_ARCH}', '-mmacosx-version-min=${MACOSX_DEPLOYMENT_TARGET}']
+objc_args = ['-arch', '${TARGET_ARCH}', '-mmacosx-version-min=${MACOSX_DEPLOYMENT_TARGET}', '-I${OUT_DIR}/include', '-I${DEPS_PREFIX}/include']
+objc_link_args = ['-arch', '${TARGET_ARCH}', '-mmacosx-version-min=${MACOSX_DEPLOYMENT_TARGET}', '-L${OUT_DIR}/lib', '-L${DEPS_PREFIX}/lib']
 
 [host_machine]
 system = 'darwin'
@@ -256,14 +273,50 @@ strip = 'strip'
 pkg-config = '${PKG_CONFIG_BIN}'
 
 [built-in options]
-c_args = ['-arch', '${TARGET_ARCH}', '-mmacosx-version-min=${MACOSX_DEPLOYMENT_TARGET}', '-I${DEPS_PREFIX}/include']
-c_link_args = ['-arch', '${TARGET_ARCH}', '-mmacosx-version-min=${MACOSX_DEPLOYMENT_TARGET}', '-L${DEPS_PREFIX}/lib']
-cpp_args = ['-arch', '${TARGET_ARCH}', '-mmacosx-version-min=${MACOSX_DEPLOYMENT_TARGET}', '-I${DEPS_PREFIX}/include']
-cpp_link_args = ['-arch', '${TARGET_ARCH}', '-mmacosx-version-min=${MACOSX_DEPLOYMENT_TARGET}', '-L${DEPS_PREFIX}/lib']
-objc_args = ['-arch', '${TARGET_ARCH}', '-mmacosx-version-min=${MACOSX_DEPLOYMENT_TARGET}', '-I${DEPS_PREFIX}/include']
-objc_link_args = ['-arch', '${TARGET_ARCH}', '-mmacosx-version-min=${MACOSX_DEPLOYMENT_TARGET}', '-L${DEPS_PREFIX}/lib']
+c_args = ['-arch', '${TARGET_ARCH}', '-mmacosx-version-min=${MACOSX_DEPLOYMENT_TARGET}', '-I${OUT_DIR}/include', '-I${DEPS_PREFIX}/include']
+c_link_args = ['-arch', '${TARGET_ARCH}', '-mmacosx-version-min=${MACOSX_DEPLOYMENT_TARGET}', '-L${OUT_DIR}/lib', '-L${DEPS_PREFIX}/lib']
+cpp_args = ['-arch', '${TARGET_ARCH}', '-mmacosx-version-min=${MACOSX_DEPLOYMENT_TARGET}', '-I${OUT_DIR}/include', '-I${DEPS_PREFIX}/include']
+cpp_link_args = ['-arch', '${TARGET_ARCH}', '-mmacosx-version-min=${MACOSX_DEPLOYMENT_TARGET}']
+objc_args = ['-arch', '${TARGET_ARCH}', '-mmacosx-version-min=${MACOSX_DEPLOYMENT_TARGET}', '-I${OUT_DIR}/include', '-I${DEPS_PREFIX}/include']
+objc_link_args = ['-arch', '${TARGET_ARCH}', '-mmacosx-version-min=${MACOSX_DEPLOYMENT_TARGET}', '-L${OUT_DIR}/lib', '-L${DEPS_PREFIX}/lib']
 EOF
   MESON_MACHINE_ARGS=(--native-file "$MACHINE_FILE")
+fi
+
+# With our patch, in front of conda-forge's libplacebo of the same version: what
+# is linked against either finds this one, as $OUT_DIR comes first everywhere.
+echo "==> Building libplacebo from source..."
+meson setup "$PLACEBO_MESON_DIR" "$PLACEBO_SRC_DIR" \
+  --prefix="$OUT_DIR" \
+  --libdir=lib \
+  --buildtype=release \
+  -Ddefault_library=shared \
+  -Dopengl=disabled \
+  -Dd3d11=disabled \
+  -Dvulkan=enabled \
+  -Dvk-proc-addr=enabled \
+  -Dshaderc=enabled \
+  -Dglslang=disabled \
+  -Dlcms=enabled \
+  -Ddovi=enabled \
+  -Dlibdovi=enabled \
+  -Ddemos=false \
+  -Dtests=false \
+  -Dbench=false \
+  "${MESON_MACHINE_ARGS[@]}"
+meson compile -C "$PLACEBO_MESON_DIR"
+meson install -C "$PLACEBO_MESON_DIR"
+for p in "$OUT_DIR/lib/libplacebo."*.dylib; do
+  [ -f "$p" ] && [ ! -L "$p" ] || continue
+  install_name_tool -id "$p" "$p"
+  codesign --force --sign - "$p" 2>/dev/null
+done
+mkdir -p "$OUT_DIR/share/licenses"
+cp "$PLACEBO_SRC_DIR/LICENSE" "$OUT_DIR/share/licenses/libplacebo.txt"
+PLACEBO_PREFIX="$("$PKG_CONFIG_BIN" --variable=prefix libplacebo)"
+if [ "$PLACEBO_PREFIX" != "$OUT_DIR" ]; then
+  echo "error: expected libplacebo pkg-config prefix $OUT_DIR, got $PLACEBO_PREFIX" >&2
+  exit 1
 fi
 
 echo "==> Building FFmpeg $FFMPEG_VERSION ($TARGET_ARCH, deps=$DEPS_PREFIX, cross=$IS_CROSS) from source..."
@@ -279,8 +332,8 @@ mkdir -p "$FFMPEG_BUILD_DIR"
     --enable-pthreads \
     --enable-version3 \
     --enable-gpl \
-    --extra-cflags="$EXTRA_ARCH_CFLAGS -I$DEPS_PREFIX/include -mmacosx-version-min=$MACOSX_DEPLOYMENT_TARGET" \
-    --extra-ldflags="$EXTRA_ARCH_LDFLAGS -L$DEPS_PREFIX/lib -Wl,-rpath,$DEPS_PREFIX/lib -mmacosx-version-min=$MACOSX_DEPLOYMENT_TARGET" \
+    --extra-cflags="$EXTRA_ARCH_CFLAGS -I$OUT_DIR/include -I$DEPS_PREFIX/include -mmacosx-version-min=$MACOSX_DEPLOYMENT_TARGET" \
+    --extra-ldflags="$EXTRA_ARCH_LDFLAGS -L$OUT_DIR/lib -L$DEPS_PREFIX/lib -Wl,-rpath,$DEPS_PREFIX/lib -mmacosx-version-min=$MACOSX_DEPLOYMENT_TARGET" \
     --host-cflags= \
     --host-ldflags= \
     --enable-libsvtav1 \
@@ -314,8 +367,8 @@ if [ "$AVFILTER_PREFIX" != "$OUT_DIR" ]; then
   echo "error: expected libavfilter pkg-config prefix $OUT_DIR, got $AVFILTER_PREFIX" >&2
   exit 1
 fi
-if ! otool -L "$OUT_DIR/lib/libavfilter."*.dylib | grep -F "libplacebo" >/dev/null; then
-  echo "error: built libavfilter does not link libplacebo" >&2
+if ! otool -L "$OUT_DIR/lib/libavfilter."*.dylib | grep -F "$OUT_DIR/lib/libplacebo" >/dev/null; then
+  echo "error: built libavfilter does not link our libplacebo" >&2
   exit 1
 fi
 if ! otool -L "$OUT_DIR/lib/libavcodec."*.dylib | grep -F "libjxl" >/dev/null; then
@@ -390,6 +443,11 @@ if [ ! -f "$DYLIB" ]; then
   exit 1
 fi
 
+if ! otool -L "$DYLIB" | grep -F "$OUT_DIR/lib/libplacebo" >/dev/null; then
+  echo "error: built libmpv does not link our libplacebo" >&2
+  exit 1
+fi
+
 MARKER="Opening Blu-ray folder over HTTP."
 if ! LC_ALL=C grep -aFq "$MARKER" "$DYLIB"; then
   echo "error: HTTP Blu-ray marker string not found in $DYLIB" >&2
@@ -425,7 +483,7 @@ fi
 
 echo "==> libmpv dynamic dependencies:"
 otool -L "$DYLIB"
-for target in "$DYLIB" "$OUT_DIR/bin/mpv" "$OUT_DIR/lib/libbluray."*.dylib "$OUT_DIR/lib/libav"*.dylib "$OUT_DIR/lib/libsw"*.dylib; do
+for target in "$DYLIB" "$OUT_DIR/bin/mpv" "$OUT_DIR/lib/libplacebo."*.dylib "$OUT_DIR/lib/libbluray."*.dylib "$OUT_DIR/lib/libav"*.dylib "$OUT_DIR/lib/libsw"*.dylib; do
   [ -f "$target" ] && [ ! -L "$target" ] || continue
   GOT_ARCHS="$(lipo -archs "$target")"
   if [ "$GOT_ARCHS" != "$TARGET_ARCH" ]; then

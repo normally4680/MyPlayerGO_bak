@@ -33,6 +33,10 @@ nonisolated struct Work: Identifiable, Hashable, Sendable {
     }
 
     static let showKind = "show"
+
+    /// What to match again for all of it: its folders whole, so that new
+    /// episodes come along, and the files that lie in none.
+    var toRescrape: (folders: [Folder], files: [API.MediaItem]) { isShow ? (folders, files.filter(\.showPath.isEmpty)) : ([], files) }
 }
 
 /// Which film or show a match is of ("tmdb|1396"), as the desktop's

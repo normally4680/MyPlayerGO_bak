@@ -64,4 +64,55 @@ final class CalendarTests: XCTestCase {
         sleep(2)
         snap("mine with the calendar")
     }
+
+    private func shows(_ app: XCUIApplication) -> XCUIElementQuery { app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'airing.'")) }
+
+    /// The regions and one grid by time: for everybody, kept over a start; the
+    /// last region can't be switched off.
+    @MainActor func testRegionsAndByTime() {
+        let start = ["-lab", "Online", "-AppleLanguages", "(zh-Hans)", "-open", "myplayergo://calendar"]
+        let app = launch(["-fresh"] + start)
+        shows(app).firstMatch.appear(40)
+        app.buttons["airing.庆余年"].firstMatch.found(in: app, 40)
+        XCTAssertTrue(app.staticTexts["时间未定"].exists)
+        for _ in 0..<12 { app.swipeUp(velocity: .fast) }
+        XCTAssertFalse(app.staticTexts["数据来自 Bangumi 和 bangumi-data"].exists)
+        let menu = app.buttons["calendar.filter"].firstMatch, japan = app.buttons["日本"].firstMatch
+        menu.settled().tap()
+        japan.appear()
+        snap("calendar menu")
+        // The menu stays open for the next.
+        japan.tap()
+        for r in ["国产", "其他"] { app.buttons[r].firstMatch.appear().tap() }
+        sleep(1)
+        snap("calendar one region")
+        XCTAssertFalse(app.buttons["欧美"].firstMatch.isEnabled)
+        for r in ["国产", "其他"] { app.buttons[r].firstMatch.tap() }
+        app.buttons["按时间"].firstMatch.tap()
+        XCTAssertTrue(shows(app).matching(has("放送动画")).firstMatch.waitForNonExistence(timeout: 10))
+        app.buttons["airing.庆余年"].firstMatch.appear()
+        XCTAssertFalse(app.staticTexts["时间未定"].exists)
+        sleep(1)
+        snap("calendar without Japan")
+        app.terminate()
+
+        let again = launch(start)
+        again.buttons["airing.庆余年"].firstMatch.appear(40)
+        XCTAssertFalse(shows(again).matching(has("放送动画")).firstMatch.exists)
+        again.buttons["calendar.filter"].firstMatch.settled().tap()
+        again.buttons["日本"].firstMatch.appear().tap()
+        again.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.9)).tap()
+        shows(again).matching(has("放送动画")).firstMatch.appear()
+        sleep(2)
+        snap("calendar by time")
+        XCTAssertFalse(again.staticTexts["今天已播"].exists || again.staticTexts["接下来"].exists || again.staticTexts["时间未定"].exists)
+        again.swipeUp()
+        sleep(1)
+        snap("calendar by time further down")
+        again.buttons["calendar.filter"].firstMatch.settled().tap()
+        again.buttons["分组"].firstMatch.appear().tap()
+        XCTAssertTrue(again.staticTexts["今天已播"].firstMatch.waitForExistence(timeout: 5) || again.staticTexts["接下来"].firstMatch.exists)
+    }
+
+    private func has(_ t: String) -> NSPredicate { NSPredicate(format: "label CONTAINS %@", t) }
 }

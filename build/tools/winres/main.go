@@ -1,7 +1,7 @@
 // Command winres writes cmd/myplayergo/rsrc_windows_amd64.syso, the Windows
 // resources of MyPlayerGO.exe: the app icon (group 1, which Windows shows for
 // the exe and the taskbar, and which mygo loads for every window and
-// notification), from assets/brand/icon/icon-<size>.png, and the version
+// notification), from assets/brand/icon/windows/icon-<size>.png, and the version
 // information (name, publisher, version) its properties, Task Manager and
 // virus scanners read. The build scripts
 // run it from the repository root before compiling (the .syso is generated,
@@ -47,7 +47,7 @@ func main() {
 	le := binary.LittleEndian
 	_ = binary.Write(&group, le, [3]uint16{0, 1, uint16(len(sizes))})
 	for i, s := range sizes {
-		p := filepath.Join("assets", "brand", "icon", fmt.Sprintf("icon-%d.png", s))
+		p := filepath.Join("assets", "brand", "icon", "windows", fmt.Sprintf("icon-%d.png", s))
 		img, err := os.ReadFile(p)
 		if err != nil {
 			log.Fatal(err)

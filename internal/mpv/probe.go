@@ -57,7 +57,7 @@ type ProbeResult struct {
 // for path (a local file, an EDL's first clip, a stream of this machine's
 // gateway); remote servers and ISOs are left alone (zero result).
 func SniffDovi(path string) DoviInfo {
-	info, err := sniffDoviSource(path)
+	info, err := sniffDoviSource(path, PlayRequest{})
 	if err != nil {
 		return DoviInfo{}
 	}
@@ -73,16 +73,12 @@ func EDLFirstTarget(path string) string {
 // what it knows once the first frame is decoded, and quits. Over the
 // network it reads little more than the headers and one frame.
 func (c *Controller) Probe(path string) (ProbeResult, error) {
-	return c.probe(path, nil)
+	return c.ProbeRequest(path, PlayRequest{})
 }
 
-// ProbeDisc probes a Blu-ray target and fills missing MPEG-TS track languages
-// from the MPLS stream table.
-func (c *Controller) ProbeDisc(path string, streams []DiscStreamMeta) (ProbeResult, error) {
-	return c.probe(path, streams)
-}
-
-func (c *Controller) probe(path string, discStreams []DiscStreamMeta) (ProbeResult, error) {
+// ProbeRequest keeps playback headers and the disc stream metadata when
+// probing the resolved target (which may be the disc device).
+func (c *Controller) ProbeRequest(path string, req PlayRequest) (ProbeResult, error) {
 	var out ProbeResult
 	if c.mpvExe == "" {
 		return out, errors.New(i18n.T("mpv.err.probeNotFound"))
@@ -95,8 +91,14 @@ func (c *Controller) probe(path string, discStreams []DiscStreamMeta) (ProbeResu
 		"--cache=no", "--demuxer-max-bytes=8MiB", "--msg-level=all=no",
 		"--input-ipc-server=" + pipe}
 	args = append(args, NoMediaControls()...)
-	if ua := streamua.For(path); ua != "" {
-		args = append(args, "--user-agent="+ua)
+	if req.UserAgent == "" {
+		req.UserAgent = streamua.For(path)
+	}
+	if req.UserAgent != "" {
+		args = append(args, "--user-agent="+req.UserAgent)
+	}
+	if req.Referrer != "" {
+		args = append(args, "--referrer="+req.Referrer)
 	}
 	if id := streamua.Identity(path); id != "" {
 		args = append(args, "--http-header-fields-append="+id)
@@ -182,7 +184,7 @@ func (c *Controller) probe(path string, discStreams []DiscStreamMeta) (ProbeResu
 		}
 	}
 
-	streamMap := indexDiscStreams(discStreams)
+	streamMap := indexDiscStreams(req.DiscStreams)
 	var list []mpvTrack
 	_ = json.Unmarshal(get("track-list"), &list)
 	out.Tracks = make([]TrackInfo, 0, len(list))
@@ -238,7 +240,7 @@ func (c *Controller) probe(path string, discStreams []DiscStreamMeta) (ProbeResu
 			v.FPS = fps
 		}
 		v.HdrFormat = hdrFormatOf(v.DoviProfile, v.Transfer, false)
-		sniffDoviProbe(v, path)
+		sniffDoviProbe(v, path, req)
 		out.Video = v
 	}
 	_, _ = conn.call(500*time.Millisecond, "quit")

@@ -81,7 +81,9 @@ type playerShell struct {
 	// new size (100-300 ms), Windows stretches its last frame to it: the
 	// picture squashed, then snapped back. The picture is hidden over that
 	// moment instead (curtainW/H: the size mpv must report).
-	lastFS, lastMax    bool
+	lastFS, lastMax bool
+	// sizedFor is the film's size the window was last fitted to (影片大小).
+	sizedFor           [2]int
 	sizing             bool // PlayerSetSize is at it
 	curtainOn          bool
 	curtainGen         int
@@ -194,6 +196,7 @@ func (a *AppAPI) ensurePlayerWindow(title string) (*mygo.Window, *winx.VideoHost
 	}
 	ps.mu.Unlock()
 
+	centered := a.store.Snapshot().Settings.PlayerCentered
 	w := mygo.NewWindow(mygo.WindowOptions{
 		Title:           windowTitle(title),
 		URL:             playerPageURL,
@@ -206,7 +209,7 @@ func (a *AppAPI) ensurePlayerWindow(title string) (*mygo.Window, *winx.VideoHost
 		BackgroundColor: "#0b0b0d",
 		StateKey:        WindowKey("player"),
 		Transparent:     playerTransparent,
-		Hidden:          playerHidden,
+		Hidden:          playerHidden || centered,
 	})
 	// Windows' own caption buttons (with Windows 11's snap layouts), dark to
 	// match the player's bar whatever the system theme.
@@ -248,6 +251,7 @@ func (a *AppAPI) ensurePlayerWindow(title string) (*mygo.Window, *winx.VideoHost
 	ps.fsTransition = false
 	ps.hasWinState = false
 	ps.showVideo = false
+	ps.sizedFor = [2]int{}
 	ps.lastFS, ps.lastMax, ps.curtainOn = false, false, false
 	ps.popup, ps.popupWant, ps.hot = "", "", nil
 	in, onTop := ps.insets, ps.onTop
@@ -256,7 +260,10 @@ func (a *AppAPI) ensurePlayerWindow(title string) (*mygo.Window, *winx.VideoHost
 	if onTop {
 		w.SetAlwaysOnTop(true)
 	}
-	if playerHidden {
+	if centered && !w.IsMaximized() && !w.IsFullScreen() {
+		w.Center()
+	}
+	if playerHidden || centered {
 		w.Show()
 	}
 	if !playerNeedsOverlay {
@@ -811,7 +818,9 @@ func (a *AppAPI) onMpvState(s mpv.LiveSnapshot, fast bool) {
 	ps.showVideo = want
 	ps.mu.Unlock()
 	if host != nil && changed {
-		if want {
+		if want && a.fitsFilm(s) {
+			go a.showFitted(host)
+		} else if want {
 			host.Show()
 		} else {
 			host.Hide()
@@ -1327,6 +1336,11 @@ type PlayerPrefsState struct {
 	MusicStyle string `json:"musicStyle"`
 	// PictureDisplay shows the screen's brightness beside a picture.
 	PictureDisplay bool `json:"pictureDisplay"`
+	// FileNames: files go by their whole name (显示刮削后的片名 is off).
+	FileNames bool `json:"fileNames"`
+	// ClickPause: a click on the picture pauses.
+	ClickPause bool `json:"clickPause"`
+	VrPrefsState
 }
 
 // holdSpeed is the setting HoldSpeed as the player uses it.
@@ -1356,8 +1370,9 @@ var PlayerPrefsEvent = mygo.NewEvent[PlayerPrefsState]("myplayergo:player-prefs"
 
 // PlayerPrefs returns the player pages' settings.
 func (a *AppAPI) PlayerPrefs() PlayerPrefsState {
-	s := a.store.Snapshot().Settings
-	return PlayerPrefsState{ShowNetSpeed: s.ShowNetSpeed, ScreenshotButton: s.ScreenshotButton, SeekForwardSec: seekStep(s.SeekForwardSec), SeekBackSec: seekStep(s.SeekBackSec), KeyframeSeek: false, HoldSpeed: holdSpeed(s.HoldSpeed), HdrSplash: !s.HideHdrSplash, Language: i18n.Normalize(s.Language), BlurOff: s.BlurOff, Glass: s.PlayerGlass, HideChrome: hideChrome(s.FullscreenHideChrome), Theme: resolvedTheme(s.Theme), PlayerKeys: s.PlayerKeys, Lyrics: !s.LyricsOff, MusicStyle: musicStyle(s.MusicStyle), PictureDisplay: !s.PictureDisplayOff}
+	snap := a.store.Snapshot()
+	s := snap.Settings
+	return PlayerPrefsState{ShowNetSpeed: s.ShowNetSpeed, ScreenshotButton: s.ScreenshotButton, SeekForwardSec: seekStep(s.SeekForwardSec), SeekBackSec: seekStep(s.SeekBackSec), KeyframeSeek: false, HoldSpeed: holdSpeed(s.HoldSpeed), HdrSplash: !s.HideHdrSplash, Language: i18n.Normalize(s.Language), BlurOff: s.BlurOff, Glass: s.PlayerGlass, HideChrome: hideChrome(s.FullscreenHideChrome), Theme: resolvedTheme(s.Theme), PlayerKeys: s.PlayerKeys, Lyrics: !s.LyricsOff, MusicStyle: musicStyle(s.MusicStyle), PictureDisplay: !s.PictureDisplayOff, FileNames: !s.ShowScrapedTitle, ClickPause: s.ClickPause, VrPrefsState: vrPrefsState(snap)}
 }
 
 func musicStyle(v string) string {
@@ -1393,7 +1408,9 @@ func (a *AppAPI) MpvSeekKeyframe(dir int) error {
 
 // emitPlayerPrefs tells the player pages the settings changed.
 func (a *AppAPI) emitPlayerPrefs() {
+	go a.mpv.KeepDolby(a.store.Snapshot().Settings.KeepDolbyVision)
 	p := a.PlayerPrefs()
+	a.mpv.SetVrPrefs(p.VrDefaultFov, p.VrLimit180)
 	for _, w := range a.playerWindows() {
 		_ = PlayerPrefsEvent.Emit(w, p)
 	}

@@ -146,6 +146,9 @@ meson install -C b-udfread --quiet
 
 clone "$LIBPLACEBO_REPO" "$SRC/libplacebo" "$LIBPLACEBO_COMMIT"
 git -C "$SRC/libplacebo" submodule update -q --init 3rdparty/glad 3rdparty/jinja 3rdparty/markupsafe 3rdparty/fast_float
+for p in "$REPO_ROOT"/build/mpv/patches/libplacebo/*.patch; do
+  tr -d '\r' < "$p" | git -C "$SRC/libplacebo" apply -
+done
 meson setup b-placebo "$SRC/libplacebo" --prefix="$PREFIX" --libdir=lib --buildtype=release \
   -Ddefault_library=shared -Dopengl=enabled -Dgl-proc-addr=enabled -Dvulkan=enabled -Dvk-proc-addr=enabled \
   -Dvulkan-registry="$DEPS/share/vulkan/registry/vk.xml" \

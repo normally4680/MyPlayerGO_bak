@@ -22,7 +22,7 @@ import { loadPlugins, usePlugins } from '../lib/plugins';
 import { applyBlurOff } from '../lib/blurPref';
 import { driveKind } from '../lib/drives';
 import { listFor, mediaClass } from '../lib/queue';
-import { metaOf } from '../lib/meta';
+import { metaOf, playTitle } from '../lib/meta';
 import { mockListDirectory, mockTestServer, displayAddress, playablePath } from '../lib/servers';
 import type {
   FavoriteSong,
@@ -431,6 +431,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
       await loadLibrary();
     })();
+    // Servers with a time set for 检查新影片 are read again while the app is open.
+    const rescans = window.setInterval(() => {
+      const gen = libraryGen;
+      void desktopBridge
+        .rescanDueSources()
+        .then((found) => found && !cancelled && gen === libraryGen && setMedia(found))
+        .catch(() => {});
+    }, 60_000);
     // Another account became active: the page follows it as a whole.
     const offSwitched = onDesktopEvent<BackendStatePayload>('myplayergo:account-switched', (st) => {
       if (!st) return;
@@ -507,6 +515,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       offSettings();
       offSynced();
       offSwitched();
+      window.clearInterval(rescans);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isDesktop]);
@@ -1485,7 +1494,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       void desktopBridge
         .playMediaFrom({
           path: playablePath(item),
-          title: item.episodeLabel ? `${item.originalTitle || item.title} ${item.episodeLabel}` : item.title,
+          title: playTitle(item),
           serverId: item.serverId,
           mediaId: item.id,
           startSec,

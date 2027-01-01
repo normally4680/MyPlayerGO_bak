@@ -11,18 +11,28 @@ final class FileServer: @unchecked Sendable {
     private var _agents: Set<String> = []
     private let data: Data
     private let status: Int
+    /// Bytes per second, all connections together; 0: as fast as it goes.
+    private var _rate: Int
+    var rate: Int { get { lock.withLock { _rate } } set { lock.withLock { _rate = newValue } } }
+    private var _sent = 0
+    private var next = DispatchTime.now()
+    private var open: [ObjectIdentifier: NWConnection] = [:]
     private(set) var url: URL!
 
     var agents: Set<String> { lock.withLock { _agents } }
+    /// Bytes of the file that went out.
+    var sent: Int { lock.withLock { _sent } }
 
-    init(_ file: URL, status: Int = 200) async throws {
+    init(_ file: URL, status: Int = 200, rate: Int = 0) async throws {
         data = try Data(contentsOf: file, options: .mappedIfSafe)
         self.status = status
+        _rate = rate
         let parameters = NWParameters.tcp
         parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
         listener = try NWListener(using: parameters)
         listener.newConnectionHandler = { [weak self] connection in
             guard let self else { return }
+            self.lock.withLock { self.open[ObjectIdentifier(connection)] = connection }
             connection.start(queue: self.queue)
             self.serve(connection, Data())
         }
@@ -35,6 +45,26 @@ final class FileServer: @unchecked Sendable {
     }
 
     func stop() { listener.cancel() }
+
+    /// Every connection breaks; new ones are welcome.
+    func cut() { lock.withLock { defer { open = [:] }; return open.values }.forEach { $0.forceCancel() } }
+
+    /// A twentieth of a second of it at a time, when its turn has come.
+    private func send(_ rest: Data, on connection: NWConnection) {
+        guard !rest.isEmpty else { return connection.cancel() }
+        let rate = max(20, rate), part = rest.prefix(rate / 20)
+        let at = lock.withLock { () -> DispatchTime in
+            next = max(next, .now()) + Double(part.count) / Double(rate)
+            return next
+        }
+        queue.asyncAfter(deadline: at) { [weak self] in
+            connection.send(content: part, completion: .contentProcessed { error in
+                guard let self, error == nil else { return connection.cancel() }
+                self.lock.withLock { self._sent += part.count }
+                self.send(rest.dropFirst(part.count), on: connection)
+            })
+        }
+    }
 
     private func serve(_ connection: NWConnection, _ had: Data) {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self] more, _, end, error in
@@ -64,6 +94,10 @@ final class FileServer: @unchecked Sendable {
             }
             head += "Accept-Ranges: bytes\r\nContent-Length: \(range.count)\r\nConnection: close\r\n\r\n"
             let body = lines[0].hasPrefix("HEAD") ? Data() : self.data.subdata(in: range)
+            if self.rate > 0 {
+                return connection.send(content: Data(head.utf8), completion: .contentProcessed { _ in self.send(body, on: connection) })
+            }
+            self.lock.withLock { self._sent += body.count }
             connection.send(content: Data(head.utf8) + body, completion: .contentProcessed { _ in connection.cancel() })
         }
     }
@@ -81,6 +115,32 @@ final class NetworkTests: EngineTestCase {
         XCTAssertEqual(engine.selectedAudioTrack, engine.audioTracks.last?.id)
         await engine.seek(to: 5)
         await wait("motion from 5") { (5.3..<8).contains(engine.currentPosition) }
+    }
+
+    /// What came over the network, not what AVPlayer takes from the engine's own server
+    /// on this device: that goes at hundreds of megabytes per second.
+    func testSpeedIsTheNetworks() async throws {
+        for (name, rate) in [("h264-aac.ts", 400_000), ("h264-aac.mp4", 400_000), ("vp9-opus.webm", 400_000)] {
+            let server = try await FileServer(try Clips.url(name), rate: rate)
+            defer { server.stop() }
+            try await engine.load(PlaybackRequest(source: .url(server.url)))
+            await wait("motion", within: 30) { engine.state == .playing && engine.currentPosition > 0.5 }
+            var worst = 0.0, seen: [Double] = []
+            for turn in 0..<14 {
+                await pause(1)
+                if turn == 7 { await engine.seek(to: 40) }
+                let speed = (engine.statistics?.networkThroughput ?? 0) * 125_000
+                seen.append(speed)
+                worst = max(worst, speed)
+            }
+            let bytes = engine.statistics?.bytesRead ?? 0
+            print("MEASURE speed \(name) (\(engine.engine.videoRoute)): limit \(rate), read as",
+                  seen.map { "\(Int($0))" }.joined(separator: " "), "| counted \(bytes) of \(server.sent) sent")
+            XCTAssertLessThan(worst, Double(rate) * 1.5, "\(name): faster than the server sends")
+            XCTAssertLessThanOrEqual(Int(bytes), server.sent + 100_000, "\(name): more than came")
+            XCTAssertGreaterThan(Int(bytes), 100_000, name)
+            engine.stop()
+        }
     }
 
     func testRefusals() async throws {

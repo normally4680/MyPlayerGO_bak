@@ -101,7 +101,9 @@ final class SearchModel {
         guard mark != built else { return }
         built = mark
         let metas = (try? await backend.searchMetaAll()) ?? []
-        await SearchIndex.shared.setLibrary(lib.allWorks, metas: metas, scraped: scraped)
+        let works = lib.allWorks
+        let names = scraped ? [:] : Dictionary(works.flatMap(\.files).compactMap { f in f.rawName.map { (Works.fileKey(f), $0) } }, uniquingKeysWith: { a, _ in a })
+        await SearchIndex.shared.setLibrary(works, metas: metas, scraped: scraped, names: names)
         let g = Array(await SearchIndex.shared.genres.prefix(12))
         if g != genres { withMotion(.fade) { genres = g } }
         if !query.isEmpty { ask(query, remote: false) }

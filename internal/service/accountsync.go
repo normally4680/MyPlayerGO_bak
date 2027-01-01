@@ -151,6 +151,8 @@ type ledgerRec struct {
 	H   string `json:"h,omitempty"`
 	T   int64  `json:"t"`
 	Del bool   `json:"del,omitempty"`
+	// M: a sync has been in step with the account on it.
+	M bool `json:"m,omitempty"`
 }
 
 type syncLedger struct {
@@ -213,7 +215,7 @@ func (l *syncLedger) observe(name string, items map[string]localItem, now int64,
 				t = prev.T + 1
 			}
 		}
-		sec[k] = ledgerRec{H: h, T: t}
+		sec[k] = ledgerRec{H: h, T: t, M: prev.M}
 		changed = true
 	}
 	for k, prev := range sec {
@@ -254,7 +256,7 @@ func (l *syncLedger) record(name, key string, r syncRec) {
 	if r.Del {
 		sec[key] = ledgerRec{T: r.T, Del: true}
 	} else {
-		sec[key] = ledgerRec{H: hashValue(r.V), T: r.T}
+		sec[key] = ledgerRec{H: hashValue(r.V), T: r.T, M: true}
 	}
 }
 

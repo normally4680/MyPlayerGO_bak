@@ -31,7 +31,11 @@ final class ServerDraft {
     }
 
     func scheme(_ on: String, _ off: String) -> Binding<Bool> {
-        Binding { self.server.scheme == on } set: { self.server.scheme = $0 ? on : off }
+        Binding { self.server.scheme == on } set: {
+            // The usual port of the one isn't that of the other.
+            if self.server.port == self.kind.defaultPort(self.server.scheme) { self.server.port = 0 }
+            self.server.scheme = $0 ? on : off
+        }
     }
 
     /// A whole address in the host field is split into its parts.

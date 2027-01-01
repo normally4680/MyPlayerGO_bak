@@ -7,20 +7,29 @@ import Network
 import os
 import UIKit
 
+/// What became of a film after the app came back: a phone tells it only by its log.
+private let returnLog = Logger(subsystem: "io.github.whitebr1ck.myplayergo", category: "return")
+
 extension AetherPlaybackEngine {
     // MARK: Background
 
     public func willBackground() {
         foregroundCheck?.cancel()
+        wasBrokenBefore = isBroken
         guard request != nil, !playsInBackground, !pip.isActive, !airPlay.showsPicture, wantsToPlay else { return }
         // Going away without background sound is a pause, and it stays one.
         if !startsPictureInPictureAutomatically || !pictureInPicture.isPossible { return pause() }
         // Locking the phone opens no small window: the film must not go on by
-        // itself after unlocking.
+        // itself after unlocking. Until that is known the engine must not let go of it, as
+        // it does at once with what still plays; heard it isn't.
         let mine = ticket
+        engine.backgroundPlaybackEnabled = true
+        engine.volume = 0
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .milliseconds(1200))
-            guard let self, mine == ticket, UIApplication.shared.applicationState == .background,
+            guard let self else { return }
+            defer { applyVolume(); allowBackground() }
+            guard mine == ticket, UIApplication.shared.applicationState == .background,
                   !pip.isActive, !airPlay.showsPicture, !playsInBackground else { return }
             pause()
         }
@@ -29,44 +38,80 @@ extension AetherPlaybackEngine {
     public func didForeground() {
         // It went into the small window by leaving, so it comes back by returning.
         if pip.isActive, !pip.wasAsked { pip.stop() }
-        guard request != nil, wasOpen, ownFailure == nil else { return }
+        // Back before it was known whether the small window opens.
+        applyVolume()
+        allowBackground()
+        defer { wasBrokenBefore = false }
+        // What had failed before is the user's to try again.
+        guard request != nil, wasOpen, ownFailure == nil, !wasBrokenBefore else { return }
         foregroundCheck?.cancel()
         foregroundCheck = Task { @MainActor [weak self] in await self?.checkAfterReturn() }
     }
 
-    /// iOS takes the sockets of an app it suspends, and AVPlayer then waits for a server
-    /// that is gone (AetherEngine #1372, #1373). So: does it go on?
+    /// The film is still there from before. iOS takes the sockets of an app it suspends,
+    /// though, and AVPlayer then waits for a server that is gone (AetherEngine #1372, #1373),
+    /// and a decoder may be gone with them. So: does it go on? Only if not it is opened again.
     private func checkAfterReturn() async {
         let mine = ticket
-        func recover() async {
+        func recover(_ why: String) async {
             guard mine == ticket, !Task.isCancelled else { return }
-            let plays = wantsToPlay
-            if isBroken { try? await reopen(at: timeline.position) } else { try? await rebuild { $0.autoplay = plays } }
+            returnLog.info("opened again: \(why, privacy: .public)")
+            servicesWereReset = false
+            let plays = wantsToPlay, isGone = engine.needsForegroundVideoRestore
+            // Of a session that is there the engine knows whether it plays. Told so as well
+            // it takes that for the whole of the wish, and builds nothing.
+            if isBroken { try? await reload() } else { try? await rebuild { if isGone { $0.autoplay = plays } } }
         }
-        if engine.needsForegroundVideoRestore { return await recover() }
+        if engine.needsForegroundVideoRestore { return await recover("the engine let it go") }
         // The engine binds its server again on its own; give it that moment.
         try? await Task.sleep(for: .milliseconds(500))
 
         var last = engine.currentTime
+        var came = arrived
         var still: Duration = .zero
-        while mine == ticket, !Task.isCancelled, !isBroken {
+        var hasAsked = false
+        while mine == ticket, !Task.isCancelled {
+            if servicesWereReset { return await recover("the system's media services were reset") }
+            if case .error = engine.state { return await recover("it failed") }
+            if isBroken { return }
             if !wantsToPlay {
-                // Nothing moves that could be watched, so ask the server.
-                if engine.state == .paused, !(await serverAnswers()) { await recover() }
-                return
+                // Nothing moves that could be watched, so ask the server. Whether the rest
+                // is well shows once it plays.
+                if engine.state == .paused, !hasAsked {
+                    hasAsked = true
+                    if !(await serverAnswers()) { return await recover("its server is gone") }
+                    returnLog.info("still there, paused")
+                }
+                still = .zero
+                try? await Task.sleep(for: .milliseconds(500))
+                last = engine.currentTime
+                continue
             }
             try? await Task.sleep(for: .milliseconds(500))
             let now = engine.currentTime
             if engine.state == .playing, abs(now - last) > 0.1 {
                 // What is buffered plays on for a while without a server.
-                if !(await serverAnswers()) { await recover() }
-                return
+                if !(await serverAnswers()) { return await recover("its server is gone") }
+                return returnLog.info("goes on")
             }
             last = now
             still += .milliseconds(500)
+            // A slow net isn't a dead one. What a channel sends never ends, so it says nothing.
+            if arrived != came, !timeline.isLive { came = arrived; still = min(still, .seconds(1)) }
             let dead = still >= .seconds(1) ? !(await serverAnswers()) : false
-            if dead || still >= .seconds(8) { return await recover() }
+            if dead || still >= .seconds(8) { return await recover(dead ? "its server is gone" : "nothing moves") }
         }
+    }
+
+    /// Bytes from the film's source, by whoever counts them.
+    private var arrived: Int64 { source?.bytesRead ?? engine.diagnostics.liveTelemetry?.demuxerBytesFetched ?? 0 }
+
+    /// Every audio and video object of the process is dead then, whatever it says.
+    func mediaServicesEnded() {
+        servicesWereReset = true
+        guard UIApplication.shared.applicationState == .active, request != nil, wasOpen, ownFailure == nil else { return }
+        foregroundCheck?.cancel()
+        foregroundCheck = Task { @MainActor [weak self] in await self?.checkAfterReturn() }
     }
 
     /// Whether the address AVPlayer reads from still takes connections. True where there is none.
@@ -188,6 +233,7 @@ extension AetherPlaybackEngine {
         pip.onActivity = { [weak self] active in
             guard let self else { return }
             engine.pictureInPictureActive = active
+            applyVolume()
             allowBackground()
             // Our overlay can't be in the small window: the system draws them there.
             engine.setNativeSubtitleRendering(active)

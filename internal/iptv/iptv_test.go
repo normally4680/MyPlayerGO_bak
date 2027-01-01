@@ -87,6 +87,42 @@ func TestParseM3UTricky(t *testing.T) {
 	}
 }
 
+func TestParseM3UOptionsBeforeExtinf(t *testing.T) {
+	src := "#EXTM3U\n" +
+		// Both options before the #EXTINF.
+		"#EXTVLCOPT:http-user-agent=UA-A\n#EXTVLCOPT:http-referrer=http://ref/a\n#EXTINF:-1 group-title=\"G\",A\nhttp://a\n" +
+		// Nothing left over for the next channel.
+		"#EXTINF:-1,B\nhttp://b\n" +
+		// One option on each side.
+		"#EXTVLCOPT:http-user-agent=UA-C\n#EXTINF:-1,C\n#EXTVLCOPT:http-referrer=http://ref/c\nhttp://c\n" +
+		// The later line wins.
+		"#EXTVLCOPT:http-user-agent=old\n#EXTINF:-1 http-user-agent=\"UA-D\",D\nhttp://d\n" +
+		"#EXTVLCOPT:http-user-agent=old\n#EXTINF:-1,E\n#EXTVLCOPT:http-user-agent=UA-E\nhttp://e\n" +
+		// An #EXTINF without a URL keeps its options to itself.
+		"#EXTVLCOPT:http-user-agent=lost\n#EXTINF:-1,Lost\n#EXTVLCOPT:http-referrer=http://ref/lost\n#EXTINF:-1,F\nhttp://f\n"
+	pl, err := ParseM3U(strings.NewReader(src), "s")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := [][3]string{
+		{"A", "UA-A", "http://ref/a"},
+		{"B", "", ""},
+		{"C", "UA-C", "http://ref/c"},
+		{"D", "UA-D", ""},
+		{"E", "UA-E", ""},
+		{"F", "", ""},
+	}
+	if len(pl.Channels) != len(want) {
+		t.Fatalf("channels = %d, want %d", len(pl.Channels), len(want))
+	}
+	for i, w := range want {
+		c := pl.Channels[i]
+		if got := [3]string{c.Name, c.UserAgent, c.Referrer}; got != w {
+			t.Errorf("channel %d = %q, want %q", i, got, w)
+		}
+	}
+}
+
 func TestParseM3UChannelNumbers(t *testing.T) {
 	src := "#EXTM3U\n#EXTINF:-1 tvg-chno=\"101\",A\nhttp://a\n#EXTINF:-1,B\nhttp://b\n#EXTINF:-1 tvg-chno=\"5\",C\nhttp://c\n"
 	pl, err := ParseM3U(strings.NewReader(src), "s")

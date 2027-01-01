@@ -70,10 +70,10 @@ final class LiveTests: XCTestCase {
         sleep(1)
         snap("live-channel-guide")
         app.navigationBars.buttons["关闭"].firstMatch.tap()
-        app.buttons["live.guide"].tap()
+        app.inBar("live.guide", "节目单").tap()
         sleep(2)
         snap("live-guide")
-        app.buttons["live.guide"].tap()
+        app.inBar("live.guide", "节目单").tap()
         channel(app, "实验一台").appear()
         let search = app.searchFields.firstMatch
         // An iPad held upright has a button for it.
@@ -127,7 +127,7 @@ final class LiveTests: XCTestCase {
         }
         try text.write(to: file, atomically: true, encoding: .utf8)
         let app = start(["-live-url", file.path])
-        (app.tabBars.buttons["直播"].firstMatch.appear(40)).tap()
+        app.tab("直播").tap()
         channel(app, "体育频道 1").appear(20)
         snap("live-many")
         for _ in 0..<6 { app.swipeUp(velocity: 6000) }
@@ -138,7 +138,13 @@ final class LiveTests: XCTestCase {
         app.navigationBars.buttons["关闭"].firstMatch.tap()
         // Far down the list the search is still there.
         let search = app.searchFields.firstMatch
+        if UIDevice.current.userInterfaceIdiom == .pad, !search.exists {
+            // An iPad held upright keeps it behind the glass at the end of the bar.
+            let glasses = app.buttons.matching(NSPredicate(format: "label IN {'搜索', 'Search'}")).allElementsBoundByIndex
+            glasses.max { $0.frame.maxX < $1.frame.maxX }?.tap()
+        }
         search.appear().settled().tap()
+        sleep(1)
         search.typeText("dyy")
         search.typeText(XCUIKeyboardKey.delete.rawValue + "pd 11994")
         channel(app, "电影频道 11994").appear(3)
@@ -163,7 +169,8 @@ final class LiveTests: XCTestCase {
         snap("live-grid-later")
         XCTAssertEqual(row.frame.minX, left, accuracy: 2, "the channels don't stay at the left")
         let seen = CGRect(x: row.frame.maxX + 10, y: 60, width: app.frame.width - row.frame.maxX - 40, height: app.frame.height - 120)
-        let later = app.buttons.matching(NSPredicate(format: "label CONTAINS '电视剧：端口之恋'")).allElementsBoundByIndex.first { seen.contains(CGPoint(x: $0.frame.minX + 20, y: $0.frame.midY)) }
+        // Which of the channel's four is there depends on the hour.
+        let later = app.buttons.matching(NSPredicate(format: "label CONTAINS '电视剧：端口之恋' OR label CONTAINS '早间新闻' OR label CONTAINS '天气预报' OR label CONTAINS '回环访谈'")).allElementsBoundByIndex.first { seen.contains(CGPoint(x: $0.frame.minX + 20, y: $0.frame.midY)) }
         XCTAssertNotNil(later)
         later?.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: 20, dy: 0)).tap()
         app.buttons["观看"].firstMatch.appear()
@@ -177,7 +184,7 @@ final class LiveTests: XCTestCase {
         openLive(app)
         sleep(2)
         snap("live-large")
-        app.buttons["live.guide"].tap()
+        app.inBar("live.guide", "节目单").tap()
         sleep(1)
         snap("live-large-guide")
     }
@@ -235,7 +242,7 @@ final class LiveTests: XCTestCase {
     func testRemovePlaylist() {
         let app = start()
         openLive(app)
-        app.buttons["live.more"].tap()
+        app.inBar("live.more", "更多").tap()
         snap("live-menu")
         app.buttons["播放列表"].firstMatch.appear().tap()
         let row = app.buttons["source.Lab IPTV"].appear()

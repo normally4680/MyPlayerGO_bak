@@ -18,7 +18,7 @@ import { MSLibraryCard, MSPosterCard, MSThumbCard } from '../components/ms/MSCar
 import { useMSHomes } from '../lib/msHome';
 import { formatDuration } from '../data/mockData';
 import { isMediaServerProtocol, prettyTitle, serverType } from '../lib/servers';
-import { findBackdrops, metaKey, metaOf, metaToDetail, useMetaList, withMeta } from '../lib/meta';
+import { findBackdrops, metaKey, metaOf, metaToDetail, playedFileName, useMetaList, withMeta } from '../lib/meta';
 import { HERO_MAX, heroFiles, notFirst, pickHero, playedTimes, shuffled, stillThere } from '../lib/heroPicks';
 import { openLocalDetail } from '../lib/detail';
 import { workKey } from '../lib/workKey';
@@ -31,6 +31,7 @@ import { useLogo } from '../lib/logo';
 import { resumeSec, watchProgress } from '../lib/resume';
 import { shelfUnits, type ShelfShow, type ShelfUnit } from '../lib/shelf';
 import { FolderShowPage, ShowFolder, useShowMeta } from '../components/FolderShow';
+import { useWatched } from '../components/LocalSeries';
 import type { DirEntry, HistoryEntry, HomeStyle, ItemDetail, MainNavId, MediaItem, MetaView, MSHome, MSItem } from '../types/app';
 
 const THEMES: MediaItem['posterTheme'][] = [
@@ -216,9 +217,9 @@ function heroWork(m: MediaItem): string {
   return (meta && workKey(meta)) || m.id;
 }
 
-async function findHero(library: string, units: ShelfUnit[], history: HistoryEntry[]): Promise<string[]> {
+async function findHero(library: string, units: ShelfUnit[], history: HistoryEntry[], watched: (m: MediaItem) => number): Promise<string[]> {
   const played = playedTimes(history);
-  const all = shuffled(units).map((u) => heroFiles(u, played));
+  const all = shuffled(units).map((u) => heroFiles(u, played, watched));
   let picks: MediaItem[] = [];
   // A few hundred nearly always hold enough; else the whole library is asked for.
   for (const n of [300, all.length]) {
@@ -236,14 +237,15 @@ function useHero(library: string, shown: Library[]): { items: MediaItem[]; metas
   const { history, settings } = useApp();
   const [, force] = useReducer((x: number) => x + 1, 0);
   const files = useMemo(() => shown.flatMap((l) => l.items), [shown]);
-  const historyNow = useRef(history);
-  historyNow.current = history;
+  const watched = useWatched();
+  const now = useRef({ history, watched });
+  now.current = { history, watched };
   useEffect(() => {
     if (!files.length || heroRuns.get(library)?.ready) return;
     let run = heroRuns.get(library);
     if (!run) {
       const r = { ids: [] as string[], ready: false, done: Promise.resolve() };
-      r.done = findHero(library, shown.flatMap((l) => l.units), historyNow.current).then((ids) => {
+      r.done = findHero(library, shown.flatMap((l) => l.units), now.current.history, now.current.watched).then((ids) => {
         r.ids = ids;
         r.ready = true;
       });
@@ -253,13 +255,27 @@ function useHero(library: string, shown: Library[]): { items: MediaItem[]; metas
   }, [library, files, shown]);
   const run = heroRuns.get(library);
   const ready = Boolean(run?.ready);
-  const candidates = useMemo(() => {
+  const picks = useMemo(() => {
     if (!ready || !run) return [];
     const picked = stillThere(run.ids, files);
     // The newest ones only while there are too few.
     return picked.length >= HERO_MAX ? picked : [...picked, ...[...files].sort((a, b) => (b.modTime ?? 0) - (a.modTime ?? 0)).slice(0, 48)];
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [files, library, ready]);
+  // A show goes on with what is watched meanwhile, once the next episode's match is known.
+  const shows = useMemo(() => new Map(shown.flatMap((l) => l.units.flatMap((u) => (u.show ? u.show.episodes.map((e) => [e.id, u] as const) : [])))), [shown]);
+  const nexts = useMemo(() => {
+    const played = playedTimes(history);
+    return picks.map((m) => {
+      const u = shows.get(m.id);
+      return u ? heroFiles(u, played, watched)[0] : m;
+    });
+  }, [picks, shows, history, watched]);
+  useMetaList(nexts);
+  const chosen = nexts.map((m, i) => (heroWork(m) ? m : picks[i]));
+  const chosenKey = chosen.map((m) => m.id).join('\n');
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const candidates = useMemo(() => chosen, [chosenKey, files]);
   const candMetas = useMetaList(candidates);
   const metaSig = candMetas.map((m) => (m ? `${m.source}${m.id}${m.title}` : '')).join(',');
   const hero = useMemo(() => {
@@ -286,13 +302,13 @@ function useHero(library: string, shown: Library[]): { items: MediaItem[]; metas
   useEffect(() => {
     last.current = out;
     if (!ready || !run || !out.items.length) return;
-    for (const m of out.items) if (!run.ids.includes(m.id)) run.ids.push(m.id);
+    for (const m of out.items) if (!run.ids.includes(m.id) && !(shows.has(m.id) && run.ids.some((id) => shows.get(id) === shows.get(m.id)))) run.ids.push(m.id);
     try {
       localStorage.setItem(HERO_FIRST, JSON.stringify({ ...heroFirsts(), [library]: heroWork(out.items[0]) }));
     } catch {
       /* storage unavailable */
     }
-  }, [out, ready, run, library]);
+  }, [out, ready, run, library, shows]);
   return out;
 }
 
@@ -807,7 +823,7 @@ const WelcomeHome: React.FC<{ onOpenAddServer: () => void; empty?: boolean }> = 
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full" style={{ background: 'var(--ctl-base)', color: 'var(--ink-2)' }}>
                   <Icon name="play" size={15} />
                 </span>
-                <span className="t-base min-w-0 flex-1 truncate font-medium">{prettyTitle(h.title)}</span>
+                <span className="t-base min-w-0 flex-1 truncate font-medium">{(!isMediaServerProtocol(servers.find((s) => s.id === h.serverId)?.protocol) && playedFileName(h.path, h.serverId)) || prettyTitle(h.title)}</span>
                 {h.durationSec > 0 && h.positionSec < h.durationSec - 20 && (
                   <span className="t-xs t-num shrink-0" style={{ color: 'var(--ink-3)' }}>
                     {Math.round((h.positionSec / h.durationSec) * 100)}%

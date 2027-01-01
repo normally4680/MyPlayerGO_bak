@@ -241,7 +241,14 @@ export const PopupLayerView: React.FC<{ ctl: PlayerController }> = ({ ctl }) => 
       <TicketCue path={ctl.snap.path} surface="layer" onRect={onCueRect} />
       <SkipButton ctl={ctl} surface="layer" onRect={onSkipRect} />
       <ScrubBubble preview={scrub} origin={origin} />
-      <PlayerCard kind={card?.kind ?? null} anchor={anchor} ctl={ctl} onClose={closeCard} />
+      <PlayerCard
+        kind={card?.kind ?? null}
+        anchor={anchor}
+        ctl={ctl}
+        onClose={closeCard}
+        onVrFreeLook={() => ch.current?.postMessage({ type: 'vr-freelook' } satisfies PopupMessage)}
+        onOpenVr={() => ch.current?.postMessage({ type: 'open-vr' } satisfies PopupMessage)}
+      />
       <TooltipView tip={tip} />
       {/* The cards' own buttons, which only this window knows of. */}
       {(card || statsOn) && <TooltipLayer />}

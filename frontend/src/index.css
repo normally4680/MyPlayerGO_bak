@@ -308,6 +308,16 @@ html[data-material="system"] .surface-canvas {
   color: var(--ink-1);
   user-select: text;
 }
+.field-select {
+  width: 100%;
+  border: none;
+  font-size: var(--text-base);
+  color: var(--ink-1);
+}
+.field-select[aria-expanded='true'] {
+  background: var(--field-bg-focus);
+  box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 4px var(--accent-soft);
+}
 .field-label {
   display: block;
   margin-bottom: 6px;

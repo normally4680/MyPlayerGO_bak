@@ -1,0 +1,129 @@
+From 8015325acba83bdc22e88e7a18ea9ba9996f72fe Mon Sep 17 00:00:00 2001
+From: MyPlayerGO <myplayergo@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 16:43:36 +0000
+Subject: [PATCH 2/2] renderer: skip hooks that would do nothing without
+ rendering their input
+
+A user shader whose conditions are all false still made the renderer draw the image into a texture first, a full-screen pass for nothing.
+---
+ src/include/libplacebo/shaders/custom.h |  4 +++
+ src/renderer.c                          |  7 ++---
+ src/shaders/custom_mpv.c                | 34 +++++++++++++++++++++++--
+ 3 files changed, 40 insertions(+), 5 deletions(-)
+
+diff --git a/src/include/libplacebo/shaders/custom.h b/src/include/libplacebo/shaders/custom.h
+index a4eec69..318b65b 100644
+--- a/src/include/libplacebo/shaders/custom.h
++++ b/src/include/libplacebo/shaders/custom.h
+@@ -324,6 +324,10 @@ struct pl_hook {
+     // All hooks with the same signature will be disabled, should they fail to
+     // execute during run-time.
+     uint64_t signature;
++
++    // Whether the hook would do anything at `stage` in its current state. The
++    // renderer skips it if not, without rendering its input first. (Optional)
++    bool (*test)(void *priv, enum pl_hook_stage stage);
+ };
+ 
+ // Compatibility layer with `mpv` user shaders. See the mpv man page for more
+diff --git a/src/renderer.c b/src/renderer.c
+index a1397c8..416c5df 100644
+--- a/src/renderer.c
++++ b/src/renderer.c
+@@ -1130,6 +1130,10 @@ static bool pass_hook(struct pass_state *pass, struct img *img,
+             goto hook_skip;
+         }
+ 
++        // Don't touch the `img` state at all for no-ops
++        if (hook->test && !hook->test(hook->priv, stage))
++            continue;
++
+         PL_TRACE(rr, "Dispatching hook %d (0x%"PRIx64") stage 0x%x",
+                  n, hook->signature, stage);
+         struct pl_hook_params hparams = {
+@@ -1148,9 +1152,6 @@ static bool pass_hook(struct pass_state *pass, struct img *img,
+             .dst_rect = pass->dst_rect,
+         };
+ 
+-        // TODO: Add some sort of `test` API function to the hooks that allows
+-        // us to skip having to touch the `img` state at all for no-ops
+-
+         switch (hook->input) {
+         case PL_HOOK_SIG_NONE:
+             break;
+diff --git a/src/shaders/custom_mpv.c b/src/shaders/custom_mpv.c
+index 68482c9..11b8e3b 100644
+--- a/src/shaders/custom_mpv.c
++++ b/src/shaders/custom_mpv.c
+@@ -930,6 +930,7 @@ struct hook_priv {
+ 
+     // Dynamic per pass
+     enum pl_hook_stage save_stages;
++    enum pl_hook_stage needed_stages; // subset needed at other stages too
+     PL_ARRAY(struct pass_tex) pass_textures;
+     pl_shader trc_helper;
+ 
+@@ -1230,6 +1231,33 @@ static void save_pass_tex(struct hook_priv *p, struct pass_tex ptex)
+     PL_ARRAY_APPEND(p->alloc, p->pass_textures, ptex);
+ }
+ 
++static bool hook_test(void *priv, enum pl_hook_stage stage)
++{
++    struct hook_priv *p = priv;
++    if (p->needed_stages & stage)
++        return true; // the input may be needed by another pass
++
++    struct hook_ctx ctx = { .priv = p };
++    for (int n = 0; n < p->hook_passes.num; n++) {
++        const struct hook_pass *pass = &p->hook_passes.elem[n];
++        if (!(pass->exec_stages & stage))
++            continue;
++
++        // Conditions on texture sizes can't be known before the input is
++        const struct shexp *cond = pass->hook.cond;
++        for (int i = 0; i < MAX_SHEXP_SIZE && cond[i].tag != SHEXP_END; i++) {
++            if (cond[i].tag == SHEXP_TEX_W || cond[i].tag == SHEXP_TEX_H)
++                return true;
++        }
++
++        float run = 0;
++        if (!eval_shexpr(&ctx, cond, &run) || run)
++            return true;
++    }
++
++    return false;
++}
++
+ static struct pl_hook_res hook_hook(void *priv, const struct pl_hook_params *params)
+ {
+     struct hook_priv *p = priv;
+@@ -1608,6 +1636,7 @@ const struct pl_hook *pl_mpv_user_shader_parse(pl_gpu gpu,
+         .priv = p,
+         .reset = hook_reset,
+         .hook = hook_hook,
++        .test = hook_test,
+         .signature = pl_str_hash(shader),
+     };
+ 
+@@ -1679,7 +1708,7 @@ const struct pl_hook *pl_mpv_user_shader_parse(pl_gpu gpu,
+         for (int i = 0; i < PL_ARRAY_SIZE(h.hook_tex); i++)
+             pass.exec_stages |= mp_stage_to_pl(h.hook_tex[i]);
+         for (int i = 0; i < PL_ARRAY_SIZE(h.bind_tex); i++) {
+-            p->save_stages |= mp_stage_to_pl(h.bind_tex[i]);
++            p->needed_stages |= mp_stage_to_pl(h.bind_tex[i]);
+             if (pl_str_equals0(h.bind_tex[i], "HOOKED"))
+                 p->save_stages |= pass.exec_stages;
+         }
+@@ -1703,7 +1732,8 @@ const struct pl_hook *pl_mpv_user_shader_parse(pl_gpu gpu,
+                 rpn_stages |= mp_stage_to_pl(h.cond[i].val.varname);
+         }
+ 
+-        p->save_stages |= rpn_stages & ~PL_HOOK_OUTPUT;
++        p->needed_stages |= rpn_stages & ~PL_HOOK_OUTPUT;
++        p->save_stages |= p->needed_stages;
+ 
+         PL_INFO(gpu, "Registering hook pass: %.*s", PL_STR_FMT(h.pass_desc));
+         PL_ARRAY_APPEND(hook, p->hook_passes, pass);
+-- 
+2.56.1
+

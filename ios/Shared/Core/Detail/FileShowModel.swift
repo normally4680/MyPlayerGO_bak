@@ -93,8 +93,8 @@ extension FileShowModel {
         let p = model.progress(of: f), going = p > 0.02 && p < Continue.done ? p : 0
         let length = model.entry(of: f).map { Int($0.durationSec) } ?? (m?.runtimeMin ?? 0) * 60
         let named = own && m?.episodeTitle.isEmpty == false
-        // Without a title of its own the number is the title.
-        return Words(number: named || !own ? e.episode : 0, title: named ? m!.episodeTitle : e.episode > 0 && own ? L("detail.episodeN", ["n": e.episode]) : f.title,
+        // Without a title of its own the number is the title; a file's name has it.
+        return Words(number: named || !own && f.rawName == nil ? e.episode : 0, title: named ? m!.episodeTitle : e.episode > 0 && own ? L("detail.episodeN", ["n": e.episode]) : f.shownTitle,
                      overview: own ? m?.episodeOverview ?? "" : "", still: FilePeople.still(m, f), length: length, going: going)
     }
 }

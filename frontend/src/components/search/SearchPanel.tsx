@@ -3,6 +3,7 @@ import { getLocale, useT } from '../../i18n';
 import { Segmented } from '../ui/Primitives';
 import { Glyph, Icon } from '../icons/Icon';
 import { Art } from '../MediaCard';
+import { useApp } from '../../context/AppStore';
 import { useMetaItem } from '../../lib/meta';
 import { runQuery, type GroupId, type Hit } from '../../lib/search/engine';
 import { isEmptyQuery, parseQuery } from '../../lib/search/match';
@@ -60,7 +61,8 @@ export const SearchPanel: React.FC<{ query: string; rowsRef: React.MutableRefObj
   const reveal = useCallback((hit: Hit) => activate(hit, query, { reveal: true }), [activate, query]);
   const hover = useCallback((i: number) => search.setSel(i), []);
 
-  const recent = useRecentPlayed(4);
+  const { settings } = useApp();
+  const recent = useRecentPlayed(settings.searchPlayedOff ? 0 : 4);
   const emptyRows = useMemo(() => [...ui.recent.slice(0, 6).map((r) => ({ kind: 'recent' as const, text: r })), ...recent.map((r) => ({ kind: 'played' as const, item: r.item, progress: r.progress }))], [ui.recent, recent]);
 
   rowsRef.current = empty

@@ -54,7 +54,7 @@ export function useStatsOpen(): boolean {
   return on;
 }
 
-export type CardKind = 'speed' | 'subtitle' | 'audio' | 'picture' | 'aspect' | 'chapters' | 'info' | 'enhance' | 'channels' | 'danmaku' | 'playlist';
+export type CardKind = 'speed' | 'subtitle' | 'audio' | 'picture' | 'aspect' | 'chapters' | 'info' | 'enhance' | 'channels' | 'danmaku' | 'playlist' | 'vr';
 
 /** The spinner over the picture while it loads or waits for data. */
 export interface BusyState {
@@ -108,7 +108,11 @@ export type PopupMessage =
    * which then closes the panel itself. */
   | { type: 'stats-rect'; panel: TipRect | null; close: TipRect | null }
   /** A key pressed while the popup layer had the keyboard: the player page handles it. */
-  | { type: 'key'; key: string; code: string; shiftKey: boolean; ctrlKey: boolean; altKey: boolean; metaKey: boolean };
+  | { type: 'key'; key: string; code: string; shiftKey: boolean; ctrlKey: boolean; altKey: boolean; metaKey: boolean }
+  /** Requests the player page to enter VR free-look mode. */
+  | { type: 'vr-freelook' }
+  /** Requests the player page to open the VR projection card. */
+  | { type: 'open-vr' };
 
 const CHANNEL = 'myplayergo-popup';
 
@@ -215,10 +219,11 @@ export function usePopupSender(enabled: boolean, origin: () => Origin, onMessage
  * sits in its menu. When a film started is shared by the player windows
  * (page storage), so one that opens later, such as the full screen page,
  * doesn't show the mark again. */
-export function splashFormat(s: { loading: boolean; running: boolean; discMenuMode?: boolean; hdrFormat: string; path: string; targetHdr?: boolean }, enabled = true): string {
+export function splashFormat(s: { loading: boolean; running: boolean; discMenuMode?: boolean; hdrFormat: string; path: string; targetHdr?: boolean; dolbyMapped?: boolean }, enabled = true): string {
   const KEY = 'myplayergo.splash-at';
-  // Off in the settings, or an HDR film shown on an SDR output: no mark.
-  if (!enabled || (!s.loading && s.running && s.targetHdr === false)) return '';
+  // Off in the settings, an HDR film shown on an SDR output, or Dolby's own
+  // mark in the picture: no mark.
+  if (!enabled || s.dolbyMapped || (!s.loading && s.running && s.targetHdr === false)) return '';
   if (s.loading || !s.running || s.discMenuMode || !s.path) {
     // Opening (again): the film's next first frame starts the clock anew.
     if (s.loading) {

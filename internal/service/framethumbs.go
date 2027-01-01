@@ -71,7 +71,7 @@ func (a *AppAPI) CloseFrameThumbs() {
 
 // FrameThumbsEnabled says whether a file (by server and path) gets frame thumbnails.
 func (a *AppAPI) frameThumbAllowed(serverID, path string) bool {
-	if vfs.IsAudioFile(path) {
+	if vfs.IsAudioFile(path) || vfs.IsStrmFile(path) {
 		return false
 	}
 	mode := a.store.Snapshot().Settings.FrameThumbs

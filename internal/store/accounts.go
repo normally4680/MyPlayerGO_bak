@@ -57,20 +57,21 @@ var settingScopes = map[string]Scope{
 	"seekForwardSec": ScopeAccount, "seekBackSec": ScopeAccount, "seekShortSec": ScopeAccount, "seekLongSec": ScopeAccount, "keyframeSeek": ScopeAccount,
 	"skipAutoIntro": ScopeAccount, "skipAutoOutro": ScopeAccount, "skipNext": ScopeAccount,
 	"scrubPreview": ScopeAccount, "frameThumbs": ScopeAccount, "showNetSpeed": ScopeAccount, "hideHdrSplash": ScopeAccount, "ticketPromptOff": ScopeAccount,
-	"screenshotButton": ScopeAccount, "fullscreenHideChrome": ScopeAccount, "screenshotMode": ScopeAccount, "screenshotCopy": ScopeAccount,
+	"screenshotButton": ScopeAccount, "fullscreenHideChrome": ScopeAccount, "clickPause": ScopeAccount, "screenshotMode": ScopeAccount, "screenshotCopy": ScopeAccount,
 	"subTransLang": ScopeAccount, "subTransBoth": ScopeAccount,
 	"subFindOff": ScopeAccount, "danmakuOff": ScopeAccount, "danmaku": ScopeAccount, "playerKeys": ScopeAccount, "audioLeveling": ScopeAccount,
 	"blurayMenuEnabled": ScopeAccount, "discMenuKeep": ScopeAccount,
+	"vrAutoDetectOff": ScopeAccount, "vrAuto2to1": ScopeAccount, "vrDefaultFov": ScopeAccount, "vrInvertMouse": ScopeAccount, "vrSensitivity": ScopeAccount, "vrLimit180Off": ScopeAccount, "vrKeywords": ScopeAccount,
 	// Scraping and search preferences (their caches are this PC's).
 	"scrapeEnabled": ScopeAccount, "scrapeAuto": ScopeAccount, "scrapeNfoOnline": ScopeAccount, "scrapeProviders": ScopeAccount, "scrapeLanguage": ScopeAccount, "scrapeRegion": ScopeAccount,
 	"showScrapedTitle": ScopeAccount, "scraperSource": ScopeAccount, "writeNfo": ScopeAccount,
-	"searchIndexOff": ScopeAccount, "searchExclude": ScopeAccount, "searchOnlineOff": ScopeAccount, "searchHistoryOff": ScopeAccount,
+	"searchIndexOff": ScopeAccount, "searchExclude": ScopeAccount, "searchOnlineOff": ScopeAccount, "searchHistoryOff": ScopeAccount, "searchPlayedOff": ScopeAccount,
 	// This machine: Windows integration, decoding, caches, paths on its
 	// disks, its own processes and updates, the TMDB key of its cache.
 	"fileAssociation": ScopeMachine, "standaloneOnOpen": ScopeMachine, "hwdecMode": ScopeMachine,
 	"cacheSizeMb": ScopeMachine, "prefetchThreads": ScopeMachine, "fallbackFont": ScopeMachine, "javaHomePath": ScopeMachine,
-	"screenshotFolder": ScopeMachine, "screenshotFormat": ScopeMachine, "closeToTray": ScopeMachine, "multiInstance": ScopeMachine, "tmdbKey": ScopeMachine,
-	"assrtKey": ScopeMachine, "openSubKey": ScopeMachine, "playerVolume": ScopeMachine, "audioDevice": ScopeMachine, "audioDeviceName": ScopeMachine, "audioPassthrough": ScopeMachine, "audioExclusive": ScopeMachine, "audioChannels": ScopeMachine, "rememberSpeed": ScopeMachine, "playerSpeed": ScopeMachine,
+	"screenshotFolder": ScopeMachine, "screenshotFormat": ScopeMachine, "closeToTray": ScopeMachine, "multiInstance": ScopeMachine, "playerCentered": ScopeMachine, "playerFilmSize": ScopeMachine, "tmdbKey": ScopeMachine,
+	"assrtKey": ScopeMachine, "openSubKey": ScopeMachine, "playerVolume": ScopeMachine, "audioDevice": ScopeMachine, "audioDeviceName": ScopeMachine, "audioPassthrough": ScopeMachine, "keepDolbyVision": ScopeMachine, "audioExclusive": ScopeMachine, "audioChannels": ScopeMachine, "rememberSpeed": ScopeMachine, "playerSpeed": ScopeMachine,
 	"tmdbApiUrl": ScopeMachine, "tmdbImageUrl": ScopeMachine, "bangumiApiUrl": ScopeMachine, "bangumiImageUrl": ScopeMachine, // this PC's network
 	"proxyMode": ScopeMachine, "proxyUrl": ScopeMachine,
 	"danmakuServer":  ScopeMachine, // its address holds a token
@@ -92,8 +93,8 @@ var settingScopes = map[string]Scope{
 // "activeProfileId" live in accounts.json; "schemaVersion" in both files.
 var stateScopes = map[string]Scope{
 	"servers": ScopeAccount, "shortcuts": ScopeAccount, "favoriteIds": ScopeAccount, "songs": ScopeAccount, "history": ScopeAccount, "pins": ScopeAccount, "msFavorites": ScopeAccount, "sidebarOrder": ScopeAccount, "watched": ScopeAccount,
-	"defaultSubtitleStyle": ScopeAccount,
-	"fontFolders":          ScopeMachine, "extensions": ScopeMachine, "plugins": ScopeMachine,
+	"defaultSubtitleStyle": ScopeAccount, "vrMemory": ScopeAccount,
+	"fontFolders": ScopeMachine, "extensions": ScopeMachine, "plugins": ScopeMachine,
 }
 
 // hdrMachine are the HDR fields of this PC's display; the rest is the

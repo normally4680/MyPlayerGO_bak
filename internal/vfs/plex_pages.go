@@ -1129,9 +1129,10 @@ func plexReport(srv store.MountServer, id string, positionSec float64, ps PlaySt
 	return nil
 }
 
-// PlexDownloadURL is the address that downloads an item's (first) file,
-// signed with the server's token.
-func PlexDownloadURL(srv store.MountServer, ratingKey string) (string, error) {
+// PlexDownloadURL is the address that downloads an item's file, signed with
+// the server's token: the version asked for (VersionOf), or the first. An
+// item with one file has only that, whatever its part is called by now.
+func PlexDownloadURL(srv store.MountServer, ratingKey, version string) (string, error) {
 	m, err := plexMeta(srv, ratingKey, "")
 	if err != nil {
 		var ue *UserError
@@ -1143,7 +1144,19 @@ func PlexDownloadURL(srv store.MountServer, ratingKey string) (string, error) {
 	if !m.playable() {
 		return "", os.ErrNotExist
 	}
-	return plexStreamURL(srv, m.Media[0].Part[0].Key) + "&download=1", nil
+	key, files := m.Media[0].Part[0].Key, 0
+	for _, md := range m.Media {
+		for _, p := range md.Part {
+			files++
+			if version != "" && "part:"+plexPartOf(p.Key) == version {
+				return plexStreamURL(srv, p.Key) + "&download=1", nil
+			}
+		}
+	}
+	if version != "" && files > 1 {
+		return "", os.ErrNotExist
+	}
+	return plexStreamURL(srv, key) + "&download=1", nil
 }
 
 // plexEpisodeSkip is what the server marked in an item: its intro and

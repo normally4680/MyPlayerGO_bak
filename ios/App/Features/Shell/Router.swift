@@ -91,6 +91,12 @@ final class Router {
 
     func pop() { if paths[tab]?.isEmpty == false { paths[tab]!.removeLast() } }
 
+    /// Up to a folder that lies above the open one, in one go: as it was left, where it is open.
+    func climb(to r: Route) {
+        let all = paths[tab] ?? [], (keep, isNew) = r.climb(from: all.map { now($0) })
+        paths[tab] = Array(all.prefix(keep)) + (isNew ? [Entry(route: r)] : [])
+    }
+
     /// To a tab, at its start or at `route`.
     func go(_ wanted: AppTab, _ route: Route? = nil) {
         let tab = place(wanted == .library && route.map(isAmongFiles) == true ? .files : wanted)

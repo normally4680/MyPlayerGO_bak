@@ -357,7 +357,7 @@ export function useMSActions() {
   );
 
   const menu = useCallback(
-    (item: MSItem, open?: () => void): MenuEntry[] => {
+    (item: MSItem, open?: () => void, source?: MSSource): MenuEntry[] => {
       const playable = Boolean(item.media) || item.type === 'Series' || item.type === 'Season';
       const resumable = Boolean(item.media) && (item.positionSec ?? 0) > 30 && !item.played;
       const m = item.media ? msMedia(item) : null;
@@ -373,7 +373,7 @@ export function useMSActions() {
         entries.push({ type: 'sep' });
         entries.push({ label: tr('detail.mediaInfo'), icon: 'info', onSelect: () => openMediaInfo({ title: item.name, serverId: item.serverId, path: playablePath(m), display: m.path }) });
         entries.push({ label: tr('servers.speedTest'), icon: 'gauge', onSelect: () => openSpeedTest({ serverId: item.serverId, path: playablePath(m), isFile: true, label: item.name }) });
-        if (canDownload(msKey(item), app.servers)) entries.push(...downloads.itemEntries(msKey(item), () => requestFromMS(item)));
+        if (canDownload(msKey(item), app.servers)) entries.push(...downloads.itemEntries(msKey(item, source), () => requestFromMS(item, source)));
       }
       return entries;
     },

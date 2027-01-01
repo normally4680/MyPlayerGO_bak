@@ -443,8 +443,7 @@ func (a *AppAPI) bgmMarkFiles(items []store.WatchedItem, on bool) {
 	a.bgmMark(dir, refs, on)
 }
 
-func (a *AppAPI) bgmMarkServer(srv store.MountServer, o vfs.OutsideItem, eps []vfs.OutsideItem, on bool) {
-	dir := a.bgmDir()
+func (a *AppAPI) bgmMarkServer(dir string, o vfs.OutsideItem, eps []vfs.OutsideItem, on bool) {
 	if acc, ok := readBgm(dir); !ok || acc.NoServers {
 		return
 	}

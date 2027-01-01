@@ -118,7 +118,7 @@ gh release create "v$v" --repo WhiteBr1ck/MyPlayerGO --target main --title "v$v"
 
 1. GitHub Actions 里手动运行「Build mpv」（`.github/workflows/mpv.yml`，不到 2 小时），下载产物 `mpv-x86_64`。
 2. 实测：蓝光菜单（选正片、换音轨、跳章节、回菜单）、杜比视界、普通播放。
-3. 把 `mpv.exe`、`mpv.com`、`mpv\fonts.conf` 打成 `mpv-<版本>-x86_64.zip`（版本取 `mpv.com --version` 第一行），上传：`gh release upload mpv-runtime mpv-<版本>-x86_64.zip`。旧的压缩包留着（旧版本的发版还能复现）。
+3. 把 `mpv.exe`、`mpv.com`、`mpv\fonts.conf` 和 `dolby\`（`build\tools\dolby\build.ps1` 的产物）打成 `mpv-<版本>-x86_64.zip`（版本取 `mpv.com --version` 第一行），上传：`gh release upload mpv-runtime mpv-<版本>-x86_64.zip`。旧的压缩包留着（旧版本的发版还能复现）。
 4. 更新 `build\mpv\runtime.json` 里的 version、url、sha256、exeSha256，提交；把新 mpv 放进 `dist\MyPlayerGO-Portable\runtime\mpv`。
 
 ## 扩展插件

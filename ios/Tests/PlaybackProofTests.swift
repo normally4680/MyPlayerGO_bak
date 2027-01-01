@@ -117,6 +117,40 @@ final class PlaybackProofTests: XCTestCase {
         print("PROOF \(count) folders read beside the film, the slowest in \(String(format: "%.2f", longest)) s; slowest move \(String(format: "%.2f", slowest)) s")
     }
 
+    /// The speed on the screen is what came over the network: from a media server, which
+    /// the engine reads by itself, from a share, and from a share whose film is there already.
+    func testSpeedOnTheScreen() async throws {
+        addTeardownBlock { for p in ["jellyfin", "webdav"] { await Lab.control("proto=\(p)&mode=ok") } }
+        try await Backend.shared.hostClearCache()
+        show(PlayerSurface(engine: engine).ignoresSafeArea().background(.black))
+        let limit = 2_000_000.0, jellyfin = try await Backend.shared.upsertServer(Lab.server("Jellyfin")), share = try await Backend.shared.upsertServer(Lab.server("WebDAV"))
+        var q = API.MSQuery()
+        q.types = ["Movie"]; q.recursive = true; q.limit = 40
+        let films = try await Backend.shared.msItems(jellyfin.id, q: q).items
+        var plays = films.filter { ["千与千寻", "Arrival", "降临"].contains($0.name) }.compactMap { f in f.media.map { ("Jellyfin \(f.name)", $0) } }
+        XCTAssertFalse(plays.isEmpty, "\(films.map(\.name))")
+        let file = try await Lab.find("Spirited.Away.2001.1080p.BluRay.x264.DTS.mkv", in: "电影/千与千寻 (2001)", on: share)
+        plays += [("WebDAV", file), ("WebDAV again", file)]
+        for (name, item) in plays {
+            let proto = name.hasPrefix("Jellyfin") ? "jellyfin" : "webdav"
+            await Lab.control("proto=\(proto)&mode=slow&kbps=\(Int(limit * 8 / 1000))")
+            session.play(item, fromStart: true)
+            try await until("motion of \(name)", 40) { self.session.problem != nil || self.engine.state == .playing && self.engine.currentPosition > 0.3 }
+            XCTAssertNil(session.problem, name)
+            var seen: [Double] = []
+            for i in 0..<12 {
+                try await Task.sleep(for: .seconds(1))
+                if i == 6 { await engine.seek(to: engine.timeline.duration / 2) }
+                seen.append(session.speed)
+            }
+            print("PROOF speed of \(name) (\(engine.statistics?.path.rawValue ?? "-")), at most \(PlayerText.network(limit)):", seen.map(PlayerText.network).joined(separator: ", "))
+            XCTAssertLessThan(seen.max()!, limit * 1.5, name)
+            if name != "WebDAV again" { XCTAssertGreaterThan(seen.max()!, limit * 0.4, name) }
+            session.close()
+            try await Task.sleep(for: .seconds(4))
+        }
+    }
+
     func testServerVanishes() async throws {
         try await Backend.shared.hostClearCache()
         try await open("Test Jellyfin 4K HEVC HDR10 50M.mp4", in: "测试/HDR", "SMB")

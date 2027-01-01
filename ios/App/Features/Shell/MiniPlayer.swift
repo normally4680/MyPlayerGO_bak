@@ -22,7 +22,7 @@ struct MiniPlayer: View {
     private var subtitle: String {
         if session.problem != nil { return L("shell.playbackFailed") }
         guard let i = session.item else { return "" }
-        return [i.originalTitle, i.episodeLabel].filter { !$0.isEmpty && $0 != session.title }.joined(separator: "  ")
+        return [i.rawName == nil ? i.originalTitle : "", i.episodeLabel].filter { !$0.isEmpty && $0 != session.title }.joined(separator: "  ")
     }
 
     var body: some View {
@@ -35,7 +35,7 @@ struct MiniPlayer: View {
                         .clipShape(.rect(cornerRadius: 7))
                         .playerMiniArtwork()
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(verbatim: session.title).font(.system(.footnote, weight: .semibold)).foregroundStyle(.primary)
+                        Text(verbatim: session.shownTitle).font(.system(.footnote, weight: .semibold)).foregroundStyle(.primary)
                         if !inline, !subtitle.isEmpty { Text(verbatim: subtitle).font(.caption2).foregroundStyle(.secondary) }
                         if !inline, session.kind != .live { MiniProgress(session: session).padding(.top, 4) }
                     }
@@ -45,16 +45,16 @@ struct MiniPlayer: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(session.title).accessibilityIdentifier("mini.open")
-            Button { session.engine.togglePlayPause() } label: {
+            .accessibilityLabel(session.shownTitle).accessibilityIdentifier("mini.open")
+            Button { session.togglePlayPause() } label: {
                 ZStack {
                     if session.isOpening { Spinner(size: 20).blurFade() }
-                    else { Icon(session.engine.wantsToPlay ? .pause : .play, style: .solid, size: 26).blurFade() }
+                    else { Icon(session.wantsToPlay ? .pause : .play, style: .solid, size: 26).blurFade() }
                 }
                 .frame(width: 36, height: 36).contentShape(.rect)
             }
             .buttonStyle(PressStyle(scale: 0.88))
-            .accessibilityLabel(L(session.engine.wantsToPlay ? "common.pause" : "common.play"))
+            .accessibilityLabel(L(session.wantsToPlay ? "common.pause" : "common.play"))
             if !inline, session.queue.next != nil {
                     Button { session.playNext() } label: { Icon(.skipForward, style: .solid, size: 24).frame(width: 36, height: 36).contentShape(.rect) }
                         .buttonStyle(PressStyle(scale: 0.88)).accessibilityLabel(L("common.next"))

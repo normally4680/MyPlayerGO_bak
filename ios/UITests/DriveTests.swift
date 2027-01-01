@@ -10,14 +10,20 @@ final class DriveTests: XCTestCase {
     private func lab(_ what: String) { ask("/control?" + what) }
     private func stats() -> [String: Int] { (try? JSONDecoder().decode([String: Int].self, from: ask("/stats"))) ?? [:] }
 
+    /// An iPad begins with the code, which a phone reads; the page is beside it.
+    @MainActor private func onItsPage(_ app: XCUIApplication) {
+        if UIDevice.current.userInterfaceIdiom == .pad { app.buttons["手机号登录"].firstMatch.appear(20).settled().tap() }
+    }
+
     /// On the drive's page: the ticket it posts signs in, and the drive opens.
     @MainActor func testSignsInOnThePageAndPlays() {
         let app = launch(["-fresh", "-lab", "网盘", "-AppleLanguages", "(zh-Hans)"])
-        app.buttons["添加媒体来源"].firstMatch.appear(20).tap(until: app.buttons["add.SMB"])
+        app.buttons["添加媒体来源"].firstMatch.appear(20).tap(until: app.navigationBars["添加媒体来源"])
         let quark = app.buttons["add.quark"]
         quark.found(in: app)
         snap("drives")
         quark.tap()
+        onItsPage(app)
         let go = app.webViews.buttons["登录"]
         go.appear(20)
         sleep(1)
@@ -45,7 +51,7 @@ final class DriveTests: XCTestCase {
     @MainActor func testCodeNameAndAgain() {
         lab("confirm=0")
         let app = launch(["-fresh", "-lab", "网盘", "-AppleLanguages", "(zh-Hans)"])
-        app.buttons["添加媒体来源"].firstMatch.appear(20).tap(until: app.buttons["add.SMB"])
+        app.buttons["添加媒体来源"].firstMatch.appear(20).tap(until: app.navigationBars["添加媒体来源"])
         let uc = app.buttons["add.uc"]
         uc.found(in: app)
         uc.tap()
@@ -78,6 +84,7 @@ final class DriveTests: XCTestCase {
         sleep(1)
         snap("drive signed out")
         again.tap()
+        onItsPage(app)
         app.webViews.buttons["登录"].appear(20)
         sleep(1)
         snap("drive again")
@@ -126,7 +133,8 @@ final class DriveTests: XCTestCase {
         folder(app, "字幕").appear()
         app.navigationBars.buttons.firstMatch.tap()
         folder(app, "电影").appear().press(forDuration: 1.1)
-        app.buttons.matching(NSPredicate(format: "label CONTAINS '首页' OR label CONTAINS '主页'")).firstMatch.appear().tap()
+        // Not the tab of an iPad, which is called 主页 too.
+        app.buttons.matching(NSPredicate(format: "label CONTAINS '主页' AND label != '主页' OR label CONTAINS '首页'")).firstMatch.appear().tap()
         sleep(25)
         app.terminate()
         let again = launch(["-lab", "网盘", "-open", "myplayergo://downloads", "-AppleLanguages", "(zh-Hans)"])
@@ -143,7 +151,7 @@ final class DriveTests: XCTestCase {
     /// 百度 on its page, which leads to an address that is the ticket.
     @MainActor func testBaidu() {
         let app = launch(["-fresh", "-lab", "网盘", "-AppleLanguages", "(zh-Hans)"])
-        app.buttons["添加媒体来源"].firstMatch.appear(20).tap(until: app.buttons["add.SMB"])
+        app.buttons["添加媒体来源"].firstMatch.appear(20).tap(until: app.navigationBars["添加媒体来源"])
         app.buttons["add.baidu"].found(in: app).tap()
         let yes = app.webViews.buttons["授权"].appear(20)
         sleep(1)
@@ -166,10 +174,11 @@ final class DriveTests: XCTestCase {
     @MainActor func testThunder() {
         lab("confirm=0")
         let app = launch(["-fresh", "-lab", "网盘", "-AppleLanguages", "(zh-Hans)"])
-        app.buttons["添加媒体来源"].firstMatch.appear(20).tap(until: app.buttons["add.SMB"])
+        app.buttons["添加媒体来源"].firstMatch.appear(20).tap(until: app.navigationBars["添加媒体来源"])
         app.buttons["add.thunder"].found(in: app).tap()
         app.descendants(matching: .any)["drive.qr"].firstMatch.appear(20)
-        XCTAssertTrue(app.buttons["drive.save"].exists)
+        // Only where there may be no other screen to scan it from.
+        XCTAssertEqual(app.buttons["drive.save"].exists, UIDevice.current.userInterfaceIdiom == .phone)
         sleep(1)
         snap("thunder code")
         lab("confirm=1")
@@ -195,7 +204,7 @@ final class DriveTests: XCTestCase {
     @MainActor private func byCode(_ kind: String) {
         lab("confirm=0")
         let app = launch(["-fresh", "-lab", "网盘", "-AppleLanguages", "(zh-Hans)"])
-        app.buttons["添加媒体来源"].firstMatch.appear(20).tap(until: app.buttons["add.SMB"])
+        app.buttons["添加媒体来源"].firstMatch.appear(20).tap(until: app.navigationBars["添加媒体来源"])
         app.buttons["add." + kind].found(in: app).tap()
         app.descendants(matching: .any)["drive.qr"].firstMatch.appear(20)
         sleep(1)
@@ -208,7 +217,7 @@ final class DriveTests: XCTestCase {
     @MainActor func testPikPak() {
         lab("confirm=0")
         let app = launch(["-fresh", "-lab", "网盘", "-AppleLanguages", "(zh-Hans)"])
-        app.buttons["添加媒体来源"].firstMatch.appear(20).tap(until: app.buttons["add.SMB"])
+        app.buttons["添加媒体来源"].firstMatch.appear(20).tap(until: app.navigationBars["添加媒体来源"])
         app.buttons["add.pikpak"].found(in: app).tap()
         app.buttons["drive.open"].appear(20)
         sleep(1)

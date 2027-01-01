@@ -53,7 +53,7 @@ private struct PlaybackCommands: View {
 
     var body: some View {
         let s = session, plays = s?.isActive == true, live = s?.kind == .live
-        Button(L(s?.engine.wantsToPlay == true && plays ? "common.pause" : "common.play")) { if plays { s?.engine.togglePlayPause() } else { router.playAsked += 1 } }.keyboardShortcut("p").disabled(!plays && router.pagesToPlay == 0)
+        Button(L(s?.wantsToPlay == true && plays ? "common.pause" : "common.play")) { if plays { s?.togglePlayPause() } else { router.playAsked += 1 } }.keyboardShortcut("p").disabled(!plays && router.pagesToPlay == 0)
         Button(L("player.seekForward", ["sec": forward])) { skip(Double(forward)) }.keyboardShortcut(.rightArrow, modifiers: [.command, .option]).disabled(!plays || live)
         Button(L("player.seekBack", ["sec": back])) { skip(-Double(back)) }.keyboardShortcut(.leftArrow, modifiers: [.command, .option]).disabled(!plays || live)
         Divider()

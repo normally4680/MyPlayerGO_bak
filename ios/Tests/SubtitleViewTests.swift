@@ -76,3 +76,28 @@ final class SubtitleViewTests: XCTestCase {
         XCTAssertEqual(a.mark, later.mark); XCTAssertNotEqual(a.mark, other.mark)
     }
 }
+
+/// The opacity of the text is that of letters, outline and shadow together.
+@MainActor
+final class SubtitleFadeTests: XCTestCase {
+    private func most(_ style: API.SubtitleStyleSettings, at point: CGPoint? = nil) throws -> Double {
+        let d = try XCTUnwrap(SubtitleDrawing.draw([.init(text: "雾", look: SubtitleLook(style, height: 1080))], width: 900, pixels: 1))
+        let w = d.image.width, h = d.image.height
+        var bytes = [UInt8](repeating: 0, count: w * h * 4)
+        let c = try XCTUnwrap(CGContext(data: &bytes, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        c.draw(d.image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        if let p = point { return Double(bytes[(Int(p.y) * w + Int(p.x)) * 4 + 3]) / 255 }
+        return Double(stride(from: 3, to: bytes.count, by: 4).map { bytes[$0] }.max() ?? 0) / 255
+    }
+
+    func testTextFadesAsOne() throws {
+        var s = API.SubtitleStyleSettings()
+        (s.fontSize, s.textColor, s.outline, s.outlineWidth, s.shadow, s.shadowOffset) = (60, "#FFFFFF", true, 2, true, 1)
+        XCTAssertEqual(try most(s), 1, accuracy: 0.01)
+        s.textOpacity = 40
+        // Not more where the letters lie on their outline.
+        XCTAssertEqual(try most(s), 0.4, accuracy: 0.02)
+        (s.background, s.backgroundOpacity) = (true, 80)
+        XCTAssertEqual(try most(s, at: CGPoint(x: 2, y: 20)), 0.8, accuracy: 0.02, "the box has an opacity of its own")
+    }
+}

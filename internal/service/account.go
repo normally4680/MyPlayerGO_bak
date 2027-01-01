@@ -345,6 +345,10 @@ func (a *AppAPI) syncAccountLocked(s *accountSync, prof store.LocalProfile) (res
 	plan := planLogins(a.readLoginKeyFile(), remote.Logins)
 	c := newSyncCtx(a)
 	c.logins = plan.keys
+	if legacyRaw == nil {
+		s.loadLocked()
+		s.settleTwins(c, remote.Sections)
+	}
 	items := s.scanLocked(c, now)
 	if legacyRaw != nil {
 		remote.Sections = legacySections(c, legacyRaw)
@@ -355,7 +359,9 @@ func (a *AppAPI) syncAccountLocked(s *accountSync, prof store.LocalProfile) (res
 	if plan.replace {
 		// A new 账户密码 set here: the old ciphertexts can't be opened with
 		// it, so this PC's logins replace them.
-		delete(remote.Sections, loginsSection)
+		for _, name := range loginSections {
+			delete(remote.Sections, name)
+		}
 	}
 
 	merged := map[string]syncSection{}
@@ -403,7 +409,9 @@ func (a *AppAPI) syncAccountLocked(s *accountSync, prof store.LocalProfile) (res
 		}
 	}
 	if plan.header == nil {
-		delete(merged, loginsSection)
+		for _, name := range loginSections {
+			delete(merged, name)
+		}
 	}
 
 	// The name and avatar: on joining an account, the account's win.
@@ -463,8 +471,7 @@ func (a *AppAPI) syncAccountLocked(s *accountSync, prof store.LocalProfile) (res
 		return res, id, prec, err
 	}
 	if plan.keys == nil {
-		if _, had := s.led.Sections[loginsSection]; had {
-			delete(s.led.Sections, loginsSection)
+		if s.led.forgetLogins() {
 			_ = s.led.save(s.path)
 		}
 	}
@@ -514,13 +521,18 @@ func (s *accountSync) mended(fs vfs.FileStore, file string) ([]byte, error) {
 	return raw, nil
 }
 
-// scanLocked notes this PC's changes in the ledger and returns its items
-// by section. Callers hold s.mu.
-func (s *accountSync) scanLocked(c *syncCtx, now int64) map[string]map[string]localItem {
+func (s *accountSync) loadLocked() {
 	if !s.loaded {
 		s.led, _ = loadLedger(s.path)
 		s.loaded = true
 	}
+}
+
+// scanLocked notes this PC's changes in the ledger and returns its items
+// by section. Callers hold s.mu.
+func (s *accountSync) scanLocked(c *syncCtx, now int64) map[string]map[string]localItem {
+	s.loadLocked()
+	s.settleTwins(c, nil)
 	items := map[string]map[string]localItem{}
 	changed := false
 	for _, def := range syncSections {

@@ -248,7 +248,7 @@ export interface MountServer {
   reqRate?: number;
   reqParallel?: number;
   /** When the home folders are read again; '' is the app's choice. */
-  rescan?: '' | 'start' | '12h' | '24h' | '7d' | 'manual';
+  rescan?: '' | 'start' | '5m' | '15m' | '30m' | '1h' | '6h' | '12h' | '24h' | '7d' | 'manual';
   /** Came from the account's sync without its login: the user still has to enter it. */
   needsLogin?: boolean;
 }
@@ -1136,6 +1136,8 @@ export interface SoftwareSettings {
   screenshotButton: boolean;
   /** No HDR format mark when an HDR film starts. */
   hideHdrSplash?: boolean;
+  /** A display in the desktop's Dolby Vision mode stays in it while HDR plays (Windows). */
+  keepDolbyVision?: boolean;
   /** No 观影票根 offered when a finished film's player closes. */
   ticketPromptOff?: boolean;
   /** 跳过片头/片尾 (episodes): skip without asking; the outro's button
@@ -1145,11 +1147,18 @@ export interface SoftwareSettings {
   skipNext?: boolean;
   /** Playing from the library while a file plays opens another player. */
   multiInstance?: boolean;
+  /** The player window opens in the middle of the screen / at the film's own size. */
+  playerCentered?: boolean;
+  playerFilmSize?: boolean;
+  /** A click on the picture pauses. */
+  clickPause?: boolean;
   /** Search: no file-name index (nor crawl); folder names / path words left out of it; no TMDB scope; no recent searches. */
   searchIndexOff?: boolean;
   searchExclude?: string[];
   searchOnlineOff?: boolean;
   searchHistoryOff?: boolean;
+  /** No 最近播放 in the empty search panel. */
+  searchPlayedOff?: boolean;
   /** clipboard, saveas (ask each time) or folder (straight into screenshotFolder). */
   screenshotMode: 'clipboard' | 'saveas' | 'folder';
   screenshotFolder: string;
@@ -1233,6 +1242,40 @@ export interface SoftwareSettings {
   downloadKeepWhilePlaying: boolean;
   /** A download is deleted once it was watched to the end. */
   downloadDeleteWatched: boolean;
+  /** VR 全景播放 settings. */
+  vrAutoDetectOff?: boolean;
+  vrAuto2to1?: boolean;
+  vrDefaultFov?: number;
+  vrInvertMouse?: boolean;
+  vrSensitivity?: number;
+  vrLimit180Off?: boolean;
+  vrKeywords?: string[];
+}
+
+export type VrGeometry = 'flat' | '180' | '360' | 'fisheye' | 'cylindrical' | 'eac';
+export type VrStereo = 'mono' | 'sbs' | 'tb';
+export type VrEye = 'left' | 'right' | 'both';
+export type VrSampling = 'linear' | 'mitchell' | 'lanczos';
+
+export interface VrMode {
+  enabled: boolean;
+  geometry: VrGeometry;
+  stereo: VrStereo;
+  eye: VrEye;
+  fov: number;
+  roll?: number;
+  fisheyeFov: number;
+  sampling: VrSampling;
+  detected?: boolean;
+  source?: string;
+}
+
+export interface VrCamera {
+  epoch: number;
+  yaw: number;
+  pitch: number;
+  roll: number;
+  fov: number;
 }
 
 export type ScreenshotFormat = 'png' | 'jpg' | 'jxr' | 'avif';
@@ -1368,6 +1411,8 @@ export interface MpvLiveSnapshot {
   doviProfile: number;
   doviEl?: string;
   doviElDisabled?: boolean;
+  /** Windows' Dolby Vision Extensions map the film and show their own mark. */
+  dolbyMapped?: boolean;
   hwdecCurrent: string;
   buffering: boolean;
   cacheEnd: number;
@@ -1398,6 +1443,9 @@ export interface MpvLiveSnapshot {
   splitCompare: boolean;
   /** fit, fill, stretch, original, or a forced ratio ("16:9"). */
   aspectMode?: string;
+  /** VR panoramic projection state. */
+  vr?: VrMode;
+  vrEpoch?: number;
   /** Playing backward. */
   reverse?: boolean;
   /** The automatic performance step-down in use (0/absent: none; 1, 2). */

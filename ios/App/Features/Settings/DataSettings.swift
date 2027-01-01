@@ -1,3 +1,4 @@
+import CryptoKit
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -53,18 +54,55 @@ struct DataSettings: View {
         exported = Exported(url: file)
     }
 
-    /// No passwords, keys and tokens. The playlists of 电视直播 go too: their
-    /// addresses often hold the login.
+    /// No passwords, keys and tokens, also not inside an address. The playlists
+    /// of 电视直播 go: their addresses often hold the login.
     static func withoutSecrets(_ config: Any) throws -> Data {
         let secret: Set<String> = ["password", "privateKey", "keyPassphrase", "syncPassword", "tmdbKey", "subTransKey", "assrtKey", "openSubKey", "danmakuServer", "scrapeTokens", "iptv"]
-        func clean(_ v: Any) -> Any {
-            if let l = v as? [Any] { return l.map(clean) }
+        /// What the lists of ids know the records by that were left out.
+        var gone = Set<String>()
+
+        /// A server or an account stays, and is signed in to again.
+        func bare(_ v: Any) -> Any {
+            if let s = v as? String { return SignedAddress.without(s) }
+            if let l = v as? [Any] { return l.map(bare) }
             guard let d = v as? [String: Any] else { return v }
-            var out = d.filter { !secret.contains($0.key) }.mapValues(clean)
-            if d["protocol"] != nil, let p = d["password"] as? String, !p.isEmpty { out["needsLogin"] = true }
+            var out = d.filter { !secret.contains($0.key) }.mapValues(bare)
+            for k in ["host", "syncHost"] { if let h = out[k] as? String, let at = h.lastIndex(of: "@") { out[k] = String(h[h.index(after: at)...]) } }
             return out
         }
-        return try JSONSerialization.data(withJSONObject: clean(config), options: [.prettyPrinted, .sortedKeys])
+
+        /// Nil for what would hold a sign-in: without it, it wouldn't play.
+        func clean(_ v: Any, inList: Bool = false) -> Any? {
+            if let s = v as? String { return SignedAddress.isIn(s) ? nil : s }
+            if let l = v as? [Any] { return l.compactMap { clean($0, inList: true) } }
+            guard var d = v as? [String: Any] else { return v }
+            if d["protocol"] != nil || d["syncEnabled"] != nil {
+                let had = d.filter { !secret.contains($0.key) } as NSDictionary
+                var out = bare(d) as? [String: Any] ?? [:]
+                if d["protocol"] != nil, (d["password"] as? String)?.isEmpty == false || !had.isEqual(to: out) { out["needsLogin"] = true }
+                return out
+            }
+            // A media server's film is signed in to anew each time it plays.
+            if let p = d["path"] as? String, (d["remoteId"] as? String)?.isEmpty == false, p.contains(/(?i)\/(Videos|Audio)\/[^\/]+\/|\/library\/parts\/\d+\//), !SignedAddress.isIn(String(p.prefix { $0 != "?" })) { d["path"] = SignedAddress.without(p) }
+            var out: [String: Any] = [:]
+            for (k, v) in d where !secret.contains(k) {
+                if let c = SignedAddress.isIn(k) ? nil : clean(v) { out[k] = c; continue }
+                guard inList else { continue }
+                for case let id as String in [d["mediaId"], d["path"]] { gone.formUnion([id, mediaID(id)]) }
+                return nil
+            }
+            if out["proxyUrl"] == nil, d["proxyUrl"] != nil { out["proxyMode"] = nil }
+            return out
+        }
+
+        var out = clean(config) as? [String: Any] ?? [:]
+        for k in ["favoriteIds", "watched"] { if let ids = out[k] as? [String] { out[k] = ids.filter { !gone.contains($0) } } }
+        return try JSONSerialization.data(withJSONObject: out, options: [.prettyPrinted, .sortedKeys])
+    }
+
+    /// As the backend makes it of an address (store.MediaID).
+    private static func mediaID(_ address: String) -> String {
+        "media-" + Insecure.SHA1.hash(data: Data(address.utf8)).prefix(6).map { String(format: "%02x", $0) }.joined()
     }
 
     private func take(_ url: URL) async throws {
@@ -100,8 +138,8 @@ struct ShareSheet: UIViewControllerRepresentable {
 
 struct AboutSettings: View {
     @State private var info: API.AppInfo?
+    private let update = AppUpdate.shared
 
-    private var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "" }
     private var repo: String { let r = info?.repoUrl ?? ""; return r.isEmpty ? "https://github.com/WhiteBr1ck/MyPlayerGO" : r }
 
     var body: some View {
@@ -111,12 +149,13 @@ struct AboutSettings: View {
                     Image("Brand").resizable().frame(width: 88, height: 88).clipShape(.rect(cornerRadius: 20)).accessibilityHidden(true)
                     VStack(spacing: 3) {
                         Text(verbatim: "MyPlayerGO").font(.pageTitle).foregroundStyle(.ink1)
-                        Text(verbatim: L("settings.about.version", ["version": version])).font(.subheadline).foregroundStyle(.ink3).textSelection(.enabled)
+                        Text(verbatim: L("settings.about.version", ["version": AppUpdate.version])).font(.subheadline).foregroundStyle(.ink3).textSelection(.enabled)
                     }
                 }
                 .frame(maxWidth: .infinity)
                 .listRowBackground(Color.clear)
             }
+            Section(L("settings.about.groupUpdate")) { updates }
             Section {
                 Button { Guide.shared.isReopened = true } label: { RowLabel(L("onboarding.reopen"), icon: .sparkles) }.setting("onboarding.reopen").accessibilityIdentifier("about.guide")
             }
@@ -127,6 +166,59 @@ struct AboutSettings: View {
             }
         }
         .task { info = try? await Backend.shared.appInfo() }
+    }
+
+    @ViewBuilder private var updates: some View {
+        let looks = update.phase == .looking
+        Button { Task { await update.check() } } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    RowLabel(L("settings.about.checkUpdateLabel"), icon: .rotateCw)
+                    Spacer()
+                    if looks { Spinner(size: 20).foregroundStyle(.ink3).blurFade() }
+                    else if update.phase == .latest { Text(L("settings.about.upToDate")).foregroundStyle(.ink2).blurFade() }
+                }
+                if update.phase == .failed { ErrorLine(L("settings.about.unavailable")).blurFade() }
+            }
+            .contentShape(.rect)
+        }
+        .disabled(looks).setting("settings.about.checkUpdateLabel").accessibilityIdentifier("update.check")
+        if let u = update.found {
+            SettingsLink(L("settings.about.available", ["version": u.version]), icon: .newspaper) { ReleasePage(update: u) }.accessibilityIdentifier("update.notes")
+            LinkRow(L("settings.about.goDownload"), u.pageUrl, icon: .cloudDownload).accessibilityIdentifier("update.page")
+        }
+        if let at = update.at {
+            LabeledContent { Text(verbatim: at.formatted(.dateTime.year().month().day().hour().minute().locale(Language.shared.code.locale))).foregroundStyle(.ink2).monospacedDigit() } label: { RowLabel(L("update.last"), icon: .history) }
+                .accessibilityIdentifier("update.last")
+        }
+    }
+}
+
+/// What is new in a version.
+private struct ReleasePage: View {
+    let update: API.HostUpdate
+    var body: some View {
+        let pieces = ReleaseNotes(update.notes, english: Language.shared.code == .english).pieces
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                if pieces.isEmpty { Text(L("settings.about.noNotes")).foregroundStyle(.ink3) }
+                ForEach(Array(pieces.enumerated()), id: \.offset) { n, p in
+                    switch p {
+                    case .heading(let t): Text(verbatim: t).font(.system(.title3, weight: .semibold)).foregroundStyle(.ink1).padding(.top, n > 0 ? 14 : 0).accessibilityAddTraits(.isHeader)
+                    case .text(let t): Text(verbatim: t).foregroundStyle(.ink2)
+                    case .point(let tag, let t):
+                        VStack(alignment: .leading, spacing: 2) {
+                            if !tag.isEmpty { Text(verbatim: tag).fontWeight(.medium).foregroundStyle(.ink1) }
+                            Text(verbatim: t).font(tag.isEmpty ? .body : .subheadline).foregroundStyle(.ink2)
+                        }
+                    }
+                }
+            }
+            .textSelection(.enabled)
+            .padding(20).frame(maxWidth: 680, alignment: .leading).frame(maxWidth: .infinity)
+        }
+        .background(.canvas)
+        .navigationTitle(L("settings.about.notesTitle", ["version": update.version])).navigationBarTitleDisplayMode(.inline)
     }
 }
 

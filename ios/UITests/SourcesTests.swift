@@ -6,14 +6,15 @@ final class SourcesTests: XCTestCase {
 
     /// Without a source the home has one button, which adds one.
     private func add(_ app: XCUIApplication) {
-        app.buttons.matching(NSPredicate(format: "label IN {'添加媒体来源', 'Add Source'}")).firstMatch.appear(20).tap(until: app.buttons["add.SMB"])
+        app.buttons.matching(NSPredicate(format: "label IN {'添加媒体来源', 'Add Source'}")).firstMatch.appear(20)
+            .tap(until: app.navigationBars.matching(NSPredicate(format: "identifier IN {'添加媒体来源', 'Add Source'}")).firstMatch)
     }
 
     /// Adds the lab's SMB server by hand, browses it and comes back.
     func testAddAndBrowseSMB() {
         let app = launch(["-fresh"])
         add(app)
-        app.buttons["add.SMB"].appear()
+        app.buttons["add.SMB"].found(in: app)
         snap("add-source")
         app.buttons["add.SMB"].tap()
         let host = app.textFields["server.host"].appear()
@@ -37,7 +38,7 @@ final class SourcesTests: XCTestCase {
     func testWrongPassword() {
         let app = launch(["-fresh"])
         add(app)
-        app.buttons["add.SMB"].appear().tap()
+        app.buttons["add.SMB"].found(in: app).settled().tap()
         let host = app.textFields["server.host"].appear()
         host.tap(); host.typeText("127.0.0.1")
         app.textFields["server.port"].tap(); app.textFields["server.port"].typeText("18445")
@@ -54,7 +55,7 @@ final class SourcesTests: XCTestCase {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["FILMS"] == "1", "no films in the app's folder")
         let app = launch(["-fresh", "-AppleLanguages", "(zh-Hans)"])
         add(app)
-        app.buttons["add.SMB"].appear()
+        app.buttons["add.SMB"].found(in: app)
         let folder = app.buttons["add.copied.测试片"].found(in: app).settled()
         snap("cable-1-add")
         folder.tap()
@@ -88,8 +89,9 @@ final class SourcesTests: XCTestCase {
         sleep(2)
         if film.exists { return }
         if !folder.waitForExistence(timeout: 4) {
-            app.buttons.matching(NSPredicate(format: "label IN {'浏览', 'Browse'}")).firstMatch.tap()
-            if !folder.waitForExistence(timeout: 3) { app.cells.matching(NSPredicate(format: "label CONTAINS 'iPhone'")).firstMatch.appear().tap() }
+            let browse = app.buttons.matching(NSPredicate(format: "label IN {'浏览', 'Browse'}")).firstMatch
+            if browse.exists { browse.tap() }
+            if !folder.waitForExistence(timeout: 3) { app.cells.matching(NSPredicate(format: "label CONTAINS 'iPhone' OR label CONTAINS 'iPad'")).firstMatch.appear().tap() }
         }
         folder.appear().settled().tap()
         film.appear()

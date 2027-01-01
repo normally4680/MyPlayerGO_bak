@@ -117,6 +117,7 @@ func NewAppAPI(st *store.Manager, fi *fonts.Indexer, gw *vfs.Gateway, mc *mpv.Co
 		api.recordHistory(req, lastTime, dur, true)
 		api.traktEnded(req, lastTime, dur)
 	}
+	mc.OnVrDetect = api.detectVrForFile
 	vfs.HostKeyLearned = api.rememberHostKey
 	mc.OnOSD = api.onMpvOSD
 	mc.OnDiscFeature = api.discHandoff
@@ -262,8 +263,8 @@ func (a *AppAPI) PickVideoFile() (string, error) {
 		Parent: mw,
 		Title:  i18n.T("dialog.openMedia.title"),
 		Filters: []mygo.FileFilter{
-			{Name: i18n.T("dialog.openMedia.filterAll"), Extensions: append([]string{"mkv", "mp4", "m4v", "mov", "avi", "ts", "m2ts", "iso", "webm", "flv", "wmv", "mp3", "flac", "m4a", "aac", "alac", "wav", "aif", "aiff", "ape", "ogg", "oga", "opus", "wma", "dsf", "dff", "wv"}, pictures...)},
-			{Name: i18n.T("dialog.openMedia.filterVideo"), Extensions: []string{"mkv", "mp4", "m4v", "mov", "avi", "ts", "m2ts", "iso", "webm", "flv", "wmv"}},
+			{Name: i18n.T("dialog.openMedia.filterAll"), Extensions: append([]string{"mkv", "mp4", "m4v", "mov", "avi", "ts", "m2ts", "iso", "webm", "flv", "wmv", "strm", "mp3", "flac", "m4a", "aac", "alac", "wav", "aif", "aiff", "ape", "ogg", "oga", "opus", "wma", "dsf", "dff", "wv"}, pictures...)},
+			{Name: i18n.T("dialog.openMedia.filterVideo"), Extensions: []string{"mkv", "mp4", "m4v", "mov", "avi", "ts", "m2ts", "iso", "webm", "flv", "wmv", "strm"}},
 			{Name: i18n.T("dialog.openMedia.filterMusic"), Extensions: []string{"mp3", "flac", "m4a", "aac", "alac", "wav", "aif", "aiff", "ape", "ogg", "oga", "opus", "wma", "dsf", "dff", "wv"}},
 			{Name: i18n.T("dialog.openMedia.filterImage"), Extensions: pictures},
 			{Name: i18n.T("dialog.openMedia.filterAny"), Extensions: []string{"*"}},
@@ -310,7 +311,19 @@ func (a *AppAPI) SaveServers(servers []store.MountServer) error {
 	for i := range servers {
 		servers[i] = vfs.NormalizeServer(servers[i])
 	}
-	err := a.store.Update(func(st *store.State) { st.Servers = servers })
+	err := a.store.Update(func(st *store.State) {
+		// A page that doesn't know the sync key sends the list without it.
+		keys := map[string]string{}
+		for _, s := range st.Servers {
+			keys[s.ID] = s.SyncKey
+		}
+		for i := range servers {
+			if servers[i].SyncKey == "" {
+				servers[i].SyncKey = keys[servers[i].ID]
+			}
+		}
+		st.Servers = servers
+	})
 	a.syncServerGone()
 	return err
 }
@@ -343,6 +356,9 @@ func (a *AppAPI) UpsertServer(srv store.MountServer) (store.MountServer, error) 
 						pins = append(pins, p)
 					}
 					st.Pins = pins
+				}
+				if srv.SyncKey == "" {
+					srv.SyncKey = st.Servers[i].SyncKey
 				}
 				st.Servers[i] = srv
 				return
@@ -438,7 +454,7 @@ func (a *AppAPI) ListDirectory(serverID, path string) (vfs.Listing, error) {
 		return vfs.Listing{}, errors.New(i18n.T("svc.err.serverNotFound"))
 	}
 	start := time.Now()
-	l, err := vfs.ListDir(srv, a.gateway.BaseURL, path)
+	l, err := vfs.OpenDir(srv, a.gateway.BaseURL, path)
 	a.markServer(serverID, err, int(time.Since(start).Milliseconds()), -1)
 	if err != nil {
 		if srv.NeedsLogin && !vfs.IsDrive(srv) {
@@ -505,6 +521,7 @@ func (a *AppAPI) markServer(id string, err error, latency int, items int) {
 
 // BrowseServer scans a server for the library wall.
 func (a *AppAPI) BrowseServer(serverID, _ string) ([]vfs.MediaItem, error) {
+	dir := a.store.AccountDir()
 	srv, ok := a.serverByID(serverID)
 	if !ok {
 		return []vfs.MediaItem{}, nil
@@ -529,7 +546,7 @@ func (a *AppAPI) BrowseServer(serverID, _ string) ([]vfs.MediaItem, error) {
 	}
 	a.tagScan(items)
 	if len(gaps) == 0 && srv.Protocol == "WebDAV" {
-		a.keepScan(srv, items)
+		a.keepScan(dir, srv, items)
 	}
 	return items, nil
 }
@@ -651,10 +668,15 @@ func (a *AppAPI) ScanAllSources() []vfs.MediaItem { return a.scanSources(false) 
 // reads the servers whose folders aren't due yet (Rescan).
 func (a *AppAPI) RescanAllSources() []vfs.MediaItem { return a.scanSources(true) }
 
+// scanSources reads the library of the account in use when it starts. A
+// switch meanwhile leaves the result in that account's cache, and the caller,
+// who shows the new account by now, gets that one's library.
 func (a *AppAPI) scanSources(byUser bool) []vfs.MediaItem {
-	st := a.store.Snapshot()
-	old := a.GetCachedLibrary()
-	known := a.scanNotes()
+	scansRunning.Add(1)
+	defer scansRunning.Add(-1)
+	st, dir := a.accountState()
+	old := a.cachedLibrary(dir)
+	known := scanNotes(dir)
 	var all []vfs.MediaItem
 	for _, sc := range st.Shortcuts {
 		if (sc.SourceLabel == "本地" || sc.SourceLabel == "") && localPathHere(sc.Path) {
@@ -700,8 +722,22 @@ func (a *AppAPI) scanSources(byUser bool) []vfs.MediaItem {
 			notes[st.Servers[i].ID] = n
 		}
 	}
-	a.writeLibraryCache(all, notes)
+	a.writeLibraryCache(dir, all, notes)
+	if now := a.store.AccountDir(); now != dir {
+		return a.cachedLibrary(now)
+	}
 	return all
+}
+
+// accountState is the state together with the folder of the account it is of.
+func (a *AppAPI) accountState() (store.State, string) {
+	for {
+		dir := a.store.AccountDir()
+		st := a.store.Snapshot()
+		if a.store.AccountDir() == dir {
+			return st, dir
+		}
+	}
 }
 
 // libraryCacheVersion 2: only folders the user added (tagged by library).
@@ -739,6 +775,16 @@ func rescanAge(srv store.MountServer) time.Duration {
 	switch srv.Rescan {
 	case "start":
 		return 0
+	case "5m":
+		return 5 * time.Minute
+	case "15m":
+		return 15 * time.Minute
+	case "30m":
+		return 30 * time.Minute
+	case "1h":
+		return time.Hour
+	case "6h":
+		return 6 * time.Hour
 	case "12h":
 		return 12 * time.Hour
 	case "24h":
@@ -764,9 +810,9 @@ func ofServer(items []vfs.MediaItem, id string) []vfs.MediaItem {
 	return out
 }
 
-func (a *AppAPI) scanNotes() map[string]scanNote {
+func scanNotes(dir string) map[string]scanNote {
 	var c libraryCache
-	if raw, err := os.ReadFile(a.libraryCachePath()); err == nil {
+	if raw, err := os.ReadFile(libraryCachePath(dir)); err == nil {
 		_ = json.Unmarshal(raw, &c)
 	}
 	if c.Scanned == nil || c.Version != libraryCacheVersion {
@@ -777,28 +823,28 @@ func (a *AppAPI) scanNotes() map[string]scanNote {
 
 // keepScan puts a scan of one server into the library kept for the next
 // launch, which may not read the server again.
-func (a *AppAPI) keepScan(srv store.MountServer, items []vfs.MediaItem) {
-	kept := slices.DeleteFunc(a.GetCachedLibrary(), func(m vfs.MediaItem) bool { return m.ServerID == srv.ID })
-	notes := a.scanNotes()
+func (a *AppAPI) keepScan(dir string, srv store.MountServer, items []vfs.MediaItem) {
+	kept := slices.DeleteFunc(a.cachedLibrary(dir), func(m vfs.MediaItem) bool { return m.ServerID == srv.ID })
+	notes := scanNotes(dir)
 	notes[srv.ID] = noteScan(srv)
-	a.writeLibraryCache(append(kept, items...), notes)
+	a.writeLibraryCache(dir, append(kept, items...), notes)
 }
 
-func (a *AppAPI) libraryCachePath() string {
-	return filepath.Join(a.store.AccountDir(), "library-cache.json")
-}
+func libraryCachePath(dir string) string { return filepath.Join(dir, "library-cache.json") }
 
-func (a *AppAPI) writeLibraryCache(items []vfs.MediaItem, scanned map[string]scanNote) {
+func (a *AppAPI) writeLibraryCache(dir string, items []vfs.MediaItem, scanned map[string]scanNote) {
 	raw, err := json.Marshal(libraryCache{Version: libraryCacheVersion, Gateway: a.gateway.BaseURL, Items: items, Scanned: scanned})
 	if err == nil {
-		_ = os.WriteFile(a.libraryCachePath(), raw, 0o644)
+		_ = os.WriteFile(libraryCachePath(dir), raw, 0o644)
 	}
 }
 
 // GetCachedLibrary returns the library as last indexed, at once, while a
 // fresh scan runs; its gateway URLs are moved to this run's gateway.
-func (a *AppAPI) GetCachedLibrary() []vfs.MediaItem {
-	raw, err := os.ReadFile(a.libraryCachePath())
+func (a *AppAPI) GetCachedLibrary() []vfs.MediaItem { return a.cachedLibrary(a.store.AccountDir()) }
+
+func (a *AppAPI) cachedLibrary(dir string) []vfs.MediaItem {
+	raw, err := os.ReadFile(libraryCachePath(dir))
 	if err != nil {
 		return []vfs.MediaItem{}
 	}

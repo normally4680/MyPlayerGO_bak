@@ -1,0 +1,72 @@
+From 37652d2c451025f5672090f6cce8f7a3a36cabeb Mon Sep 17 00:00:00 2001
+From: MyPlayerGO <myplayergo@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 15:37:11 +0000
+Subject: [PATCH 1/2] dxgi/swapchain: optionally leave out HDR10 metadata
+
+Windows switches a display in Dolby Vision mode to HDR10 as soon as a swapchain has HDR10 metadata.
+---
+ src/d3d11/swapchain.c          | 1 +
+ src/dxgi/swapchain.c           | 4 +++-
+ src/dxgi/swapchain.h           | 1 +
+ src/include/libplacebo/d3d11.h | 6 ++++++
+ 4 files changed, 11 insertions(+), 1 deletion(-)
+
+diff --git a/src/d3d11/swapchain.c b/src/d3d11/swapchain.c
+index 97baca0..208a3dd 100644
+--- a/src/d3d11/swapchain.c
++++ b/src/d3d11/swapchain.c
+@@ -184,6 +184,7 @@ pl_swapchain pl_d3d11_create_swapchain(pl_d3d11 d3d11,
+             .disable_10bit_sdr = params->disable_10bit_sdr,
+             .alpha_bits = params->alpha_bits,
+             .color_bits = params->color_bits,
++            .no_hdr_metadata = params->no_hdr_metadata,
+             .get_backbuffer = get_backbuffer,
+             .format_supported = d3d11_format_supported,
+             .after_error = d3d11_sw_after_error,
+diff --git a/src/dxgi/swapchain.c b/src/dxgi/swapchain.c
+index 0b7538f..47b0b6c 100644
+--- a/src/dxgi/swapchain.c
++++ b/src/dxgi/swapchain.c
+@@ -148,7 +148,9 @@ static bool set_swapchain_metadata(pl_swapchain sw,
+ {
+     IDXGISwapChain4 *swapchain4 = NULL;
+     bool ret = false;
+-    bool is_hdr = pl_color_transfer_is_hdr(csp_map->out_csp.transfer);
++    struct dxgi_swapchain *p = PL_PRIV(sw);
++    bool is_hdr = pl_color_transfer_is_hdr(csp_map->out_csp.transfer) &&
++                  !p->no_hdr_metadata;
+     DXGI_HDR_METADATA_HDR10 hdr10 = is_hdr ?
+         set_hdr10_metadata(&csp_map->out_csp.hdr) : (DXGI_HDR_METADATA_HDR10){ 0 };
+ 
+diff --git a/src/dxgi/swapchain.h b/src/dxgi/swapchain.h
+index e260e0b..faa46d5 100644
+--- a/src/dxgi/swapchain.h
++++ b/src/dxgi/swapchain.h
+@@ -36,6 +36,7 @@ struct dxgi_swapchain {
+     bool disable_10bit_sdr;
+     int alpha_bits;
+     int color_bits;
++    bool no_hdr_metadata;
+ 
+     // Returns the buffer to render the next frame to
+     pl_tex (*get_backbuffer)(pl_swapchain sw);
+diff --git a/src/include/libplacebo/d3d11.h b/src/include/libplacebo/d3d11.h
+index c4fa958..9020cbb 100644
+--- a/src/include/libplacebo/d3d11.h
++++ b/src/include/libplacebo/d3d11.h
+@@ -209,6 +209,12 @@ struct pl_d3d11_swapchain_params {
+     // be used to prefer formats with higher color bit depth. This is a hint,
+     // if no matching format is found, lower bit depths will be accepted.
+     uint8_t color_bits;
++
++    // Do not describe HDR content to the display with HDR10 metadata. Displays
++    // in Dolby Vision mode are switched to HDR10 by Windows as soon as a
++    // swapchain has it.
++    bool no_hdr_metadata;
++#define PL_HAVE_D3D11_NO_HDR_METADATA 1
+ };
+ 
+ #define pl_d3d11_swapchain_params(...) (&(struct pl_d3d11_swapchain_params) { __VA_ARGS__ })
+-- 
+2.56.1
+

@@ -71,6 +71,9 @@ type Manager struct {
 
 	stateMu sync.Mutex
 	states  map[string]driveState
+
+	reopenMu sync.Mutex
+	reopened map[string]reopening
 }
 
 type driveState struct {
@@ -111,7 +114,7 @@ func New(dataDir string) *Manager {
 
 // NewAt is New with the folder and the program named (tests).
 func NewAt(dir string, bin func() string) *Manager {
-	return &Manager{dir: dir, bin: bin, states: map[string]driveState{}}
+	return &Manager{dir: dir, bin: bin, states: map[string]driveState{}, reopened: map[string]reopening{}}
 }
 
 // Default is the app's manager, set once at launch (nil in tests that need
@@ -329,6 +332,13 @@ func (m *Manager) watchIdle(p *process) {
 			return
 		case <-t.C:
 		}
+		if m.busy.Load() == 0 && time.Since(time.Unix(m.used.Load(), 0)) > idleStop {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			if p.keepsRunning(ctx) {
+				m.used.Store(time.Now().Unix())
+			}
+			cancel()
+		}
 		m.mu.Lock()
 		idle := m.busy.Load() == 0 && time.Since(time.Unix(m.used.Load(), 0)) > idleStop
 		if idle && m.run == p {
@@ -427,7 +437,17 @@ func (m *Manager) roundTrip(r *http.Request, host string) (*http.Response, error
 		resp.Request = r
 		resp.Body = &counted{ReadCloser: resp.Body, m: m}
 		if m.suspicious(r, resp, host) {
-			if serr := m.State(r.Context(), host); serr != nil {
+			serr := m.State(r.Context(), host)
+			if notOpen(serr) {
+				if serr = m.reopen(r.Context(), host); serr == nil && attempt == 0 && (r.Body == nil || r.GetBody != nil) {
+					resp.Body.Close()
+					continue
+				}
+			}
+			if serr == nil && resp.StatusCode >= 500 && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
+				serr = m.refusal(r)
+			}
+			if serr != nil {
 				resp.Body.Close()
 				return nil, serr
 			}
@@ -630,6 +650,11 @@ func (m *Manager) SignIn(ctx context.Context, host, driver string, addition map[
 // error is the driver's own. fresh says there was no such drive before.
 func (m *Manager) Try(ctx context.Context, host, driver string, addition map[string]any) (fresh bool, err error) {
 	defer m.forget(host)
+	defer func() {
+		m.reopenMu.Lock()
+		delete(m.reopened, host)
+		m.reopenMu.Unlock()
+	}()
 	old, err := m.find(ctx, mountOf(host))
 	if err != nil {
 		return false, err

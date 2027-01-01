@@ -48,6 +48,7 @@ func ParseM3U(r io.Reader, sourceID string) (Playlist, error) {
 	sc.Buffer(make([]byte, 64*1024), 4*1024*1024)
 
 	var cur *Channel
+	hasInf := false // cur comes from an #EXTINF, not only from options
 	seen := map[string]int{}
 	first := true
 	explicitNo := false
@@ -82,6 +83,10 @@ func ParseM3U(r io.Reader, sourceID string) (Playlist, error) {
 					Group:   strings.TrimSpace(attrs["group-title"]),
 					Name:    strings.TrimSpace(title),
 				}
+				// Options may come before the #EXTINF of their channel.
+				if cur != nil && !hasInf {
+					c.UserAgent, c.Referrer = cur.UserAgent, cur.Referrer
+				}
 				if n, err := strconv.Atoi(strings.TrimSpace(firstNonEmpty(attrs["tvg-chno"], attrs["channel-number"]))); err == nil && n > 0 {
 					c.Number = n
 					explicitNo = true
@@ -95,7 +100,7 @@ func ParseM3U(r io.Reader, sourceID string) (Playlist, error) {
 				if ref := firstNonEmpty(attrs["http-referrer"], attrs["http-referer"]); ref != "" {
 					c.Referrer = ref
 				}
-				cur = &c
+				cur, hasInf = &c, true
 			case "#EXTGRP":
 				if cur != nil && cur.Group == "" {
 					cur.Group = strings.TrimSpace(rest)
@@ -124,7 +129,7 @@ func ParseM3U(r io.Reader, sourceID string) (Playlist, error) {
 		if cur != nil {
 			c = *cur
 		}
-		cur = nil
+		cur, hasInf = nil, false
 		u, ua, ref := splitPipeHeaders(line)
 		if u == "" {
 			continue

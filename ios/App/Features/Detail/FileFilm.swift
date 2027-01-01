@@ -39,7 +39,7 @@ struct FileFilmScreen: View {
         let isEpisode = m?.kind == "tv" && (m?.episode ?? 0) > 0
         let own = model.settings.showScrapedTitle
         let still = m?.stillUrl ?? ""
-        return DetailPage(title: isEpisode && own ? m!.title : i.title, backdrop: isEpisode && !still.isEmpty ? still : m?.backdropUrl.isEmpty == false ? facts.backdrop(of: m) : file.backdropUrl,
+        return DetailPage(title: isEpisode && own ? m!.title : i.shownTitle, backdrop: isEpisode && !still.isEmpty ? still : m?.backdropUrl.isEmpty == false ? facts.backdrop(of: m) : file.backdropUrl.isEmpty ? file.frame : file.backdropUrl,
                    poster: i.posterUrl, logo: own ? m?.logoUrl ?? "" : "", isLogoSettled: slot.isKnown, awaitsArt: file.awaitsMatch, icon: isEpisode ? .tv : file.hasBlurayMenu ? .disc : .film, subject: item.path) { l in
             Exchange(id: item.path, way: way, alignment: l.centered ? .top : .topLeading) { head(file, m, versions, isEpisode, l) }
         } content: { l in
@@ -58,6 +58,7 @@ struct FileFilmScreen: View {
         .task(id: file.path + (m?.backdropUrl ?? "")) { if !isEpisode { await facts.sharpen(MetaStore.key(file), m) } }
         // The one shown first, then the others: their names tell them apart.
         .task(id: [file.path] + versions.map(\.path)) { await FileDetails.shared.load([file] + versions.filter { $0.path != file.path }, beside: session) }
+        .filmFrame(file)
         .onChange(of: file.path) { tracks = TrackChoice() }
         .sheet(item: $match) { MatchSheet(request: $0) }
     }
@@ -71,7 +72,8 @@ struct FileFilmScreen: View {
         let watched = model.isWatched(f), liked = model.isFavorite(f.id)
         if isEpisode, let m {
             VStack(alignment: center ? .center : .leading, spacing: 3) {
-                Text(verbatim: m.episodeTitle.isEmpty || !model.settings.showScrapedTitle ? f.title : m.episodeTitle).font(.system(.title3, weight: .semibold)).foregroundStyle(.white).multilineTextAlignment(center ? .center : .leading)
+                // By its whole name it is the page's title already.
+                if f.rawName == nil { Text(verbatim: m.episodeTitle.isEmpty || !model.settings.showScrapedTitle ? f.title : m.episodeTitle).font(.system(.title3, weight: .semibold)).foregroundStyle(.white).multilineTextAlignment(center ? .center : .leading) }
                 Text(verbatim: L("detail.seasonEpisode", ["season": m.season, "episode": m.episode])).font(.system(.subheadline, weight: .medium)).foregroundStyle(.white.opacity(0.7))
             }
         }
@@ -93,7 +95,7 @@ struct FileFilmScreen: View {
                 Button { Task { await Tickets.shared.offer(TicketSource.of(f)) } } label: { Label(L("ticket.make"), icon: .ticket) }
                 Section {
                     if let r = f.folderRoute { Button { router.push(r) } label: { Label(L("menus.openFolder"), icon: .folderOpen) } }
-                    Button { UIPasteboard.general.string = MetaStore.shared.dressed(f).title; Toast.show(L("common.copied"), icon: .check) } label: { Label(L("detail.copyName"), icon: .copy) }
+                    Button { UIPasteboard.general.string = MetaStore.shared.dressed(f).shownTitle; Toast.show(L("common.copied"), icon: .check) } label: { Label(L("detail.copyName"), icon: .copy) }
                 }
             }
         }
@@ -177,7 +179,7 @@ struct FileEpisodeCard: View {
         let m = MetaStore.shared.slot(for: file).meta
         let zoom = "episode/" + file.path
         let p = model.progress(of: file)
-        ThumbCard(m.map { ($0.episode > 0 ? "\($0.episode). " : "") + ($0.episodeTitle.isEmpty ? file.title : $0.episodeTitle) } ?? file.title, subtitle: Clock.runtime((m?.runtimeMin ?? 0) * 60),
+        ThumbCard(file.rawName ?? m.map { ($0.episode > 0 ? "\($0.episode). " : "") + ($0.episodeTitle.isEmpty ? file.title : $0.episodeTitle) } ?? file.title, subtitle: Clock.runtime((m?.runtimeMin ?? 0) * 60),
                   image: FilePeople.still(m, file), icon: .tv, progress: p > 0.02 && p < Continue.done ? p : 0, watched: model.isWatched(file), zoom: zoom) {
             router.push(.file(file), zoom: zoom)
         } menu: { FileMenu(file: file) }

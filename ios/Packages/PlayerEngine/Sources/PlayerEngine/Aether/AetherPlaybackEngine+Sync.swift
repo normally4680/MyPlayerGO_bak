@@ -30,6 +30,9 @@ extension AetherPlaybackEngine {
         NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.updateAirPlay() }.store(in: &cancellables)
+        NotificationCenter.default.publisher(for: AVAudioSession.mediaServicesWereResetNotification)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.mediaServicesEnded() }.store(in: &cancellables)
         updateAirPlay()
     }
 
@@ -71,11 +74,30 @@ extension AetherPlaybackEngine {
             }
         }
         set(\.state, currentState())
-        set(\.canSeek, !isBroken && engine.canSeek || engine.state == .ended)
         let picture = engine.hasFirstFrameReadyForDisplay
-        // A reopening keeps what is on the screen.
+        // A reopening keeps what is on the screen, and what is known of the film: the
+        // engine begins with nothing, as for a new one.
         if picture || !wasOpen { setHasPicture(picture) }
+        if state != .loading(.reopening) { syncFilm() }
+        syncFeed(subtitles, loading: engine.isLoadingSubtitles, header: engine.sidecarASSHeader,
+                 track: engine.activeSubtitleTrackIndex)
+        syncFeed(secondarySubtitles, loading: engine.isLoadingSecondarySubtitles,
+                 header: engine.secondarySidecarASSHeader, track: engine.activeSecondarySubtitleTrackIndex)
 
+        set(\.rateRange, 0.25...Double(engine.maxSupportedRate))
+
+        let previewInView = engine.scrubPreviewDrawsInView
+        let stills = engine.supportsCacheBackedStills || previewInView
+        if thumbnails.isAvailable != stills { thumbnails.isAvailable = stills }
+
+        pip.follow(layer: engine.nativePlayerLayer, software: engine.softwarePiPSource)
+        observeExternalPlayback()
+        updateAirPlay()
+        tick()
+    }
+
+    private func syncFilm() {
+        set(\.canSeek, !isBroken && engine.canSeek || engine.state == .ended)
         let audio = engine.audioTracks
         if audio != enginesAudio {
             enginesAudio = audio
@@ -89,32 +111,13 @@ extension AetherPlaybackEngine {
                 ? Set(subtitleTracks.filter { $0.kind == .ass }.map(\.id)) : []
         }
         set(\.selectedAudioTrack, engine.activeAudioTrackIndex)
-        // While it is opened again the engine has none selected for a moment.
-        if !isOpening && engine.state != .loading || !wasOpen {
-            set(\.selectedSubtitleTrack, subtitles.held ?? (engine.isSubtitleActive ? engine.activeSubtitleTrackIndex : nil))
-            set(\.selectedSecondarySubtitleTrack,
-                secondarySubtitles.held ?? (engine.isSecondarySubtitleActive ? engine.activeSecondarySubtitleTrackIndex : nil))
-        }
-        syncFeed(subtitles, loading: engine.isLoadingSubtitles, header: engine.sidecarASSHeader,
-                 track: engine.activeSubtitleTrackIndex)
-        syncFeed(secondarySubtitles, loading: engine.isLoadingSecondarySubtitles,
-                 header: engine.secondarySidecarASSHeader, track: engine.activeSecondarySubtitleTrackIndex)
-
+        set(\.selectedSubtitleTrack, subtitles.held ?? (engine.isSubtitleActive ? engine.activeSubtitleTrackIndex : nil))
+        set(\.selectedSecondarySubtitleTrack,
+            secondarySubtitles.held ?? (engine.isSecondarySubtitleActive ? engine.activeSecondarySubtitleTrackIndex : nil))
         syncFonts()
         syncChapters()
         if timeline.duration != max(0, engine.duration) { timeline.duration = max(0, engine.duration) }
-
-        set(\.rateRange, 0.25...Double(engine.maxSupportedRate))
-
-        let previewInView = engine.scrubPreviewDrawsInView
-        let stills = engine.supportsCacheBackedStills || previewInView
-        if thumbnails.isAvailable != stills { thumbnails.isAvailable = stills }
-
         updateDetails()
-        pip.follow(layer: engine.nativePlayerLayer, software: engine.softwarePiPSource)
-        observeExternalPlayback()
-        updateAirPlay()
-        tick()
     }
 
     private func currentState() -> PlaybackState {
@@ -402,24 +405,37 @@ extension AetherPlaybackEngine {
             new.averageBitrate = telemetry.averageBitrateMbps
             new.framesPerSecond = telemetry.observedFps
             new.droppedFrames = telemetry.droppedFrameCount
-            new.networkThroughput = telemetry.networkThroughputMbps
-            new.bytesRead = telemetry.networkTransferredBytes
             new.cacheBytes = telemetry.cachedBytes
             new.memoryMB = telemetry.rssMb > 0 ? telemetry.rssMb : nil
         }
         new.bufferSeconds = max(0, engine.clock.bufferedPosition - engine.clock.currentTime)
         // For a source of the app's own the engine can't count: what we handed it.
-        if let bytes = source?.bytesRead {
-            let now = ContinuousClock.now
+        if let bytes = source?.bytesRead ?? telemetry.map(received) {
             new.bytesRead = bytes
-            new.networkThroughput = nil
-            if let last = lastBytes {
-                let seconds = Double((now - last.at).components.seconds) + Double((now - last.at).components.attoseconds) / 1e18
-                if seconds > 0.2 { new.networkThroughput = Double(bytes - last.bytes) * 8 / seconds / 1_000_000 }
-            }
-            lastBytes = (now, bytes)
+            new.networkThroughput = throughput(bytes)
         }
         if statistics != new { statistics = new }
+    }
+
+    /// Bytes from the source. The engine's `networkThroughputMbps` and
+    /// `networkTransferredBytes` are AVPlayer's, and that reads from the engine's server on
+    /// this device: hundreds of megabytes a second. Only an HLS stream it asks for itself.
+    private func received(_ telemetry: LiveTelemetry) -> Int64 {
+        let now = engine.videoRoute == .remoteBypass ? telemetry.networkTransferredBytes ?? counted.last : telemetry.demuxerBytesFetched
+        counted.total += now < counted.last ? now : now - counted.last
+        counted.last = now
+        return counted.total
+    }
+
+    /// Megabits per second, as the mean of three seconds: the engine reads ahead in large
+    /// pieces and then waits. While the film waits for them, of twelve.
+    private func throughput(_ bytes: Int64) -> Double? {
+        let now = ContinuousClock.now, window = state.isWaiting ? 12.5 : 3.5
+        arrivals.removeAll { now - $0.at > .seconds(13) || $0.bytes > bytes }
+        defer { arrivals.append((now, bytes)) }
+        guard let first = arrivals.first(where: { now - $0.at <= .seconds(window) }) else { return nil }
+        let seconds = (now - first.at) / .seconds(1)
+        return seconds > 0.2 ? Double(bytes - first.bytes) * 8 / seconds / 1_000_000 : nil
     }
 
     private func path(_ route: VideoRoute) -> PlaybackStatistics.Path? {

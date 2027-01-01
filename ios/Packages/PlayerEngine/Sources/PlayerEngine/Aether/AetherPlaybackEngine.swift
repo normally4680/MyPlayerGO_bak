@@ -141,6 +141,9 @@ public final class AetherPlaybackEngine: PlaybackEngine {
     @ObservationIgnored var lastSeek: SeekEvent?
     @ObservationIgnored var seekSerial = 0
     @ObservationIgnored var foregroundCheck: Task<Void, Never>?
+    /// As the app was left.
+    @ObservationIgnored var wasBrokenBefore = false
+    @ObservationIgnored var servicesWereReset = false
     /// Where the film has to be once it is open again, until that is so.
     @ObservationIgnored var expectedPosition: Double?
     @ObservationIgnored var positionCheck: Task<Void, Never>?
@@ -149,7 +152,10 @@ public final class AetherPlaybackEngine: PlaybackEngine {
     @ObservationIgnored var lastLiveReset: ContinuousClock.Instant?
     @ObservationIgnored var enginesAudio: [TrackInfo] = []
     @ObservationIgnored var enginesSubtitles: [TrackInfo] = []
-    @ObservationIgnored var lastBytes: (at: ContinuousClock.Instant, bytes: Int64)?
+    /// What came from the source so far, and when; and the engine's own count, which begins
+    /// anew with every session it builds for the film.
+    @ObservationIgnored var arrivals: [(at: ContinuousClock.Instant, bytes: Int64)] = []
+    @ObservationIgnored var counted: (last: Int64, total: Int64) = (0, 0)
 
     /// Off in tests that want the engine itself to do the first read.
     @ObservationIgnored var looksForAV1 = true
@@ -250,6 +256,11 @@ public final class AetherPlaybackEngine: PlaybackEngine {
             }
             keyframes.reset()
             composesBothLayers = false
+            servicesWereReset = false
+            // A paused film is still there when the app comes back, however long that takes:
+            // by itself the engine lets go of it after 15 s. What a suspension took from it
+            // `checkAfterReturn` finds out. A channel has moved on meanwhile.
+            engine.retainsVideoPipelineWhenBackgrounded = !loaded.isLive
             if position > 0 { holdPosition(position) } else { releasePosition() }
             LogTap.shared.dualLayerTaken = false
             _ = try await engine.load(source: loaded.makeEngineSource(),
@@ -261,6 +272,7 @@ public final class AetherPlaybackEngine: PlaybackEngine {
             guard mine == ticket else { throw CancellationError() }
             composesBothLayers = LogTap.shared.dualLayerTaken
             wasOpen = true
+            playedBeforeFailure = false
             applyVolume()
             applyRate()
             applyAspect(animated: false)
@@ -372,7 +384,8 @@ public final class AetherPlaybackEngine: PlaybackEngine {
         origin = 0
         firstShift = nil
         lastLiveReset = nil
-        lastBytes = nil
+        arrivals = []
+        counted = (0, 0)
         enginesAudio = []
         enginesSubtitles = []
         keyframes.reset()

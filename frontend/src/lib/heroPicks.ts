@@ -1,4 +1,5 @@
 import type { HistoryEntry, MediaItem } from '../types/app';
+import { nextUp } from './nextUp';
 import type { ShelfUnit } from './shelf';
 
 /* The home's big picture: works picked at random once a run. */
@@ -14,9 +15,9 @@ export function shuffled<T>(list: T[], random: () => number = Math.random): T[] 
   return out;
 }
 
-/** The files that can stand for a poster, best first: a show's episode last
- * played, its first one, its newest. */
-export function heroFiles(u: ShelfUnit, playedAt: Map<string, number>): MediaItem[] {
+/** The files that can stand for a poster, best first: a show's episode to go
+ * on with (nextUp), the one last played, its first one, its newest. */
+export function heroFiles(u: ShelfUnit, playedAt: Map<string, number>, watched: (m: MediaItem) => number): MediaItem[] {
   if (!u.show) return [u.item];
   const eps = u.show.episodes;
   let last: MediaItem | undefined;
@@ -25,7 +26,8 @@ export function heroFiles(u: ShelfUnit, playedAt: Map<string, number>): MediaIte
     if ((playedAt.get(e.path) ?? 0) > (last ? playedAt.get(last.path)! : 0)) last = e;
     if ((e.modTime ?? 0) > (newest.modTime ?? 0)) newest = e;
   }
-  return [...new Set([last, eps[0], newest])].filter((e): e is MediaItem => Boolean(e));
+  const next = eps[nextUp(eps.map(watched), (i) => playedAt.get(eps[i].path) ?? 0)];
+  return [...new Set([next, last, eps[0], newest])].filter((e): e is MediaItem => Boolean(e));
 }
 
 export function playedTimes(history: HistoryEntry[]): Map<string, number> {

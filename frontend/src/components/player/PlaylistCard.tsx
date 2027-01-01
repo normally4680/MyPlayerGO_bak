@@ -1,7 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useT } from '../../i18n';
 import { desktopBridge } from '../../lib/bridge';
-import { IMAGE, useMeta } from '../../lib/meta';
+import { fileName, IMAGE, showsScrapedTitle, useMeta } from '../../lib/meta';
 import { usePlaylist, type PlaylistItem } from '../../lib/playlist';
 import type { MediaItem } from '../../types/app';
 import { Glyph, Icon } from '../icons/Icon';
@@ -31,7 +31,8 @@ const Row: React.FC<{ it: PlaylistItem; no?: number; audio: boolean; on: boolean
   const meta = useMeta(asked);
   const [bad, setBad] = useState('');
   const ep = meta?.kind === 'tv' && meta.episode ? meta : null;
-  const title = ep ? ep.episodeTitle || ep.title : (meta?.title ?? it.title);
+  const own = !audio && !it.remoteId && !showsScrapedTitle() ? fileName(it.path.replace(/[\\/]+$/, '')) : '';
+  const title = own || (ep ? ep.episodeTitle || ep.title : (meta?.title ?? it.title));
   const sub = ep ? `S${String(ep.season ?? 1).padStart(2, '0')}E${String(ep.episode).padStart(2, '0')}` : it.sub;
   // "01 Song" says its own number.
   const track = audio && !it.remoteId ? /^(\d{1,3})[\s._-]+(?=\S)/.exec(title) : null;

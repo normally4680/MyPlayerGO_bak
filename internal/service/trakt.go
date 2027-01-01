@@ -760,11 +760,19 @@ func (a *AppAPI) traktMarkFiles(items []store.WatchedItem, on bool) {
 	a.traktMark(dir, out, on)
 }
 
+// outsideDirs are an account's Trakt and Bangumi folders.
+type outsideDirs struct{ trakt, bgm string }
+
+func (a *AppAPI) outsideDirs() outsideDirs {
+	dir := a.store.AccountDir()
+	return outsideDirs{trakt: filepath.Join(dir, "trakt"), bgm: filepath.Join(dir, "bangumi")}
+}
+
 // markElsewhere tells Trakt and Bangumi of a media server's film, episode,
-// season or show marked as watched or not.
-func (a *AppAPI) markElsewhere(srv store.MountServer, id string, on bool) {
-	tr, trOK := readTrakt(a.traktDir())
-	bg, bgOK := readBgm(a.bgmDir())
+// season or show marked as watched or not, in the account it was marked in.
+func (a *AppAPI) markElsewhere(to outsideDirs, srv store.MountServer, id string, on bool) {
+	tr, trOK := readTrakt(to.trakt)
+	bg, bgOK := readBgm(to.bgm)
 	if (!trOK || tr.NoServers) && (!bgOK || bg.NoServers) {
 		return
 	}
@@ -795,9 +803,9 @@ func (a *AppAPI) markElsewhere(srv store.MountServer, id string, on bool) {
 				out = append(out, i)
 			}
 		}
-		a.traktMark(a.traktDir(), out, on)
+		a.traktMark(to.trakt, out, on)
 	}
-	a.bgmMarkServer(srv, o, eps, on)
+	a.bgmMarkServer(to.bgm, o, eps, on)
 }
 
 // traktSendKept sends what waits in the queue, oldest first.

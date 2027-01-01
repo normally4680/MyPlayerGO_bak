@@ -134,6 +134,7 @@ final class SessionTests: EngineTestCase {
         }
     }
 
+    /// The engine let go of the film meanwhile.
     func testBackgroundWithoutSound() async throws {
         engine.playsInBackground = false
         defer { engine.playsInBackground = true }
@@ -142,12 +143,14 @@ final class SessionTests: EngineTestCase {
         for name in ["h264-aac.mkv", "h264-aac.ts"] {
             let (request, _) = try request(name, at: 20)
             try await engine.load(request)
+            engine.engine.retainsVideoPipelineWhenBackgrounded = false
             await wait("motion") { engine.state == .playing && engine.currentPosition > 20.3 }
             engine.willBackground()
             leaveApp()
             await wait("the pause") { !engine.wantsToPlay }
             await wait("the release", within: 5) { engine.engine.needsForegroundVideoRestore }
             let position = engine.currentPosition
+            XCTAssertEqual(engine.timeline.duration, 60, accuracy: 1, name)
             enterApp()
             engine.didForeground()
             await wait("the film back, paused") { engine.state == .paused && !engine.engine.needsForegroundVideoRestore && engine.hasPicture }
@@ -156,6 +159,194 @@ final class SessionTests: EngineTestCase {
             engine.play()
             await wait("motion") { engine.currentPosition > position + 0.4 }
         }
+    }
+
+    /// Every way the engine says that it builds the film's session anew.
+    private func rebuilds(_ body: () async throws -> Void) async rethrows -> Int {
+        let before = AetherPlaybackEngine.logHandler, counter = LogCounter()
+        defer { AetherPlaybackEngine.logHandler = before }
+        AetherPlaybackEngine.logHandler = { counter.note($0); before?($0) }
+        try await body()
+        return counter.matching("startup 0/8").count + counter.matching("reload begin").count
+    }
+
+    /// Longer away than the engine's grace: a paused film is still there, and goes on
+    /// without being opened again, also when the server hung up meanwhile.
+    func testPausedFilmOutlastsTheBackground() async throws {
+        engine.playsInBackground = false
+        defer { engine.playsInBackground = true }
+        engine.engine.backgroundTeardownGraceSeconds = 0.5
+        defer { engine.engine.backgroundTeardownGraceSeconds = 15 }
+        for name in ["h264-aac.ts", "vp9-opus.webm"] {
+            let server = try await FileServer(try Clips.url(name))
+            defer { server.stop() }
+            try await engine.load(PlaybackRequest(source: .url(server.url), startPosition: 20))
+            await wait("motion") { engine.state == .playing && engine.currentPosition > 20.3 }
+            let count = await rebuilds {
+                engine.willBackground()
+                leaveApp()
+                await pause(3)
+                server.cut()
+                let position = engine.currentPosition
+                enterApp()
+                engine.didForeground()
+                await pause(1.5)
+                XCTAssertEqual(engine.state, .paused, name)
+                XCTAssertEqual(engine.currentPosition, position, accuracy: 0.1, name)
+                engine.play()
+                await wait("motion") { engine.currentPosition > position + 1 }
+                await engine.seek(to: 50)
+                await wait("motion further on") { engine.currentPosition > 50.5 }
+            }
+            XCTAssertEqual(count, 0, "\(name): opened again although all was well")
+        }
+    }
+
+    /// A slow server isn't a dead one: as long as something comes the film is only waited for.
+    func testSlowServerAfterReturn() async throws {
+        for name in ["h264-aac.ts", "vp9-opus.webm"] {
+            let server = try await FileServer(try Clips.url(name), rate: 3_000_000)
+            defer { server.stop() }
+            try await engine.load(PlaybackRequest(source: .url(server.url), startPosition: 2))
+            await wait("motion") { engine.state == .playing && engine.currentPosition > 2.3 }
+            let count = await rebuilds {
+                server.rate = 12_000
+                server.cut()
+                let moving = Task { await engine.seek(to: 50) }
+                engine.didForeground()
+                await pause(11)
+                print("MEASURE slow server \(name): \(engine.state) at \(engine.currentPosition) after 11 s")
+                server.rate = 5_000_000
+                _ = await moving.value
+                await wait("motion further on", within: 30) { engine.state == .playing && engine.currentPosition > 50.5 }
+            }
+            XCTAssertEqual(count, 0, "\(name): opened again while the server was still sending")
+        }
+    }
+
+    /// The phone is locked while the small window would open by itself: it doesn't then, and
+    /// the film pauses a moment later. That is no reason to let it go either.
+    func testLockedWithTheSmallWindowOn() async throws {
+        engine.playsInBackground = false
+        engine.startsPictureInPictureAutomatically = true
+        defer { engine.playsInBackground = true; engine.startsPictureInPictureAutomatically = false }
+        for name in ["h264-aac.ts", "vp9-opus.webm"] {
+            let (request, _) = try request(name, at: 20)
+            try await engine.load(request)
+            await wait("motion") { engine.state == .playing && engine.currentPosition > 20.3 }
+            engine.pictureInPicture.isPossible = true
+            engine.willBackground()
+            leaveApp()
+            await pause(1)
+            XCTAssertFalse(engine.engine.needsForegroundVideoRestore, "\(name): let go while it was still to be paused")
+            enterApp()
+            engine.didForeground()
+            await wait("the film") { engine.hasPicture && (engine.state == .playing || engine.state == .paused) }
+        }
+    }
+
+    /// As above, but the film played before it was paused, as when the app is left.
+    func testDeadServerUnderAPausedFilm() async throws {
+        let (request, _) = try request("h264-aac.ts", at: 10)
+        try await engine.load(request)
+        await wait("motion") { engine.state == .playing && engine.currentPosition > 10.3 }
+        engine.pause()
+        await wait("the pause") { engine.state == .paused }
+        let item = try XCTUnwrap(engine.engine.currentAVPlayerItem), position = engine.currentPosition
+        XCTAssertGreaterThan(Self.takeSockets(port: try XCTUnwrap((item.asset as? AVURLAsset)?.url.port)), 0)
+        engine.didForeground()
+        await wait("another item") { engine.engine.currentAVPlayerItem !== item && engine.state == .paused && engine.hasPicture }
+        await pause(0.5)
+        XCTAssertEqual(engine.currentPosition, position, accuracy: 0.3)
+        engine.play()
+        await wait("motion") { engine.currentPosition > position + 0.5 }
+    }
+
+    /// The system's media services ended while the app was away: nothing of theirs works any more.
+    func testMediaServicesGoneAfterReturn() async throws {
+        let (request, _) = try request("h264-aac.ts", at: 10)
+        try await engine.load(request)
+        await wait("motion") { engine.state == .playing && engine.currentPosition > 10.3 }
+        engine.pause()
+        await wait("the pause") { engine.state == .paused }
+        let item = engine.engine.currentAVPlayerItem, position = engine.currentPosition
+        NotificationCenter.default.post(name: AVAudioSession.mediaServicesWereResetNotification, object: AVAudioSession.sharedInstance())
+        await pause(0.1)
+        engine.didForeground()
+        await wait("another item") { engine.engine.currentAVPlayerItem !== item && engine.state == .paused && engine.hasPicture }
+        XCTAssertEqual(engine.currentPosition, position, accuracy: 0.3)
+        engine.play()
+        await wait("motion") { engine.currentPosition > position + 0.5 }
+    }
+
+    /// What is pressed while the film is opened again holds, and opens nothing more.
+    func testPressedWhileItComesBack() async throws {
+        engine.playsInBackground = false
+        defer { engine.playsInBackground = true }
+        for (name, asked) in [("h264-aac.ts", false), ("vp9-opus.webm", false), ("h264-aac.ts", true)] {
+            for playing in [true, false] {
+                let (own, shared) = try request(name, at: 20)
+                // The engine opens what it asks a server for from its first byte on again.
+                let server = try await FileServer(try Clips.url(name), rate: 5_000_000)
+                defer { server.stop() }
+                try await engine.load(asked ? PlaybackRequest(source: .url(server.url), startPosition: 20) : own)
+                await wait("motion") { engine.state == .playing && engine.currentPosition > 20.3 }
+                if playing { engine.pause(); await wait("the pause") { engine.state == .paused } }
+                let position = engine.currentPosition
+                shared.with { $0.delay = 0.05 }
+                let count = await rebuilds {
+                    let again = Task { try? await engine.reload() }
+                    await wait("the loading") { engine.state == .loading(.reopening) }
+                    if playing { engine.play() } else { engine.pause() }
+                    await pause(0.05)
+                    XCTAssertEqual(engine.wantsToPlay, playing, name)
+                    await again.value
+                    shared.with { $0.delay = 0 }
+                    if playing { await wait("motion") { engine.state == .playing && engine.currentPosition > position + 1 } } else { await pause(1.5) }
+                }
+                XCTAssertEqual(engine.wantsToPlay, playing, name)
+                XCTAssertEqual(engine.state, playing ? .playing : .paused, name)
+                if !playing { XCTAssertEqual(engine.currentPosition, position, accuracy: 0.5, name) }
+                XCTAssertEqual(count, 1, "\(name): opened more than once")
+            }
+        }
+    }
+
+    /// Length, place, tracks and chapters are known while the same film is opened again;
+    /// another film doesn't inherit them.
+    func testStaysKnownWhileItComesBack() async throws {
+        for (whole, asked) in [(false, false), (true, false), (false, true)] {
+            for name in ["h264-aac.ts", "vp9-opus.webm"] {
+                let (own, shared) = try request(name, at: 20)
+                let server = try await FileServer(try Clips.url(name), rate: 5_000_000)
+                defer { server.stop() }
+                try await engine.load(asked ? PlaybackRequest(source: .url(server.url), startPosition: 20) : own)
+                await wait("motion") { engine.state == .playing && engine.currentPosition > 20.3 }
+                let length = engine.timeline.duration, tracks = engine.audioTracks.count, position = engine.currentPosition
+                XCTAssertEqual(length, 60, accuracy: 1)
+                shared.with { $0.delay = 0.05 }
+                let again = Task { if whole { try? await engine.reopen(at: position) } else { try? await engine.reload() } }
+                await wait("the loading") { engine.state == .loading(.reopening) }
+                var least = length, place = position, sounds = tracks, seeks = true
+                while engine.state == .loading(.reopening) {
+                    least = min(least, engine.timeline.duration); place = min(place, engine.timeline.position)
+                    sounds = min(sounds, engine.audioTracks.count); seeks = seeks && engine.canSeek
+                    try? await Task.sleep(for: .milliseconds(2))
+                }
+                shared.with { $0.delay = 0 }
+                await again.value
+                print("MEASURE reopening \(name), \(whole ? "whole" : "by the engine")\(asked ? " from a server" : ""): length at least \(least), place \(place), \(sounds) tracks, can seek \(seeks)")
+                XCTAssertEqual(least, length, accuracy: 0.5, name)
+                XCTAssertEqual(place, position, accuracy: 0.5, name)
+                XCTAssertEqual(sounds, tracks, name)
+                XCTAssertTrue(seeks, name)
+            }
+        }
+        let (next, _) = try request("h264-aac.mkv")
+        let opening = Task { try? await engine.load(next) }
+        await wait("the next film") { engine.request?.title == "h264-aac.mkv" }
+        if engine.state == .loading(.connecting) { XCTAssertEqual(engine.timeline.duration, 0, "the length of the film before") }
+        await opening.value
     }
 
     /// iOS takes the sockets of an app it suspends. Here they are taken from the engine

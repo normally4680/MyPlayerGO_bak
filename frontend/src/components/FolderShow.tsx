@@ -73,6 +73,7 @@ export const ShowFolder: React.FC<{
       { label: t('common.play'), icon: 'play', onSelect: play },
       { type: 'sep' },
       { label: all ? t('detail.series.markAllUnwatched') : t('detail.series.markAllWatched'), icon: all ? 'eye-off' : 'circle-check', onSelect: markAll },
+      ...menus.rescrapeShowFolder({ kind: src.kind, serverId: src.id, path: entry.path, name: entry.name, open: onOpen }),
       { type: 'sep' },
       ...menus.filmFolder({ kind: src.kind, serverId: src.id, path: entry.path, name: entry.name, open: onOpen }),
     ]);

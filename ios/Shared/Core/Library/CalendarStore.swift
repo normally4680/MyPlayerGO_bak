@@ -53,10 +53,15 @@ final class CalendarStore {
         }
     }
 
+    /// The week's of the regions wanted (显示范围), or only what is watched.
+    func shown(mine: Bool = false) -> [API.CalendarItem] {
+        mine ? items.filter(\.watching) : CalendarWeek.inRange(items, without: AppModel.shared.settings.calendarHide)
+    }
+
     /// Today's, in the order of time.
     var today: [API.CalendarItem] {
         let day = CalendarWeek.weekday(.now)
-        return CalendarWeek.sorted(items.filter { $0.weekday == day })
+        return CalendarWeek.sorted(shown().filter { $0.weekday == day })
     }
 }
 
@@ -82,18 +87,41 @@ enum CalendarWeek {
         return (1...7).map { n in Day(id: n, date: c.date(byAdding: .day, value: n - today, to: start) ?? now, isToday: n == today) }
     }
 
+    // MARK: Where shows are from
+
+    static let regions = ["jp", "cn", "west", "other"]
+
+    /// One that is watched always stays. All of them hidden is no choice
+    /// anybody made: then none is.
+    static func inRange(_ l: [API.CalendarItem], without hidden: [String]) -> [API.CalendarItem] {
+        if hidden.isEmpty || regions.allSatisfy(hidden.contains) { return l }
+        return l.filter { $0.watching || !hidden.contains($0.region.isEmpty ? "other" : $0.region) }
+    }
+
+    /// The hidden regions after a switch of one; the last one shown stays.
+    static func toggled(_ region: String, in hidden: [String]) -> [String] {
+        if hidden.contains(region) { return hidden.filter { $0 != region } }
+        return isLast(region, in: hidden) ? hidden : hidden + [region]
+    }
+
+    static func isLast(_ region: String, in hidden: [String]) -> Bool { regions.allSatisfy { $0 == region || hidden.contains($0) } && !hidden.contains(region) }
+
+    // MARK: The order of a day
+
     /// By time; those without one last, the most watched first.
     static func sorted(_ l: [API.CalendarItem]) -> [API.CalendarItem] {
         l.sorted { a, b in
             let x = a.at > 0 ? a.at : .max, y = b.at > 0 ? b.at : .max
-            return x != y ? x < y : a.doing > b.doing
+            return x != y ? x < y : a.doing != b.doing ? a.doing > b.doing : a.id < b.id
         }
     }
 
     struct Part: Identifiable { let id: String, items: [API.CalendarItem] }
 
     /// Today what comes and what was, any other day as one; those without a time last.
-    static func parts(_ l: [API.CalendarItem], isToday: Bool, now: Date = .now) -> [Part] {
+    /// `byTime`: all of it in one, in which nothing moves as the day goes on.
+    static func parts(_ l: [API.CalendarItem], isToday: Bool, byTime: Bool = false, now: Date = .now) -> [Part] {
+        if byTime { return l.isEmpty ? [] : [Part(id: "all", items: sorted(l))] }
         let by = Dictionary(grouping: sorted(l)) { i in i.at <= 0 ? "unknown" : !isToday ? "day" : i.at > now.ms ? "next" : "aired" }
         return ["next", "aired", "day", "unknown"].compactMap { k in by[k].map { Part(id: k, items: $0) } }
     }

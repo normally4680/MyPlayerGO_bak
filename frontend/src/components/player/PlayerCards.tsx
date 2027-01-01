@@ -16,6 +16,7 @@ import { SpeechPanel } from './SpeechPanel';
 import { SubSyncPanel } from './SubSyncPanel';
 import { SPEECH_ID, SUBSYNC_ID, SUBTRANS_ID, useExtensions } from './playerExt';
 import { OnlineSubsPanel } from './OnlineSubsPanel';
+import { VrCard } from './VrCard';
 import { AspectPanel, AudioOutputPanel, ChaptersPanel, ChoiceRow, InfoPanel, PicturePanel, SubtitleStylePanel } from './PlayerPanels';
 import { useT, type MessageKey } from '../../i18n';
 
@@ -23,7 +24,7 @@ export const SPEED_PRESETS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4];
 export const SPEED_MIN = 0.25;
 export const SPEED_MAX = 4;
 /** Each menu's width: the small cards, and the wider panels. */
-const CARD_W: Record<CardKind, number> = { speed: 300, subtitle: 356, audio: 344, picture: 364, aspect: 300, chapters: 336, info: 356, enhance: 364, channels: 372, danmaku: 344, playlist: 352 };
+const CARD_W: Record<CardKind, number> = { speed: 300, subtitle: 356, audio: 344, picture: 364, aspect: 300, chapters: 336, info: 356, enhance: 364, channels: 372, danmaku: 344, playlist: 352, vr: 344 };
 const LABEL_KEY: Record<CardKind, MessageKey> = {
   speed: 'player.cards.speed',
   subtitle: 'player.cards.subtitle',
@@ -36,6 +37,7 @@ const LABEL_KEY: Record<CardKind, MessageKey> = {
   channels: 'iptv.player.channels',
   danmaku: 'danmaku.title',
   playlist: 'player.playlist.title',
+  vr: 'player.cards.vr',
 };
 
 export function fmtSpeed(s: number): string {
@@ -55,7 +57,9 @@ export const PlayerCard: React.FC<{
   anchor: TipRect | null;
   ctl: PlayerController;
   onClose: () => void;
-}> = ({ kind, anchor, ctl, onClose }) => {
+  onVrFreeLook?: () => void;
+  onOpenVr?: () => void;
+}> = ({ kind, anchor, ctl, onClose, onVrFreeLook, onOpenVr }) => {
   const tr = useT();
   // Keep the last card mounted while it animates out.
   const [shown, setShown] = useState<{ kind: CardKind; anchor: TipRect } | null>(null);
@@ -99,13 +103,14 @@ export const PlayerCard: React.FC<{
         {shown.kind === 'subtitle' && <TrackCard ctl={ctl} kind="sub" maxH={maxH} onClose={onClose} />}
         {shown.kind === 'audio' && <TrackCard ctl={ctl} kind="audio" maxH={maxH} onClose={onClose} />}
         {shown.kind === 'picture' && <PicturePanel ctl={ctl} maxH={maxH} />}
-        {shown.kind === 'aspect' && <AspectPanel ctl={ctl} maxH={maxH} />}
+        {shown.kind === 'aspect' && <AspectPanel ctl={ctl} maxH={maxH} onOpenVr={onOpenVr} />}
         {shown.kind === 'chapters' && <ChaptersPanel ctl={ctl} maxH={maxH} />}
         {shown.kind === 'info' && <InfoPanel ctl={ctl} maxH={maxH} />}
         {shown.kind === 'enhance' && <EnhancePanel ctl={ctl} maxH={maxH} />}
         {shown.kind === 'danmaku' && <DanmakuCard maxH={maxH} />}
         {shown.kind === 'playlist' && <PlaylistCard maxH={maxH} playing={ctl.snap.playing} />}
         {shown.kind === 'channels' && <ChannelsCard ctl={ctl} maxH={maxH} />}
+        {shown.kind === 'vr' && <VrCard ctl={ctl} maxH={maxH} onClose={onClose} onFreeLook={onVrFreeLook} />}
       </div>
     </IconStyleContext.Provider>
   );

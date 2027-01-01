@@ -12,7 +12,7 @@ import { ServerLogo } from '../components/ServerLogo';
 import { Icon } from '../components/icons/Icon';
 import { REMOTE_FS, relativeTime, serverType } from '../lib/servers';
 import { isLocalPath, useItemMenus, type MediaPlayOpts } from '../components/menus';
-import { showsScrapedTitle, useMeta, withMeta } from '../lib/meta';
+import { ownTitle, showsScrapedTitle, useMeta, withMeta } from '../lib/meta';
 import { remoteIdOf, serverArt } from '../lib/historyArt';
 import { mediaFromHistory } from './HomeView';
 import { t, useT } from '../i18n';
@@ -61,7 +61,7 @@ function lookupItem(item: MediaItem, server?: MountServer): MediaItem {
 /** What an entry is called: a scraped episode is its show, the season and
  * episode, and the episode's own title; a scraped film its title. */
 function entryTitle(item: MediaItem, m: MetaView | null): string {
-  if (!m || !showsScrapedTitle()) return item.title;
+  if (!m || !showsScrapedTitle()) return ownTitle(item);
   if (m.kind === 'tv' && m.season && m.episode) {
     const ep = m.episodeTitle && m.episodeTitle !== m.title ? `　${m.episodeTitle}` : '';
     return t('history.episodeFmt', { title: m.title || item.title, season: m.season, episode: m.episode, ep });
@@ -90,7 +90,8 @@ const HistoryRow: React.FC<{ h: HistoryEntry; index: number }> = ({ h, index }) 
     return lookupItem(!m && discFolderEntry(h, server) ? { ...it, hasBlurayMenu: true, container: h.container === 'ISO' ? 'ISO' : 'BDMV' } : it, server);
   }, [m, h, server]);
   const scraped = useMeta(base);
-  const item = useMemo(() => withMeta(base, scraped), [base, scraped]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const item = useMemo(() => withMeta(base, scraped), [base, scraped, showsScrapedTitle()]);
   const shown = useMemo(() => ({ ...item, artTries: serverArt(h, servers, gatewayBase) }), [item, h, servers, gatewayBase]);
   const title = entryTitle(base, scraped);
   const pct = h.durationSec > 0 ? Math.min(1, h.positionSec / h.durationSec) : 0;

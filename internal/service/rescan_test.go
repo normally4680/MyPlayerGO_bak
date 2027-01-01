@@ -45,8 +45,8 @@ func TestKeepScan(t *testing.T) {
 	a.gateway = &vfs.Gateway{BaseURL: "http://127.0.0.1:1"}
 	srv := store.MountServer{ID: "w", Name: "w", Protocol: "WebDAV", Scheme: "http", Host: "127.0.0.1", Port: 1, LibraryPaths: []string{"/a"}, Rescan: "manual"}
 	_ = a.store.Update(func(st *store.State) { st.Settings.SearchIndexOff = true; st.Servers = []store.MountServer{srv} })
-	a.writeLibraryCache([]vfs.MediaItem{{ID: "old", ServerID: "w"}, {ID: "else", ServerID: "x"}}, nil)
-	a.keepScan(srv, []vfs.MediaItem{{ID: "new", ServerID: "w"}})
+	a.writeLibraryCache(a.store.AccountDir(), []vfs.MediaItem{{ID: "old", ServerID: "w"}, {ID: "else", ServerID: "x"}}, nil)
+	a.keepScan(a.store.AccountDir(), srv, []vfs.MediaItem{{ID: "new", ServerID: "w"}})
 	if l := a.ScanAllSources(); len(l) != 1 || l[0].ID != "new" {
 		t.Fatalf("%+v", l)
 	}

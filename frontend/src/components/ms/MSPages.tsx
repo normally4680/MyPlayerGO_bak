@@ -379,8 +379,8 @@ const ActionButtons: React.FC<{ item: MSItem; playLabel?: string; progress?: num
       <IconButton icon="heart" label={item.favorite ? tr('detail.unfavorite') : tr('detail.favorite')} size="lg" className="detail-glass" on={item.favorite} onClick={() => actions.setFavorite(item, !item.favorite)} />
       {(item.type === 'Movie' || item.type === 'Episode') && <MSTicketButton item={item} />}
       <OnlineSubsButton subs={subs} />
-      {item.media && canDownload(msKey(item), servers) && <DownloadButton k={msKey(item)} request={() => requestFromMS(item)} className="detail-glass" />}
-      <IconButton glyph="more" label={tr('common.more')} size="lg" className="detail-glass" onClick={(e) => menu.openAt(e.currentTarget, () => actions.menu(item))} />
+      {item.media && canDownload(msKey(item), servers) && <DownloadButton k={msKey(item, source)} request={() => requestFromMS(item, source)} className="detail-glass" />}
+      <IconButton glyph="more" label={tr('common.more')} size="lg" className="detail-glass" onClick={(e) => menu.openAt(e.currentTarget, () => actions.menu(item, undefined, source))} />
     </div>
     <OnlineSubsLine subs={subs} inside={file?.streams.filter((s) => s.type === 'Subtitle').length} />
     <OnlineSubsSheet subs={subs} onPlay={() => play()} />

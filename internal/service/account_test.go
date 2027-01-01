@@ -113,7 +113,7 @@ func TestServerIdentity(t *testing.T) {
 }
 
 func TestURLSecrets(t *testing.T) {
-	for _, u := range []string{"http://u:p@h/x.m3u", "http://h/get.php?username=a&password=b", "https://h/x.m3u?token=1", "http://h/x?api_key=1"} {
+	for _, u := range []string{"http://u:p@h/x.m3u", "http://h/get.php?username=a&password=b", "https://h/x.m3u?token=1", "http://h/x?api_key=1", "https://h/x?X-Amz-Signature=a", "https://h/x?X-Amz-Credential=a", "https://h/x?sig=a", "https://h/x?X-Emby-Token=a", "https://h/x?client_secret=a"} {
 		if !urlHasSecret(u) {
 			t.Errorf("%s should count as carrying a secret", u)
 		}

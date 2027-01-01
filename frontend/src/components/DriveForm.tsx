@@ -82,7 +82,7 @@ export const DriveForm: React.FC<{ kind: string; serverId?: string; onDone: (ser
       return (
         <label key={f.name} className="block">
           <span className="field-label">{label}</span>
-          <Select ariaLabel={label} value={value || f.options.split(',')[0]} onChange={(v) => set(f.name, v)} options={f.options.split(',').map((o) => ({ value: o, label: o }))} />
+          <Select field ariaLabel={label} value={value || f.options.split(',')[0]} onChange={(v) => set(f.name, v)} options={f.options.split(',').map((o) => ({ value: o, label: o }))} />
         </label>
       );
     const wide = /cookie|token|authorization|address/i.test(f.name) && f.name !== 'sms_code';

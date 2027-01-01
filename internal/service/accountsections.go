@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -43,7 +44,9 @@ type syncSectionDef struct {
 var syncSections = []syncSectionDef{
 	{name: "servers", collect: collectServers, apply: applyServers},
 	{name: "lines", collect: collectLines, apply: applyLines},
+	{name: twinsSection, collect: collectTwins, apply: applyTwins},
 	{name: loginsSection, collect: collectLogins, apply: applyLogins},
+	{name: twinLoginsSection, collect: collectTwinLogins, apply: applyLogins},
 	{name: "shortcuts", collect: collectShortcuts, apply: applyShortcuts},
 	{name: "history", collect: collectHistory, vanishOK: historyVanishOK, apply: applyHistory},
 	{name: "favorites", collect: collectFavorites, apply: applyFavorites},
@@ -82,7 +85,7 @@ func (c *syncCtx) refresh() {
 	c.st = c.a.store.Snapshot()
 	c.sidOf, c.idOf = map[string]string{}, map[string]string{}
 	for _, s := range c.st.Servers {
-		if id := serverIdentity(s); id != "" {
+		if id := serverKey(s); id != "" {
 			c.sidOf[s.ID] = id
 			if _, dup := c.idOf[id]; !dup {
 				c.idOf[id] = s.ID
@@ -152,7 +155,7 @@ func (c *syncCtx) sidByPath(p string) string {
 			pre = strings.ToLower(strings.TrimRight(vfs.RemoteRootAddress(s), "/"))
 		}
 		if pre != "" && strings.HasPrefix(low, pre+"/") && len(pre) > bestLen {
-			if sid := serverIdentity(s); sid != "" {
+			if sid := serverKey(s); sid != "" {
 				best, bestLen = sid, len(pre)
 			}
 		}
@@ -204,41 +207,49 @@ type syncServerRec struct {
 	// are in a section of their own (collectLines).
 }
 
+func serverRecOf(s store.MountServer) syncServerRec {
+	return syncServerRec{
+		Name: s.Name, Remark: s.Remark, Protocol: s.Protocol, Scheme: s.Scheme, Host: s.Host, Port: s.Port, Path: s.Path,
+		SkipTLSVerify: s.SkipTLSVerify, UserAgent: s.UserAgent, Pinned: s.Pinned, LibraryPaths: s.LibraryPaths,
+		UID: s.UID, GID: s.GID, MountPort: s.MountPort,
+		ReqRate: s.ReqRate, ReqParallel: s.ReqParallel, Rescan: s.Rescan,
+	}
+}
+
+func setServerRec(s *store.MountServer, r syncServerRec) {
+	s.Name, s.Remark, s.Protocol, s.Scheme, s.Host, s.Port, s.Path = r.Name, r.Remark, r.Protocol, r.Scheme, r.Host, r.Port, r.Path
+	s.SkipTLSVerify, s.UserAgent, s.Pinned, s.LibraryPaths = r.SkipTLSVerify, r.UserAgent, r.Pinned, r.LibraryPaths
+	s.UID, s.GID, s.MountPort = r.UID, r.GID, r.MountPort
+	s.ReqRate, s.ReqParallel, s.Rescan = r.ReqRate, r.ReqParallel, r.Rescan
+}
+
 func collectServers(c *syncCtx) (map[string]localItem, bool) {
 	out := map[string]localItem{}
 	for _, s := range c.st.Servers {
 		id := serverIdentity(s)
-		if id == "" {
+		if id == "" || s.SyncKey != "" {
 			continue
 		}
 		if _, dup := out[id]; dup {
 			continue
 		}
-		s = vfs.FirstLine(s)
-		out[id] = localItem{V: mustJSON(syncServerRec{
-			Name: s.Name, Remark: s.Remark, Protocol: s.Protocol, Scheme: s.Scheme, Host: s.Host, Port: s.Port, Path: s.Path,
-			SkipTLSVerify: s.SkipTLSVerify, UserAgent: s.UserAgent, Pinned: s.Pinned, LibraryPaths: s.LibraryPaths,
-			UID: s.UID, GID: s.GID, MountPort: s.MountPort,
-			ReqRate: s.ReqRate, ReqParallel: s.ReqParallel, Rescan: s.Rescan,
-		})}
+		out[id] = localItem{V: mustJSON(serverRecOf(vfs.FirstLine(s)))}
 	}
 	return out, true
 }
+
+func sortedKeys(m map[string]json.RawMessage) []string { return slices.Sorted(maps.Keys(m)) }
 
 func applyServers(c *syncCtx, ch syncChanges) map[string]bool {
 	gone := map[string]bool{}
 	for _, k := range ch.Del {
 		gone[k] = true
 	}
-	keys := make([]string, 0, len(ch.Set))
-	for k := range ch.Set {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
+	keys := sortedKeys(ch.Set)
 	_ = c.a.store.Update(func(st *store.State) {
 		out := st.Servers[:0:0]
 		for _, s := range st.Servers {
-			if !gone[serverIdentity(s)] {
+			if !gone[serverKey(s)] {
 				out = append(out, s)
 			}
 		}
@@ -249,15 +260,11 @@ func applyServers(c *syncCtx, ch syncChanges) map[string]bool {
 			}
 			found := false
 			for j := range out {
-				if serverIdentity(out[j]) != k {
+				if serverKey(out[j]) != k {
 					continue
 				}
 				s := out[j]
-				s.Name, s.Remark, s.Protocol, s.Scheme, s.Host, s.Port, s.Path = r.Name, r.Remark, r.Protocol, r.Scheme, r.Host, r.Port, r.Path
-				s.SkipTLSVerify, s.Pinned, s.LibraryPaths = r.SkipTLSVerify, r.Pinned, r.LibraryPaths
-				s.UID, s.GID, s.MountPort = r.UID, r.GID, r.MountPort
-				s.UserAgent = r.UserAgent
-				s.ReqRate, s.ReqParallel, s.Rescan = r.ReqRate, r.ReqParallel, r.Rescan
+				setServerRec(&s, r)
 				s.Address = ""
 				if len(s.Lines) > 1 { // the record is about the first line; the one in use stays
 					s.Lines = slices.Clone(s.Lines)
@@ -270,13 +277,9 @@ func applyServers(c *syncCtx, ch syncChanges) map[string]bool {
 				break
 			}
 			if !found {
-				s := vfs.NormalizeServer(store.MountServer{
-					ID: newLocalID("srv-", i), Name: r.Name, Remark: r.Remark, Protocol: r.Protocol, Scheme: r.Scheme, Host: r.Host, Port: r.Port, Path: r.Path,
-					SkipTLSVerify: r.SkipTLSVerify, UserAgent: r.UserAgent, Pinned: r.Pinned, LibraryPaths: r.LibraryPaths,
-					UID: r.UID, GID: r.GID, MountPort: r.MountPort,
-					ReqRate: r.ReqRate, ReqParallel: r.ReqParallel, Rescan: r.Rescan,
-					NeedsLogin: true, Status: "error",
-				})
+				s := store.MountServer{ID: newLocalID("srv-", i), NeedsLogin: true, Status: "error"}
+				setServerRec(&s, r)
+				s = vfs.NormalizeServer(s)
 				s.LastError = needsLoginText(s)
 				out = append(out, s)
 			}
@@ -298,7 +301,7 @@ func collectLines(c *syncCtx) (map[string]localItem, bool) {
 	out, seen := map[string]localItem{}, map[string]bool{}
 	for _, s := range c.st.Servers {
 		id := serverIdentity(s)
-		if id == "" || seen[id] {
+		if id == "" || s.SyncKey != "" || seen[id] {
 			continue
 		}
 		seen[id] = true
@@ -325,7 +328,7 @@ func applyLines(c *syncCtx, ch syncChanges) map[string]bool {
 	_ = c.a.store.Update(func(st *store.State) {
 		out := slices.Clone(st.Servers)
 		for i, old := range out {
-			k := serverIdentity(old)
+			k := serverKey(old)
 			lines, ok := want[k]
 			if !ok {
 				continue
@@ -337,7 +340,7 @@ func applyLines(c *syncCtx, ch syncChanges) map[string]bool {
 			if len(lines) > 1 { // the line in use stays, if it is still there
 				s = vfs.KeepLine(s, old)
 			}
-			if s = vfs.NormalizeServer(s); serverIdentity(s) == k {
+			if s = vfs.NormalizeServer(s); serverKey(s) == k {
 				out[i] = s
 			}
 		}
@@ -373,7 +376,7 @@ func historyRec(h store.HistoryEntry, sid string) syncHistoryRec {
 func collectHistory(c *syncCtx) (map[string]localItem, bool) {
 	out := map[string]localItem{}
 	for _, h := range c.st.History {
-		if h.Path == "" {
+		if h.Path == "" || addressHasSecret(h.Path) {
 			continue
 		}
 		sid, ok := c.sidFor(h.ServerID, h.Path)
@@ -472,7 +475,7 @@ func applyHistory(c *syncCtx, ch syncChanges) map[string]bool {
 func collectFavorites(c *syncCtx) (map[string]localItem, bool) {
 	out := map[string]localItem{}
 	for _, id := range c.st.FavoriteIDs {
-		if id != "" {
+		if id != "" && !addressHasSecret(id) {
 			out[id] = localItem{V: json.RawMessage("true")}
 		}
 	}
@@ -489,7 +492,9 @@ func applyFavorites(c *syncCtx, ch syncChanges) map[string]bool {
 func collectWatched(c *syncCtx) (map[string]localItem, bool) {
 	out := map[string]localItem{}
 	for _, id := range c.st.Watched {
-		out[id] = localItem{V: json.RawMessage("true")}
+		if !addressHasSecret(id) {
+			out[id] = localItem{V: json.RawMessage("true")}
+		}
 	}
 	return out, true
 }
@@ -1004,12 +1009,37 @@ func urlHasSecret(raw string) bool {
 		return true
 	}
 	for k := range u.Query() {
-		switch strings.ToLower(strings.NewReplacer("-", "", "_", "").Replace(k)) {
-		case "password", "passwd", "pass", "pwd", "token", "accesstoken", "key", "apikey", "auth", "authorization", "secret", "sign", "signature", "sid", "session":
+		k = strings.ToLower(strings.NewReplacer("-", "", "_", "").Replace(k))
+		switch k {
+		case "passwd", "pass", "pwd", "key", "auth", "authorization", "sig", "sign", "sid", "session",
+			"sessionid", "authkey", "jwt", "hmac", "ticket", "hdnea", "hdnts":
 			return true
+		}
+		// "X-Emby-Token", "X-Amz-Signature", "client_secret"…
+		for _, end := range []string{"password", "token", "apikey", "accesskey", "secret", "signature", "credential"} {
+			if strings.HasSuffix(k, end) {
+				return true
+			}
 		}
 	}
 	return false
+}
+
+// addressHasSecret: what was played or kept lies at an address that signs in
+// by itself. It stays on this device: the sync carries logins only in their
+// own, encrypted section. A path that isn't a web address has none, but for a
+// login before its host.
+func addressHasSecret(p string) bool {
+	p = strings.TrimPrefix(p, "file:")
+	scheme, rest, ok := strings.Cut(p, "://")
+	if !ok {
+		return false
+	}
+	host, _, _ := strings.Cut(rest, "/")
+	if strings.Contains(host, "@") {
+		return true
+	}
+	return strings.HasPrefix(strings.ToLower(scheme), "http") && strings.Contains(rest, "?") && urlHasSecret(p)
 }
 
 func iptvKey(u string) string {

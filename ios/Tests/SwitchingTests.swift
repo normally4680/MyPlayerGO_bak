@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 import PlayerEngine
 @testable import MyPlayerGO
@@ -55,6 +56,50 @@ final class SwitchingTests: XCTestCase {
         XCTAssertNil(b, "B was never seen, history has it at \(b?.positionSec ?? 0)")
     }
 
+    /// 显示刮削后的片名 off: the player shows the file's whole name, the history
+    /// is told the tidy one.
+    func testN_TheHistoryHasNoFileNames() async throws {
+        let model = AppModel.shared, before = model.settings.showScrapedTitle
+        model.settings.showScrapedTitle = false
+        defer { model.settings.showScrapedTitle = before }
+        let folder = try await films("SMB", "电影/Arrival (2016)"), film = try XCTUnwrap(folder.first { !$0.isAudio && $0.kind != "image" })
+        session.play(file: film, in: [film], fromStart: true)
+        try await until("the film") { self.engine.state == .playing }
+        XCTAssertEqual(session.shownTitle, "Arrival.2016.1080p.WEB-DL.H264.DDP5.1.mp4")
+        await engine.seek(to: 600)
+        try await Task.sleep(for: .seconds(1.2))
+        session.close()
+        try await Task.sleep(for: .seconds(1))
+        let kept = try await history(), h = try XCTUnwrap(kept.first { $0.path == film.path })
+        XCTAssertFalse(h.title.isEmpty || h.title.contains("1080p") || h.title.contains(".mp4"), "the history has \(h.title)")
+        XCTAssertEqual(HistoryLook(h).title, "Arrival.2016.1080p.WEB-DL.H264.DDP5.1.mp4")
+    }
+
+    /// An opened link with a login in it: the history has to play it again, an
+    /// export without passwords doesn't tell it.
+    func testM_ALinkWithALogin() async throws {
+        var link = API.MediaItem()
+        link.path = "http://\(Lab.user):\(Lab.password)@127.0.0.1:18080/dav/a.mkv"
+        (link.id, link.title, link.isRealFile) = (link.path, "a", true)
+        session.play(link, fromStart: true)
+        try await until("the link") { self.engine.state == .playing }
+        await engine.seek(to: 600)
+        try await Task.sleep(for: .seconds(1.2))
+        session.close()
+        try await Task.sleep(for: .seconds(1))
+        let kept = try await history()
+        XCTAssertTrue(kept.contains { $0.path.contains(Lab.password) }, "the history: \(kept.map(\.path))")
+        let file = URL.temporaryDirectory.appending(path: "export-test.json")
+        try? FileManager.default.removeItem(at: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        try await Backend.shared.hostPick([file.path])
+        _ = try await Backend.shared.exportConfig()
+        let whole = try Data(contentsOf: file)
+        XCTAssertTrue(String(decoding: whole, as: UTF8.self).contains(Lab.password + "@"))
+        let out = String(decoding: try DataSettings.withoutSecrets(JSONSerialization.jsonObject(with: whole)), as: UTF8.self)
+        XCTAssertFalse(out.contains(Lab.password), "the login is in the export: " + out.split(separator: "\n").filter { $0.contains(Lab.password) }.joined())
+    }
+
     /// The same, but the second film hangs while it opens and is closed.
     func testB_CloseWhileOpeningWritesAsPosition() async throws {
         let l = Array(try await films().prefix(2))
@@ -91,6 +136,65 @@ final class SwitchingTests: XCTestCase {
             let at = try await history().first { $0.path == l[0].path }?.positionSec ?? 0
             XCTAssertEqual(at, 2400, accuracy: 3, next ? "by the next one" : "by closing")
         }
+    }
+
+    /// Paused while it still opens: it comes paused, and the next one plays again.
+    func testM_PausedWhileItOpens() async throws {
+        let l = Array(try await films().prefix(2))
+        engine.script.loadingTime = .seconds(1)
+        session.play(l[0], in: l, fromStart: true)
+        XCTAssertTrue(session.isOpening); XCTAssertTrue(session.wantsToPlay)
+        session.togglePlayPause()
+        XCTAssertFalse(session.wantsToPlay)
+        try await until("the film") { self.engine.state == .paused || self.engine.state == .playing }
+        XCTAssertEqual(engine.state, .paused); XCTAssertFalse(session.wantsToPlay)
+        // Once the engine has it, too.
+        session.playNext()
+        try await until("the loading of the next") { self.engine.request?.title == l[1].playerTitle && self.engine.state.isWaiting }
+        XCTAssertTrue(session.wantsToPlay)
+        session.togglePlayPause()
+        try await until("the next") { !self.engine.state.isWaiting }
+        XCTAssertEqual(engine.state, .paused)
+        session.togglePlayPause()
+        XCTAssertEqual(engine.state, .playing)
+    }
+
+    /// iOS empties the memory of pictures while the app is away. Controls that come anew
+    /// after that show the film's lettering as large as before.
+    func testN_LetteringKeepsItsSize() async throws {
+        let server = try await Backend.shared.upsertServer(Lab.server("Jellyfin"))
+        var q = API.MSQuery()
+        q.types = ["Movie"]; q.recursive = true; q.limit = 40
+        let films = try await Backend.shared.msItems(server.id, q: q).items
+        let film = try XCTUnwrap(films.first { $0.name == "星际穿越" }?.media)
+        session.play(film, fromStart: true)
+        try await until("the lettering", 30) { self.engine.state == .playing && self.session.logoURL != nil }
+        try await Task.sleep(for: .seconds(1))
+        engine.pause()
+        let metrics = PlayerMetrics(size: CGSize(width: 900, height: 400)), ui = PlayerUI.of(session)
+        /// How high what is drawn in the title's place is.
+        func height() async throws -> Int {
+            let host = UIHostingController(rootView: PlayerControls(ui: ui, metrics: metrics).environment(session).environment(AppModel.shared).environment(Router.shared).environment(\.colorScheme, .dark).background(.black).ignoresSafeArea())
+            let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+            let window = UIWindow(windowScene: scene)
+            window.frame = CGRect(origin: .zero, size: metrics.size); window.rootViewController = host; window.isHidden = false
+            defer { window.isHidden = true }
+            try await Task.sleep(for: .seconds(3))
+            let place = CGRect(x: metrics.leading + 54, y: metrics.top - 2, width: 150, height: 50), w = 150, h = 50
+            var px = [UInt8](repeating: 0, count: w * h)
+            let c = try XCTUnwrap(CGContext(data: &px, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0))
+            let format = UIGraphicsImageRendererFormat(); format.scale = 1
+            let shot = UIGraphicsImageRenderer(size: metrics.size, format: format).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
+            c.draw(try XCTUnwrap(shot.cgImage?.cropping(to: place)), in: CGRect(x: 0, y: 0, width: w, height: h))
+            let rows = (0..<h).filter { y in (0..<w).contains { px[y * w + $0] > 60 } }
+            return rows.isEmpty ? 0 : rows.last! - rows.first! + 1
+        }
+        let before = try await height()
+        ImageStore.shared.clear()
+        let after = try await height()
+        say("lettering \(before) points high, \(after) after the memory was emptied")
+        XCTAssertGreaterThan(before, 15)
+        XCTAssertEqual(after, before, accuracy: 2)
     }
 
     /// A film ends: it stays, or the next one follows, as set. A song stops where that is set.

@@ -1,4 +1,7 @@
 {
+"calendar.layout": ["排列方式", "Layout", "排列方式"],
+"calendar.inParts": ["分组", "Grouped", "分組"],
+"calendar.byTime": ["按时间", "By Time", "依時間"],
 "calendar.local": ["本地", "On This Device", "本機"],
 "calendar.reading": ["正在读取", "Loading", "正在讀取"]
 }

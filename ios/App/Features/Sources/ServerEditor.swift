@@ -8,9 +8,12 @@ struct ServerEditor: View {
     @State private var showsDetail = false
     @State private var showsAdvanced = false
     @State private var picksKey = false
+    /// How many tests have ended.
+    @State private var tests = 0
     @FocusState private var focus: Field?
 
     private enum Field { case host, port, path, user, password }
+    private static let end = "test"
 
     init(server: API.MountServer, isNew: Bool, onSave: @escaping (API.MountServer) -> Void) {
         _draft = State(initialValue: ServerDraft(server, isNew: isNew))
@@ -22,6 +25,10 @@ struct ServerEditor: View {
     private var isNew: Bool { draft.isNew }
 
     var body: some View {
+        ScrollViewReader { reader in form.task(id: tests) { await showResult(reader) } }
+    }
+
+    private var form: some View {
         Form {
             if server.protocol == "Plex" { PlexSignIn(draft: draft) }
             address
@@ -42,6 +49,7 @@ struct ServerEditor: View {
                 }
                 .disabled(draft.isTesting || server.host.isEmpty)
                 .accessibilityIdentifier("server.test")
+                .id(Self.end)
             }
         }
         .kitForm()
@@ -147,7 +155,16 @@ struct ServerEditor: View {
 
     private func test() {
         focus = nil
-        Task { if await draft.test() != nil { showsDetail = false } }
+        Task { if await draft.test() != nil { showsDetail = false; tests += 1 } }
+    }
+
+    /// A test started from the keyboard ends below the fold of a low sheet:
+    /// its result comes into sight once the keyboard has gone.
+    private func showResult(_ reader: ScrollViewProxy) async {
+        guard tests > 0 else { return }
+        try? await Task.sleep(for: .milliseconds(350))
+        guard !Task.isCancelled else { return }
+        withMotion(.layout) { reader.scrollTo(Self.end) }
     }
 
     private func save() {
