@@ -146,6 +146,19 @@ func (a *AppAPI) fitsFilm(s mpv.LiveSnapshot) bool {
 	return !s.Image && !s.Live && a.store.Snapshot().Settings.PlayerFilmSize
 }
 
+// fittedWindow is the window a film of fw × fh pixels opens in, and the
+// picture's room in it. A side the film leaves smaller than the smallest window
+// (upright films, very wide ones) stays at that size, the other fits the film.
+func fittedWindow(b, area mygo.Rectangle, scale, hw, hh, fw, fh float64) (r mygo.Rectangle, w, h float64, ok bool) {
+	barsW, barsH := float64(b.Width)*scale-hw, float64(b.Height)*scale-hh
+	minW, minH := playerMinW*scale, playerMinH*scale
+	k := filmFit(fw, fh, barsW, barsH, float64(area.Width)*scale, float64(area.Height)*scale, minW, minH)
+	w = max(math.Floor(fw*k), math.Ceil(minW-barsW))
+	h = max(math.Floor(fh*k), math.Ceil(minH-barsH))
+	r, ok = sizedWindow(b, area, scale, w-hw, h-hh)
+	return r, w, h, ok
+}
+
 // showFitted shows the picture in a window of the film's size. A film of the
 // same size as the one before leaves the window as the user has it.
 func (a *AppAPI) showFitted(host *winx.VideoHost) {
@@ -157,10 +170,7 @@ func (a *AppAPI) showFitted(host *winx.VideoHost) {
 		ps.sizedFor = film
 		ps.mu.Unlock()
 		if !same {
-			barsW, barsH := float64(s.b.Width)*s.scale-s.hw, float64(s.b.Height)*s.scale-s.hh
-			k := filmFit(s.fw, s.fh, barsW, barsH, float64(s.area.Width)*s.scale, float64(s.area.Height)*s.scale, playerMinW*s.scale, playerMinH*s.scale)
-			w, h := math.Floor(s.fw*k), math.Floor(s.fh*k)
-			if r, ok := sizedWindow(s.b, s.area, s.scale, w-s.hw, h-s.hh); ok {
+			if r, w, h, ok := fittedWindow(s.b, s.area, s.scale, s.hw, s.hh, s.fw, s.fh); ok {
 				a.resizePlayer(s, r, w, h)
 			}
 		}

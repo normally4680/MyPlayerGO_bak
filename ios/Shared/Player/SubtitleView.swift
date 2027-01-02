@@ -22,6 +22,9 @@ struct SubtitleInput: Equatable {
     var ceiling: CGFloat
     /// Shown while its size or place is changed and nobody speaks.
     var sample: String?
+    /// How much of white's light all subtitles have, pictures and scripts too: less than one
+    /// over an HDR film where that is wanted. Nil: the style darkens the text alone, over every film.
+    var light: CGFloat?
 
     /// Whether lines drawn before still hold.
     func looksLike(_ o: SubtitleInput) -> Bool {
@@ -189,11 +192,13 @@ final class SubtitleView: UIView {
                 let k = min(1, (page - 32) / r.width)
                 r = CGRect(x: page / 2 - r.width * k / 2, y: r.maxY - r.height * k, width: r.width * k, height: r.height * k)
             }
-            cache[key] = Drawn(image: p.image, size: r.size, inset: 0, frame: r)
+            cache[key] = Drawn(image: p.image.lit(i.light), size: r.size, inset: 0, frame: r)
             return
         }
         running.insert(key)
-        let look = SubtitleLook(i.style, height: reference(i), shrink: slot == 1 ? 0.84 : 1)
+        var style = i.style
+        if i.light != nil { style.sdrPeak = false }
+        let look = SubtitleLook(style, height: reference(i), shrink: slot == 1 ? 0.84 : 1), light = i.light
         let width = min(i.picture.width, i.screen.width - 32, (i.page ?? .infinity) - 16) * 0.92, pixels = window?.screen.scale ?? 3
         var pieces: [SubtitleDrawing.Piece] = [], alignment: Int?, anchor: CGPoint?
         switch c.content {
@@ -211,7 +216,7 @@ final class SubtitleView: UIView {
         let edge: SubtitleDrawing.Edge = switch (alignment ?? 2) % 3 { case 1: .leading; case 0: .trailing; default: .centre }
         queue.async { [pieces, alignment, anchor] in
             let d = SubtitleDrawing.draw(pieces, width: width, align: edge, pixels: pixels)
-            let done = Drawn(image: d?.image, size: d?.size ?? .zero, inset: d?.inset ?? 0, alignment: alignment, anchor: anchor)
+            let done = Drawn(image: d?.image.lit(light), size: d?.size ?? .zero, inset: d?.inset ?? 0, alignment: alignment, anchor: anchor)
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 self.running.remove(key)
@@ -286,10 +291,11 @@ final class SubtitleView: UIView {
             let fitted = max(1, min(seen.height, seen.width * size.height / max(1, size.width)))
             let lineScale = isCut ? min(height(i) / fitted, seen.width / (fitted * size.width / max(1, size.height)) * (i.page == nil ? 1 : 1.5)) : 1
             isRendering[slot] = true
+            let light = i.light
             queue.async {
                 r.setVideo(video)
                 r.setArea(area, lineScale: lineScale)
-                let new = r.render(cues, at: t, size: size, pixels: pixels, scale: scale), isMoving = r.isAnimated
+                let new = r.render(cues, at: t, size: size, pixels: pixels, scale: scale).map { all in light == nil || light == 1 ? all : all.map { var s = $0; s.image = s.image.lit(light); return s } }, isMoving = r.isAnimated
                 DispatchQueue.main.async { [weak self] in
                     guard let self else { return }
                     self.isRendering[slot] = false
@@ -356,4 +362,25 @@ final class SubtitleView: UIView {
         }
         CATransaction.commit()
     }
+}
+
+nonisolated extension CGImage {
+    /// With so much of its light; what is clear stays clear.
+    func lit(_ part: CGFloat?) -> CGImage {
+        guard let part, part < 0.995, let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let c = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                                bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { return self }
+        let all = CGRect(x: 0, y: 0, width: width, height: height)
+        c.draw(self, in: all)
+        c.setBlendMode(.sourceAtop)
+        // The setting is of light, the picture's numbers are not.
+        c.setFillColor(CGColor(gray: 0, alpha: 1 - pow(max(0, part), 1 / 2.2)))
+        c.fill(all)
+        return c.makeImage() ?? self
+    }
+}
+
+extension API.SubtitleStyleSettings {
+    /// 防止 HDR 字幕过亮, as the desktop has it: over an HDR film alone, and of all subtitles.
+    func light(overHDR: Bool) -> CGFloat { overHDR && sdrPeak && sdrPeakLevel > 0 ? CGFloat(min(100, sdrPeakLevel)) / 100 : 1 }
 }

@@ -38,6 +38,17 @@ final class ServerDraft {
         }
     }
 
+    /// The private key of SFTP as it is pasted into a field of one line.
+    var key: Binding<String> { Binding { self.server.privateKey } set: { self.server.privateKey = Self.inLines($0) } }
+
+    /// A key that lost its line breaks gets those back it can't be read without.
+    nonisolated static func inLines(_ s: String) -> String {
+        guard !s.contains("\n"), let m = s.wholeMatch(of: /\s*(-----BEGIN [A-Z0-9 ]+-----)(.*?)(-----END [A-Z0-9 ]+-----)\s*/) else { return s }
+        // One that says in words how it is encrypted has more lines than can be told from here.
+        guard !m.2.contains(":") else { return s }
+        return "\(m.1)\n\(m.2.filter { !$0.isWhitespace })\n\(m.3)\n"
+    }
+
     /// A whole address in the host field is split into its parts.
     func split() async {
         guard server.host.contains("/") || server.host.contains(":") || server.host.contains("\\") else { return }

@@ -30,17 +30,19 @@ want() { if python3 -c "
 import json,sys
 s=json.load(open('$work/$2.json')); l=next((x for x in s['servers'] if x['name']=='Lab Lines'),{})
 sys.exit(0 if ($3) else 1)"; then echo "  ok     $1"; else echo "  WRONG  $1"; head -c 1800 "$work/$2.json"; echo; bad=1; fi; }
+only="s['pc']==['LAB360','true 1']"
 both="l.get('lines')==['Home 127.0.0.1','Away localhost']"; hearts="sorted(s['songs'])==['PC song','Server song']"
 
 echo "== a PC of this version makes the account, a fresh phone signs in"
 "$work/new" -data "$work/pc" -folder "$folder" clean 2>/dev/null
-pc new anna geheim7; pc lines; pc sync; want "the PC has them" pc "$both and $hearts"
+pc new anna geheim7; pc lines; pc set pc LAB360; pc sync; want "the PC has them" pc "$both and $hearts"
 phone "$ui" testPhoneSignsIn; phone_state
 want "both addresses arrive" phone "$both and l['user']=='test'"; want "both hearts arrive" phone "$hearts"
 echo "== the phone changes its servers and settings"
 phone "$unit" testPhoneChangesItsServers; phone_state; pc sync
 want "the phone keeps them" phone "$both and $hearts and l['home']==['/phone']"
 want "the PC keeps them" pc "$both and $hearts and l['host']=='localhost'"
+want "and what only a PC has among the settings" pc "$only"
 if [ -n "$old" ]; then
   echo "== a PC of the earlier version joins and changes something"
   earlier join anna geheim7; earlier play smb://127.0.0.1/media/电影/old-pc.mkv 300; earlier set accent blue; earlier sync
@@ -49,7 +51,7 @@ if [ -n "$old" ]; then
   want "the PC keeps them, with what the earlier one watched" pc "$both and $hearts and any('old-pc' in h['path'] for h in s['history'])"
   echo "== the earlier PC goes on once more, then it is updated"
   earlier play smb://127.0.0.1/media/电影/old-pc.mkv 400; earlier sync; pc sync
-  want "the PC still has them" pc "$both and $hearts"
+  want "the PC still has them" pc "$both and $hearts"; want "its own settings too" pc "$only"
   updated sync
   want "the updated PC gets them" updated "$both and $hearts"
 fi

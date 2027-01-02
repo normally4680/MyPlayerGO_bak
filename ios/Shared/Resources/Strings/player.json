@@ -288,5 +288,8 @@
     "Subtitle"
   , "字幕"],
   "pl.timeLeft": ["剩余时长", "Time Left", "剩餘時間"],
-  "pl.totalTime": ["总时长", "Total Time", "總時間"]
+  "tv.timeAtTheRight": ["进度条右侧时间", "Time at the Right", "進度列右側時間"],
+  "tv.timeLeft": ["剩余时间", "Time Left", "剩餘時間"],
+  "pl.totalTime": ["总时长", "Total Time", "總時間"],
+  "tv.shot.goOn": ["继续播放", "Resume", "繼續播放"]
 }

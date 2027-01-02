@@ -26,7 +26,8 @@ final class FileShowModel {
 
     static func episode(_ f: API.MediaItem) -> Episode {
         let m = LibraryStore.shared.matches[Works.fileKey(f)], own = numbers(f)
-        return Episode(item: f, season: m.map { $0.season } ?? own.season, episode: m.map { $0.episode } ?? own.episode)
+        guard let m, m.season + m.episode > 0 else { return Episode(item: f, season: own.season, episode: own.episode) }
+        return Episode(item: f, season: m.season, episode: m.episode)
     }
 
     /// S01E02 in a name, for what no listing numbered.

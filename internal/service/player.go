@@ -830,6 +830,7 @@ func (a *AppAPI) onMpvState(s mpv.LiveSnapshot, fast bool) {
 	a.thumbFromState(s)
 	a.ticketObserve(s)
 	a.subChoiceObserve(s) // 记住字幕选择 (subchoice.go)
+	a.audioChoiceObserve(s)
 	a.skipObserve(s)      // 跳过片头/片尾 (skip.go)
 	a.downloadsObserve(s)
 	a.subTransObserve(s)
@@ -902,6 +903,7 @@ func (a *AppAPI) recordHistory(req mpv.PlayRequest, pos, dur float64, broadcast 
 	if req.Live || vfs.IsImageFile(req.Path) {
 		return
 	}
+	partSkipped := req.MoreParts && req.MovieID != "" && a.trakt().partSkipped(req, pos, dur, a.store.AccountDir())
 	round := a.tickets().roundOf(req.Path)
 	if t := musicTitle(req.Path); t != "" {
 		req.Title = t
@@ -951,6 +953,7 @@ func (a *AppAPI) recordHistory(req mpv.PlayRequest, pos, dur float64, broadcast 
 		PlayedAt:    time.Now().UnixMilli(),
 		IsRealFile:  true,
 		RemoteID:    req.ReportItemID,
+		PartSkipped: partSkipped,
 		StartedAt:   round,
 	})
 	if broadcast {
@@ -1004,6 +1007,9 @@ func (a *AppAPI) playMedia(ctx context.Context, req mpv.PlayRequest, list []Play
 	}
 	if a.spawnPlayer(req) {
 		return a.mpv.Snapshot(), nil
+	}
+	if !listed {
+		req, list = a.withParts(req, list) // movieparts.go
 	}
 	// A finished download plays from this PC (downloads.go).
 	req, _ = a.localCopy(req)

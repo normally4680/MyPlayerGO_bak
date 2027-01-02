@@ -1,26 +1,50 @@
 package shaders
 
 import (
-	"bytes"
 	"fmt"
-	"os"
 	"strings"
 )
 
-// EnsureVrProjection refreshes the generated shader only when missing or stale.
-func (p Paths) EnsureVrProjection() error {
-	want := []byte(vrProjectionGLSL())
-	got, err := os.ReadFile(p.VrProjection)
-	if err != nil && !os.IsNotExist(err) {
-		return err
-	}
-	if bytes.Equal(got, want) {
-		return nil
-	}
-	return os.WriteFile(p.VrProjection, want, 0o644)
-}
+// The VR 全景播放 extension: the projection's shader and its stamp, as
+// build/tools/extpack packs them. VrABI numbers what the two sides agree on
+// (the parameters and what they mean): raise it with any change of them, and
+// publish the extension with the app.
+const (
+	VrFile  = "vr-projection.glsl"
+	VrStamp = "vr-projection.json"
+	VrABI   = 1
+)
 
-// vrProjectionGLSL renders 180° / 360° / fisheye / cylindrical / EAC VR
+// VrLicense goes beside the shader.
+const VrLicense = `VR projection shader for MyPlayerGO
+https://github.com/WhiteBr1ck/MyPlayerGO
+
+Adapted from mpv360 (https://github.com/kasper93/mpv360):
+
+MIT License
+
+Copyright (c) 2025 Kacper Michajłow
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+`
+
+// VrProjectionGLSL renders 180° / 360° / fisheye / cylindrical / EAC VR
 // videos as a rectilinear viewport on a flat monitor.
 //
 // Based on kasper93/mpv360 (MIT) with output-resolution sampling and
@@ -29,7 +53,7 @@ func (p Paths) EnsureVrProjection() error {
 // recompilation under vo=gpu-next (libplacebo). Hooked at MAINPRESUB so
 // subtitles and MyPlayerGO's OUTPUT shaders (tone lift, HDR analysis, island
 // blur) remain undistorted and unaffected.
-func vrProjectionGLSL() string {
+func VrProjectionGLSL() string {
 	var b strings.Builder
 	param := func(name, def string) {
 		fmt.Fprintf(&b, "//!PARAM %s\n//!TYPE DYNAMIC float\n%s\n\n", name, def)

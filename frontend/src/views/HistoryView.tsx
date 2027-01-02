@@ -62,9 +62,9 @@ function lookupItem(item: MediaItem, server?: MountServer): MediaItem {
  * episode, and the episode's own title; a scraped film its title. */
 function entryTitle(item: MediaItem, m: MetaView | null): string {
   if (!m || !showsScrapedTitle()) return ownTitle(item);
-  if (m.kind === 'tv' && m.season && m.episode) {
+  if (m.kind === 'tv' && m.episode) {
     const ep = m.episodeTitle && m.episodeTitle !== m.title ? `　${m.episodeTitle}` : '';
-    return t('history.episodeFmt', { title: m.title || item.title, season: m.season, episode: m.episode, ep });
+    return t('history.episodeFmt', { title: m.title || item.title, season: m.season ?? 0, episode: m.episode, ep });
   }
   return m.title || item.title;
 }

@@ -214,7 +214,11 @@ func onlineSubQuery(f OnlineSubFilm) string {
 		return strings.TrimSuffix(f.File, extOf(f.File))
 	}
 	if f.Episode > 0 {
-		return fmt.Sprintf("%s S%02dE%02d", title, max(1, f.Season), f.Episode)
+		season := max(0, f.Season)
+		if season == 0 && f.ItemID != "" {
+			season = 1 // a server may not know it; a file's 0 is a special
+		}
+		return fmt.Sprintf("%s S%02dE%02d", title, season, f.Episode)
 	}
 	if f.Year > 0 {
 		return fmt.Sprintf("%s %d", title, f.Year)

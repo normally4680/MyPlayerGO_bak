@@ -51,6 +51,7 @@ func TestVrProjectionIPC(t *testing.T) {
 	cc := newCmdConn(conn)
 	defer cc.close()
 	c := &Controller{cmdc: cc, shaderPaths: paths, portableRoot: root}
+	putVrExt(t, root, shaders.VrABI)
 	waitFor := func(prop, part string) {
 		t.Helper()
 		var last string

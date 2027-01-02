@@ -284,6 +284,7 @@ func (*Window) SetBounds(Rectangle)                    {}
 func (*Window) Bounds() Rectangle                      { return Rectangle{} }
 func (*Window) ContentBounds() Rectangle               { return Rectangle{} }
 func (*Window) SetSize(int, int)                       {}
+func (*Window) Center()                                {}
 func (*Window) SetMinimumSize(int, int)                {}
 func (*Window) SetAlwaysOnTop(bool)                    {}
 func (*Window) SetIgnoreMouseEvents(bool)              {}

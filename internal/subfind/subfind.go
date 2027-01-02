@@ -160,7 +160,7 @@ func rank(r *Result, f Film) bool {
 		case inRange(r.Name, f.Episode) && (g.Season == 0 || f.Season == 0 || g.Season == f.Season):
 			r.Score += 20 // a pack it is in
 			fits = false
-		case g.Episode > 0 && (g.Episode != f.Episode || g.Season > 0 && f.Season > 0 && g.Season != f.Season):
+		case g.Episode > 0 && (g.Episode != f.Episode || f.Season > 0 && g.Season != f.Season):
 			return false
 		case g.Episode == f.Episode:
 			r.Score += 40

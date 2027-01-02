@@ -1,3 +1,4 @@
+import { isSpecialFile } from './nextUp';
 import type { MediaItem } from '../types/app';
 import type { FolderSource } from './folderCover';
 
@@ -35,6 +36,6 @@ export function shelfUnits(items: MediaItem[]): ShelfUnit[] {
     }
     show.episodes.push(item);
   }
-  for (const s of shows.values()) s.episodes.sort((a, b) => a.path.localeCompare(b.path, 'zh-CN', { numeric: true }));
+  for (const s of shows.values()) s.episodes.sort((a, b) => Number(isSpecialFile(a.path)) - Number(isSpecialFile(b.path)) || a.path.localeCompare(b.path, 'zh-CN', { numeric: true }));
   return out;
 }

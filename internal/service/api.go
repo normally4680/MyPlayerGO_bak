@@ -1089,11 +1089,13 @@ func (a *AppAPI) MpvHold(dir int) error {
 }
 func (a *AppAPI) MpvFrameStep(back bool) error { return a.mpv.FrameStep(back) }
 
-// MpvSetTrack is the player's: a subtitle picked there is remembered
-// (subchoice.go).
+// MpvSetTrack is the player's: a subtitle or audio track picked there is
+// remembered (subchoice.go, audiochoice.go).
 func (a *AppAPI) MpvSetTrack(kind string, id int) error {
 	if kind == "sub" {
 		a.subChoiceKeep(id)
+	} else if kind == "audio" {
+		a.audioChoiceKeep(id)
 	}
 	return a.mpv.SetTrack(kind, id)
 }

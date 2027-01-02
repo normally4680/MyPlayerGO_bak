@@ -1,8 +1,9 @@
 #!/bin/bash
 # Builds the Go backend as a C archive: ios/build/go/<sdk>/libmpg.a and libmpg.h.
-# usage: build-go.sh iphonesimulator|iphoneos
+# usage: build-go.sh iphonesimulator|iphoneos|appletvsimulator|appletvos
+# (Go knows no tvOS: it is built as for iOS, with the other SDK.)
 set -euo pipefail
-sdk=${1:?iphonesimulator or iphoneos}
+sdk=${1:?iphonesimulator, iphoneos, appletvsimulator or appletvos}
 here=$(cd "$(dirname "$0")/.." && pwd)
 out=$here/build/go/$sdk
 mkdir -p "$out"
@@ -10,6 +11,8 @@ min=26.0
 case $sdk in
   iphoneos) triple=arm64-apple-ios$min;;
   iphonesimulator) triple=arm64-apple-ios$min-simulator;;
+  appletvos) triple=arm64-apple-tvos$min;;
+  appletvsimulator) triple=arm64-apple-tvos$min-simulator;;
   *) echo "no such SDK: $sdk"; exit 1;;
 esac
 root=$(xcrun --sdk "$sdk" --show-sdk-path)

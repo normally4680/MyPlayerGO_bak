@@ -29,7 +29,12 @@ type subChoice struct {
 	Title  string `json:"title,omitempty"`
 	Codec  string `json:"codec,omitempty"`
 	Forced bool   `json:"forced,omitempty"`
-	At     int64  `json:"at"`
+	// Channels of an audio track (audiochoice.go).
+	Channels string `json:"channels,omitempty"`
+	// Place among how many, for audio tracks without a language or title.
+	Nth int   `json:"nth,omitempty"`
+	Of  int   `json:"of,omitempty"`
+	At  int64 `json:"at"`
 }
 
 const (
@@ -50,20 +55,27 @@ var subChoices struct {
 	asked  int  // the track asked for last, -1 none yet
 	over   bool // the user (or something they turned on) has chosen since
 	series map[string]string
+	// The audio track to go back to, nil once it plays (audiochoice.go).
+	audio      *subChoice
+	audioAsked int
 }
 
 func (a *AppAPI) subChoiceFile() string { return filepath.Join(a.store.DataDir, "subchoice.json") }
 
 // The file is read each time: an extra player is another process.
-func (a *AppAPI) readSubChoices() map[string]subChoice {
+func (a *AppAPI) readSubChoices() map[string]subChoice { return readChoices(a.subChoiceFile()) }
+
+func (a *AppAPI) writeSubChoices(m map[string]subChoice) { writeChoices(a.subChoiceFile(), m) }
+
+func readChoices(file string) map[string]subChoice {
 	m := map[string]subChoice{}
-	if b, err := os.ReadFile(a.subChoiceFile()); err == nil {
+	if b, err := os.ReadFile(file); err == nil {
 		_ = json.Unmarshal(b, &m)
 	}
 	return m
 }
 
-func (a *AppAPI) writeSubChoices(m map[string]subChoice) {
+func writeChoices(p string, m map[string]subChoice) {
 	if len(m) > subChoiceMax {
 		at := make([]int64, 0, len(m))
 		for _, c := range m {
@@ -80,7 +92,6 @@ func (a *AppAPI) writeSubChoices(m map[string]subChoice) {
 	if err != nil {
 		return
 	}
-	p := a.subChoiceFile()
 	if os.WriteFile(p+".tmp", b, 0o644) == nil {
 		_ = os.Rename(p+".tmp", p)
 	}
@@ -125,8 +136,10 @@ func (a *AppAPI) subChoiceStart(req mpv.PlayRequest) string {
 	c.gen++
 	gen := c.gen
 	c.path, c.keys, c.want, c.asked, c.over = "", nil, nil, -1, false
+	c.audio, c.audioAsked = nil, -1
 	c.Unlock()
-	if req.Live || req.BlurayMenu || req.DisplayPath == "" || vfs.IsAudioFile(req.DisplayPath) || vfs.IsImageFile(req.DisplayPath) || a.store.Snapshot().Settings.SubChoiceOff {
+	st := a.store.Snapshot().Settings
+	if req.Live || req.BlurayMenu || req.DisplayPath == "" || vfs.IsAudioFile(req.DisplayPath) || vfs.IsImageFile(req.DisplayPath) || st.SubChoiceOff && st.AudioChoiceOff {
 		return ""
 	}
 	display := req.DisplayPath
@@ -138,15 +151,31 @@ func (a *AppAPI) subChoiceStart(req mpv.PlayRequest) string {
 		name = name[:i]
 	}
 	name = unescapePath(name)
+	auto := "auto"
+	if st.SubChoiceOff {
+		auto = ""
+	}
 	set := func(keys []string) string {
-		m := a.readSubChoices()
+		m, audio := map[string]subChoice{}, map[string]subChoice{}
+		if !st.SubChoiceOff {
+			m = a.readSubChoices()
+		}
+		if !st.AudioChoiceOff && req.PreferAudioPID == 0 { // the disc's menu has chosen
+			audio = readChoices(a.audioChoiceFile())
+		}
 		c.Lock()
 		defer c.Unlock()
 		if c.gen != gen {
-			return "auto"
+			return auto
 		}
 		c.path, c.name, c.keys = req.Path, strings.TrimSuffix(name, filepath.Ext(name)), keys
 		c.until = time.Now().Add(subChoiceHold)
+		for _, k := range keys {
+			if w, ok := audio[k]; ok {
+				c.audio = &w
+				break
+			}
+		}
 		for _, k := range keys {
 			if w, ok := m[k]; ok {
 				c.want = &w
@@ -156,7 +185,7 @@ func (a *AppAPI) subChoiceStart(req mpv.PlayRequest) string {
 				break
 			}
 		}
-		return "auto"
+		return auto
 	}
 	srv, ok := a.serverByID(req.ServerID)
 	if !ok || !vfs.IsMediaServer(srv.Protocol) || req.ReportItemID == "" {
@@ -188,9 +217,11 @@ func (a *AppAPI) subChoiceStart(req mpv.PlayRequest) string {
 		c.series[item] = show
 		c.Unlock()
 		set(keysOf(show))
-		a.subChoiceObserve(a.mpv.Snapshot())
+		s := a.mpv.Snapshot()
+		a.subChoiceObserve(s)
+		a.audioChoiceObserve(s)
 	}()
-	return "auto"
+	return auto
 }
 
 // subTitleOf is a track's title without the film's own name.
@@ -295,7 +326,7 @@ func (a *AppAPI) subChoiceKeep(id int) {
 	c.over = true
 	keys, film, path := c.keys, c.name, c.path
 	c.Unlock()
-	if len(keys) == 0 || s.Path != path {
+	if a.store.Snapshot().Settings.SubChoiceOff || len(keys) == 0 || s.Path != path {
 		return
 	}
 	w := subChoice{Off: id <= 0, At: time.Now().Unix()}

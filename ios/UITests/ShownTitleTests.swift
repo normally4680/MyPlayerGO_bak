@@ -34,6 +34,7 @@ final class ShownTitleTests: XCTestCase {
 
         let show = launch(start + ["-show", "files:Breaking Bad"])
         show.buttons["detail.play"].firstMatch.appear(60)
+        sleep(6) // the matches come and may put the episodes in another order
         for _ in 0..<4 where !any(show, episode).exists { show.swipeUp(velocity: .slow) }
         any(show, episode).appear(20)
         sleep(1)

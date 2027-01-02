@@ -107,19 +107,19 @@ func TestWithAnime4K(t *testing.T) {
 	dir := filepath.Dir(a[0])
 	// A plugin's file of such a name is not Anime4K's.
 	base = append(base, filepath.Join(root, "plugins", "x.y", "Anime4K_Clamp_Highlights.glsl"))
-	out, same := withAnime4K(dir, base, a)
+	out, same := withEnhance([]string{dir}, base, a)
 	if same || len(out) != 5 || out[0] != a[0] || out[3] != base[1] {
 		t.Fatalf("add: %v %v", out, same)
 	}
-	if _, same := withAnime4K(dir, out, a); !same {
+	if _, same := withEnhance([]string{dir}, out, a); !same {
 		t.Fatal("already there should be same")
 	}
 	// Elsewhere in the list but in order still counts as there.
 	moved := []string{base[0], a[0], a[1], base[1]}
-	if _, same := withAnime4K(dir, moved, a); !same {
+	if _, same := withEnhance([]string{dir}, moved, a); !same {
 		t.Fatal("moved but ordered should be same")
 	}
-	off, same := withAnime4K(dir, out, nil)
+	off, same := withEnhance([]string{dir}, out, nil)
 	if same || len(off) != 3 || off[0] != base[0] {
 		t.Fatalf("remove: %v %v", off, same)
 	}

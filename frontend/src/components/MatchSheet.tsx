@@ -378,7 +378,7 @@ const ConfirmStep: React.FC<{
   const t = useT();
   const [detail, setDetail] = useState<MetaView | null>(null);
   const [loading, setLoading] = useState(true);
-  const [season, setSeason] = useState(String(guess?.season || 1));
+  const [season, setSeason] = useState(String(guess?.episode ? guess.season : guess?.season || 1));
   const [episode, setEpisode] = useState(String(guess?.episode || 1));
   const [applying, setApplying] = useState(false);
   const [error, setError] = useState('');
@@ -401,7 +401,7 @@ const ConfirmStep: React.FC<{
     setApplying(true);
     setError('');
     desktopBridge
-      .metaApply(metaKey(item), cand.source, cand.kind, cand.id, tv ? Number(season) || 1 : 0, tv ? Number(episode) || 1 : 0)
+      .metaApply(metaKey(item), cand.source, cand.kind, cand.id, tv ? (season === '' ? 1 : Number(season)) : 0, tv ? Number(episode) || 1 : 0)
       .then(onDone)
       .catch((e) => setError(errorMessage(e)))
       .finally(() => setApplying(false));

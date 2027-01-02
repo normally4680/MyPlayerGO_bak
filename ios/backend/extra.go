@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo"
 
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/clouddrive"
+	"github.com/WhiteBr1ck/MyPlayerGO/internal/phonelink"
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/service"
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/vfs"
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/winx"
@@ -23,6 +24,7 @@ var extra = map[string]any{
 	"HostTerminate":     HostTerminate,
 	"HostDriveLab":      HostDriveLab,
 	"HostOnlineLab":     HostOnlineLab,
+	"HostPhoneLab":      HostPhoneLab,
 }
 
 // HostPick answers the next file dialog of a service: pick the file first,
@@ -67,3 +69,6 @@ func HostOnlineLab(base string) {
 		service.HostOnlineLab(api, base)
 	}
 }
+
+// HostPhoneLab has the page for a phone on this computer alone: tests.
+func HostPhoneLab() { phonelink.Host = "127.0.0.1" }

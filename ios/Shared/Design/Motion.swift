@@ -19,6 +19,16 @@ enum Motion: CaseIterable {
 
     var animation: Animation {
         if Motion.isReduced { return .easeOut(duration: 0.18) }
+        #if os(tvOS)
+        // From three metres away things travel farther: longer, and they swing out.
+        switch self {
+        case .press: return .spring(duration: 0.26, bounce: 0.32)
+        case .quick: return .spring(duration: 0.32, bounce: 0.2)
+        case .glide: return .spring(duration: 0.46, bounce: 0.2)
+        case .layout: return .spring(duration: 0.52, bounce: 0.16)
+        case .fade: return .easeOut(duration: 0.3)
+        }
+        #else
         switch self {
         case .press: return .spring(duration: 0.22, bounce: 0.2)
         case .quick: return .smooth(duration: 0.22)
@@ -26,6 +36,7 @@ enum Motion: CaseIterable {
         case .layout: return .smooth(duration: 0.34)
         case .fade: return .easeOut(duration: 0.24)
         }
+        #endif
     }
 }
 

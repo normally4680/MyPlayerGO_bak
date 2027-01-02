@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useApp } from '../../context/AppStore';
 import { desktopBridge, errorMessage } from '../../lib/bridge';
 import { Glyph, Icon } from '../icons/Icon';
@@ -374,7 +374,7 @@ const ActionButtons: React.FC<{ item: MSItem; playLabel?: string; progress?: num
         </button>
       )}
       {sources[ver]?.disc && <IconButton icon="disc" label={tr('detail.openBlurayMenu')} size="lg" className="detail-glass" onClick={() => play({ blurayMenu: true })} />}
-      {progress > 0 && <IconButton icon="rewind" label={tr('detail.fromStart')} size="lg" className="detail-glass" onClick={() => play({ fromStart: true })} />}
+      {(progress > 0 || (item.resumePart ?? 1) > 1) && <IconButton icon="rewind" label={tr('detail.fromStart')} size="lg" className="detail-glass" onClick={() => play({ fromStart: true })} />}
       <IconButton icon="circle-check" label={item.played ? tr('ms.markUnplayed') : tr('ms.markPlayed')} size="lg" className="detail-glass" on={item.played} onClick={() => actions.setPlayed(item, !item.played)} />
       <IconButton icon="heart" label={item.favorite ? tr('detail.unfavorite') : tr('detail.favorite')} size="lg" className="detail-glass" on={item.favorite} onClick={() => actions.setFavorite(item, !item.favorite)} />
       {(item.type === 'Movie' || item.type === 'Episode') && <MSTicketButton item={item} />}
@@ -913,6 +913,36 @@ const LaterFacts: React.FC<{ item: MSItem; d: ItemDetail | null; hasLeft: boolea
 
 /* ---------- A film or an episode ---------- */
 
+const MovieParts: React.FC<{ item: MSItem; playing: string }> = ({ item, playing }) => {
+  const tr = useT();
+  const actions = useMSActions();
+  if (item.partsUnavailable) return <p role="status" className="t-base text-white/75">{tr('ms.partsUnavailable')}</p>;
+  if (!item.parts?.length) return null;
+  return (
+    <section>
+      <SectionHead title={tr('ms.movieParts')} meta={String(item.parts.length)} />
+      <div className="flex flex-wrap gap-2.5">
+        {item.parts.map((part, i) => {
+          const live = !!playing && playing === part.media?.id;
+          const pos = part.played ? 0 : part.positionSec ?? 0;
+          const active = live || (!playing && i + 1 === item.resumePart);
+          return (
+            <button key={part.id} type="button" aria-current={active || undefined}
+              className={`version-pill ${active ? 'ring-1 ring-white/60' : ''}`}
+              onClick={() => void actions.play(part, { moviePartId: part.id })}>
+              <Icon name={live ? 'play' : part.played ? 'circle-check' : 'disc'} size={16} still />
+              CD{i + 1}
+              {(pos > 0 || !!part.runtimeSec) && <span className="t-sm text-white/65 tabular-nums">
+                {pos > 0 && fmtClock(pos)}{pos > 0 && !!part.runtimeSec && ' / '}{!!part.runtimeSec && fmtClock(part.runtimeSec)}
+              </span>}
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+};
+
 export const MSItemPage: React.FC<{ serverId: string; id: string; seed?: MSItem }> = ({ serverId, id, seed }) => {
   const tr = useT();
   useImmersive();
@@ -934,8 +964,9 @@ export const MSItemPage: React.FC<{ serverId: string; id: string; seed?: MSItem 
   // The season's row stands at the episode that plays, else at this one.
   const live = siblings.findIndex((e) => Boolean(playing) && e.media?.id === playing);
   const at = live >= 0 ? live : siblings.findIndex((e) => e.id === item.id);
-  const dur = item.runtimeSec ?? 0;
-  const pos = item.played ? 0 : item.positionSec ?? 0;
+  const resume = item.parts?.[(item.resumePart ?? 1) - 1] ?? item;
+  const dur = resume.runtimeSec ?? 0;
+  const pos = resume.played ? 0 : resume.positionSec ?? 0;
   const progress = dur > 0 && pos > 30 && pos < dur - 20 ? pos / dur : 0;
   const isEp = item.type === 'Episode';
   const openSeries = () => item.seriesId && nav.push({ kind: 'series', serverId, id: item.seriesId, seasonId: item.seasonId || undefined });
@@ -959,9 +990,11 @@ export const MSItemPage: React.FC<{ serverId: string; id: string; seed?: MSItem 
         {isEp && <div className="t-xl mb-2 font-semibold text-white">{item.name}</div>}
         <MetaLine item={item} d={d} />
         <FeatureBadges features={features} className="mt-3.5 text-white" />
-        <ActionButtons item={item} progress={progress} resumeAt={pos} sources={d?.sources} ver={ver} onVer={setVer} />
+        <ActionButtons item={item} progress={progress} resumeAt={pos} sources={d?.sources} ver={ver} onVer={setVer}
+          playLabel={item.resumePart ? `${pos > 0 ? tr('detail.resumeAt', { time: fmtClock(pos) }) : tr('common.play')} CD${item.resumePart}` : undefined} />
       </DetailHero>
       <div className="relative z-[1] space-y-11" style={{ padding: `0 ${PAD}px 80px` }}>
+        {(item.parts?.length || item.partsUnavailable) ? <MovieParts item={item} playing={playing ?? ''} /> : null}
         <DetailColumns
           item={item}
           d={d}
@@ -1324,12 +1357,83 @@ const Sentinel: React.FC<{ onHit: () => void }> = ({ onHit }) => {
   return <div ref={ref} className="h-8" />;
 };
 
-const Grid: React.FC<{ items: MSItem[]; wide?: boolean; loading: boolean }> = ({ items, wide, loading }) => (
+type MSCardView = 'poster' | 'backdrop';
+
+const MS_CARD_PREFIX = 'mpg.ms.card.';
+const msCardListeners = new Set<() => void>();
+
+function subscribeMSCardView(cb: () => void) {
+  msCardListeners.add(cb);
+  return () => {
+    msCardListeners.delete(cb);
+  };
+}
+
+function readMSCardView(scopeKey: string): MSCardView {
+  try {
+    const raw = localStorage.getItem(MS_CARD_PREFIX + scopeKey);
+    if (raw === 'backdrop' || raw === 'poster') return raw;
+  } catch {
+    // ignore storage errors
+  }
+  return 'poster';
+}
+
+function writeMSCardView(scopeKey: string, next: MSCardView) {
+  try {
+    localStorage.setItem(MS_CARD_PREFIX + scopeKey, next);
+  } catch {
+    // ignore storage errors
+  }
+  msCardListeners.forEach((fn) => fn());
+}
+
+/** Persisted poster/backdrop card preference shared across media-server views. */
+function useMSCardView(scopeKey: string): [MSCardView, () => void] {
+  const view = useSyncExternalStore<MSCardView>(
+    subscribeMSCardView,
+    () => readMSCardView(scopeKey),
+    () => 'poster',
+  );
+  const toggle = useCallback(() => {
+    writeMSCardView(scopeKey, readMSCardView(scopeKey) === 'backdrop' ? 'poster' : 'backdrop');
+  }, [scopeKey]);
+  return [view, toggle];
+}
+
+const Grid: React.FC<{ items: MSItem[]; wide?: boolean; showFav?: boolean; preferBackdrop?: boolean; showTime?: boolean; loading: boolean }> = ({
+  items,
+  wide,
+  showFav,
+  preferBackdrop,
+  showTime,
+  loading,
+}) => (
   <div className="card-grid grid gap-x-4 gap-y-6" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${wide ? 260 : 150}px, 1fr))` }}>
-    {items.map((it, i) => (wide ? <MSThumbCard key={it.id} item={it} index={i % PAGE} /> : <MSPosterCard key={it.id} item={it} index={i % PAGE} />))}
+    {items.map((it, i) =>
+      wide ? (
+        <MSThumbCard key={it.id} item={it} index={i % PAGE} showFav={showFav} preferBackdrop={preferBackdrop} showTime={showTime} />
+      ) : (
+        <MSPosterCard key={it.id} item={it} index={i % PAGE} />
+      ),
+    )}
     {loading && items.length === 0 && Array.from({ length: 12 }).map((_, i) => <div key={i} className={`skeleton ${wide ? 'aspect-video' : 'aspect-[2/3]'} rounded-[var(--radius-card)]`} />)}
   </div>
 );
+
+const BackdropToggle: React.FC<{ backdrop: boolean; onToggle: () => void }> = ({ backdrop, onToggle }) => {
+  const tr = useT();
+  return (
+    <IconButton
+      icon={backdrop ? 'image' : 'gallery-view'}
+      label={tr('ms.toggleBackdrop')}
+      tipSide="bottom"
+      size="sm"
+      on={backdrop}
+      onClick={onToggle}
+    />
+  );
+};
 
 const PageHead: React.FC<{ title: string; meta?: React.ReactNode; children?: React.ReactNode }> = ({ title, meta, children }) => {
   const tr = useT();
@@ -1366,6 +1470,7 @@ export const MSLibraryPage: React.FC<{ serverId: string; view: MSItem }> = ({ se
   const [sort, setSort] = useState<MSSort>(saved.sort ?? 'added');
   const [dir, setDir] = useState<'asc' | 'desc'>(saved.dir ?? 'desc');
   const [filter, setFilter] = useState<MSFilter | 'all'>(saved.filter ?? 'all');
+  const [card, toggleCard] = useMSCardView(`lib.${serverId}.${view.id}`);
   const [genre, setGenre] = useState('');
   useEffect(() => localStorage.setItem(storeKey, JSON.stringify({ sort, dir, filter })), [storeKey, sort, dir, filter]);
   const [genres] = useMSFetch(() => desktopBridge.msGenres(serverId, view.id), [serverId, view.id], [] as string[]);
@@ -1439,6 +1544,7 @@ export const MSLibraryPage: React.FC<{ serverId: string; view: MSItem }> = ({ se
             </span>
           </button>
         </div>
+        <BackdropToggle backdrop={card === 'backdrop'} onToggle={toggleCard} />
       </PageHead>
       {grid.error && grid.items.length === 0 ? (
         <EmptyState icon="circle-alert" title={tr('ms.libLoadError')} description={grid.error}>
@@ -1450,7 +1556,7 @@ export const MSLibraryPage: React.FC<{ serverId: string; view: MSItem }> = ({ se
         <EmptyState icon="film" title={filter === 'all' && !genre ? tr('ms.libEmpty') : tr('ms.libNoMatch')} />
       ) : (
         <>
-          <Grid items={grid.items} loading={grid.loading} />
+          <Grid items={grid.items} wide={card === 'backdrop'} showFav preferBackdrop showTime={false} loading={grid.loading} />
           {grid.items.length < grid.total && <Sentinel onHit={grid.more} />}
         </>
       )}
@@ -1461,34 +1567,44 @@ export const MSLibraryPage: React.FC<{ serverId: string; view: MSItem }> = ({ se
 export const MSListPage: React.FC<{ serverId: string; title: string; query: MSQuery; items?: MSItem[]; wide?: boolean }> = ({ serverId, title, query, items, wide }) => {
   const tr = useT();
   const fixed = Boolean(items);
+  const isFavList = Boolean(query.filters?.includes('favorite'));
+  const [card, toggleCard] = useMSCardView(isFavList ? `fav.${serverId}` : `list.${serverId}`);
   const grid = useGrid(serverId, query, [JSON.stringify(query), fixed]);
   const shown = items ?? grid.items;
+  const backdrop = !wide && card === 'backdrop';
+  const isWide = Boolean(wide) || backdrop;
   return (
     <div className="px-6 pt-1 pb-12">
-      <PageHead title={title} meta={shown.length ? (fixed ? shown.length : grid.total) : undefined} />
-      {!fixed && !grid.loading && shown.length === 0 ? <EmptyState icon="film" title={tr('ms.listEmpty')} /> : <Grid items={shown} wide={wide} loading={!fixed && grid.loading} />}
+      <PageHead title={title} meta={shown.length ? (fixed ? shown.length : grid.total) : undefined}>
+        {!wide && <BackdropToggle backdrop={backdrop} onToggle={toggleCard} />}
+      </PageHead>
+      {!fixed && !grid.loading && shown.length === 0 ? (
+        <EmptyState icon="film" title={tr('ms.listEmpty')} />
+      ) : (
+        <Grid items={shown} wide={isWide} showFav={backdrop} preferBackdrop={backdrop} showTime={!backdrop} loading={!fixed && grid.loading} />
+      )}
       {!fixed && grid.items.length < grid.total && <Sentinel onHit={grid.more} />}
     </div>
   );
 };
 
 /** Items grouped by what they are: 电影, 剧集, 单集. */
-const Grouped: React.FC<{ items: MSItem[] }> = ({ items }) => {
+const Grouped: React.FC<{ items: MSItem[]; wideAll?: boolean }> = ({ items, wideAll = false }) => {
   const tr = useT();
   useMSOverridesVersion();
-  const groups: [string, MSItem[], boolean][] = [
-    [tr('common.movie'), items.filter((i) => i.type === 'Movie' || i.type === 'Video'), false],
-    [tr('common.series'), items.filter((i) => i.type === 'Series'), false],
-    [tr('common.episode'), items.filter((i) => i.type === 'Episode'), true],
-    [tr('common.boxset'), items.filter((i) => i.type === 'BoxSet'), false],
+  const groups: [string, MSItem[], boolean, boolean][] = [
+    [tr('common.movie'), items.filter((i) => i.type === 'Movie' || i.type === 'Video'), wideAll, wideAll],
+    [tr('common.series'), items.filter((i) => i.type === 'Series'), wideAll, wideAll],
+    [tr('common.episode'), items.filter((i) => i.type === 'Episode'), true, false],
+    [tr('common.boxset'), items.filter((i) => i.type === 'BoxSet'), wideAll, wideAll],
   ];
   return (
     <div className="space-y-9">
-      {groups.map(([title, list, wide]) =>
+      {groups.map(([title, list, wide, asBackdrop]) =>
         list.length ? (
           <section key={title}>
             <SectionHead title={title} meta={list.length} />
-            <Grid items={list} wide={wide} loading={false} />
+            <Grid items={list} wide={wide} showFav={asBackdrop} preferBackdrop={asBackdrop} showTime={!asBackdrop} loading={false} />
           </section>
         ) : null,
       )}
@@ -1498,6 +1614,7 @@ const Grouped: React.FC<{ items: MSItem[] }> = ({ items }) => {
 
 export const MSSearchPage: React.FC<{ serverId: string }> = ({ serverId }) => {
   const tr = useT();
+  const [card, toggleCard] = useMSCardView(`search.${serverId}`);
   const [q, setQ] = useState('');
   const [term, setTerm] = useState('');
   useEffect(() => {
@@ -1535,7 +1652,14 @@ export const MSSearchPage: React.FC<{ serverId: string }> = ({ serverId }) => {
       ) : !loading && res.items.length === 0 ? (
         <EmptyState icon="search" title={tr('ms.searchNoMatch', { term })} />
       ) : (
-        <Grouped items={res.items} />
+        <>
+          {res.items.length > 0 && (
+            <div className="mb-3 flex justify-end">
+              <BackdropToggle backdrop={card === 'backdrop'} onToggle={toggleCard} />
+            </div>
+          )}
+          <Grouped items={res.items} wideAll={card === 'backdrop'} />
+        </>
       )}
     </div>
   );
@@ -1544,6 +1668,7 @@ export const MSSearchPage: React.FC<{ serverId: string }> = ({ serverId }) => {
 export const MSFavoritesPage: React.FC<{ serverId: string }> = ({ serverId }) => {
   const tr = useT();
   const after = useAfterPlayback();
+  const [card, toggleCard] = useMSCardView(`fav.${serverId}`);
   const [res, loading, error, reload] = useMSFetch(() => desktopBridge.msItems(serverId, { filters: ['favorite'], recursive: true, types: ['Movie', 'Series', 'Episode', 'BoxSet'], sortBy: 'name', limit: 300 }), [serverId, after], { items: [] as MSItem[], total: 0 });
   useMSOverridesVersion();
   if (error && res.items.length === 0)
@@ -1557,11 +1682,16 @@ export const MSFavoritesPage: React.FC<{ serverId: string }> = ({ serverId }) =>
   return (
     <div className="px-6 pt-1 pb-12">
       {loading && res.items.length === 0 ? (
-        <Grid items={[]} loading />
+        <Grid items={[]} wide={card === 'backdrop'} loading />
       ) : res.items.length === 0 ? (
         <EmptyState icon="heart" title={tr('ms.favEmptyTitle')} description={tr('ms.favEmptyDesc')} />
       ) : (
-        <Grouped items={res.items} />
+        <>
+          <div className="mb-3 flex justify-end">
+            <BackdropToggle backdrop={card === 'backdrop'} onToggle={toggleCard} />
+          </div>
+          <Grouped items={res.items} wideAll={card === 'backdrop'} />
+        </>
       )}
     </div>
   );

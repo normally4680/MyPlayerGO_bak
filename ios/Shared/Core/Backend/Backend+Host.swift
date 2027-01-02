@@ -22,6 +22,8 @@ nonisolated extension Backend {
     @MainActor static var zone = ""
     func hostDriveLab(_ base: String) async throws { try await run("HostDriveLab", [base]) }
     func hostOnlineLab(_ base: String) async throws { try await run("HostOnlineLab", [base]) }
+    /// The page for a phone on this computer alone (tests).
+    func hostPhoneLab() async throws { try await run("HostPhoneLab", []) }
     func hostClearCache() async throws { try await run("HostClearCache", []) }
     /// What the desktop app does as it quits.
     func hostTerminate() async throws { try await run("HostTerminate", []) }

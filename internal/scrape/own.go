@@ -509,7 +509,7 @@ func (o *own) episode(ctx context.Context, id, season, episode int) (epInfo, err
 		Still    string `json:"still"`
 		Runtime  int    `json:"runtime"`
 	}
-	q := url.Values{"id": {ref}, "season": {strconv.Itoa(max(season, 1))}, "episode": {strconv.Itoa(episode)}, "lang": {o.lang}}
+	q := url.Values{"id": {ref}, "season": {strconv.Itoa(max(season, 0))}, "episode": {strconv.Itoa(episode)}, "lang": {o.lang}}
 	if err := o.get(ctx, "/episode", q, &e); err != nil {
 		return epInfo{}, err
 	}

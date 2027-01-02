@@ -116,8 +116,8 @@
 .osub-row[data-picked] .osub-tile > span:first-child { transform: scale(0.3); opacity: 0; }
 .osub-row[data-picked] .osub-tile > span:last-child { transform: none; opacity: 1; }
 
-.osub-name { overflow: hidden; color: var(--osub-ink); font-size: 13.5px; font-weight: 500; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
-.player-root .osub-name { display: -webkit-box; font-size: 12.5px; line-height: 1.35; overflow-wrap: anywhere; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.osub-name { color: var(--osub-ink); font-size: 13.5px; font-weight: 500; line-height: 1.4; white-space: normal; overflow-wrap: anywhere; }
+.player-root .osub-name { font-size: 12.5px; line-height: 1.35; }
 .osub-meta { display: flex; align-items: center; gap: 10px; overflow: hidden; color: var(--osub-ink-3); font-size: 11.5px; font-variant-numeric: tabular-nums; line-height: 1.5; white-space: nowrap; }
 .osub-fit { color: var(--ok); font-weight: 600; }
 

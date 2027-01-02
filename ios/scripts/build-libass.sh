@@ -1,6 +1,6 @@
 #!/bin/bash
-# Builds libass (ASS effects) for iOS as one dynamic framework:
-# ios/Packages/Ass/build/Ass.xcframework, for iPhone, iPad and the simulator.
+# Builds libass (ASS effects) for iOS and tvOS as one dynamic framework:
+# ios/Packages/Ass/build/Ass.xcframework, for iPhone, Apple TV and their simulators.
 # FreeType, HarfBuzz, FriBidi and libunibreak are inside. FriBidi is LGPL: the framework
 # stays a file of its own in the app, and this script makes another one.
 # Needs meson, ninja and pkg-config. usage: build-libass.sh
@@ -46,6 +46,8 @@ build() { # sdk
   case $sdk in
     iphoneos) triple=arm64-apple-ios$min platform=iPhoneOS;;
     iphonesimulator) triple=arm64-apple-ios$min-simulator platform=iPhoneSimulator;;
+    appletvos) triple=arm64-apple-tvos$min platform=AppleTVOS;;
+    appletvsimulator) triple=arm64-apple-tvos$min-simulator platform=AppleTVSimulator;;
   esac
   rm -rf "$prefix" "$work/build-$sdk"
   cat > "$work/$sdk.ini" <<INI
@@ -121,7 +123,7 @@ INI
 </dict></plist>
 PLIST
 }
-all="iphoneos iphonesimulator"
+all="iphoneos iphonesimulator appletvos appletvsimulator"
 for s in $all; do build "$s"; done
 rm -rf "$out/Ass.xcframework"
 xcodebuild -create-xcframework $(for s in $all; do printf -- "-framework %q " "$out/$s/Ass.framework"; done) -output "$out/Ass.xcframework" >/dev/null

@@ -68,13 +68,15 @@ const DefaultWindowsPlatform = "windows-amd64"
 func CurrentPlatform() string { return runtime.GOOS + "-" + runtime.GOARCH }
 
 // Packages are the extensions the catalogue may carry. 画面增强
-// (ext-enhance) is Anime4K's shaders: installing it turns the feature on.
+// (ext-enhance) is Anime4K's and CB1 NScale's shaders: installing it turns the
+// feature on.
 // Builds up to 0.0.2 downloaded those as ext-anime4k, an entry the
 // manifest keeps for them.
 var Packages = []Package{
 	{ID: "ext-bdj-menu", Dir: "bdj", Version: "1.0", Category: CatInteract, PlatformSpecific: true},
-	{ID: "ext-enhance", Dir: "anime4k", Version: "1.0", Category: CatQuality},
+	{ID: "ext-enhance", Dir: "anime4k", Version: "1.1", Category: CatQuality},
 	{ID: "ext-hdr-falsecolor", Dir: "hdr-analysis", Version: "1.1", Category: CatPro, Asset: "hdr-analysis"},
+	{ID: "ext-vr-player", Dir: "vr-player", Version: "1.0", Category: CatInteract},
 	{ID: "ext-subtitle-translate", Dir: "subtitle-translate", Version: "1.0", Category: CatInteract},
 	{ID: "ext-speech-subtitles", Dir: "speech-subtitles", Version: "1.0", Category: CatInteract, PlatformSpecific: true},
 	{ID: "ext-subtitle-sync", Dir: "subtitle-sync", Version: "1.0", Category: CatInteract, PlatformSpecific: true},

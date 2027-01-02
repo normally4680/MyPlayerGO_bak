@@ -98,7 +98,7 @@ final class LiveStore {
             now = .now
             // Programmes ended: what follows them is asked for.
             if index.firstEnd < now, -loadedAt.timeIntervalSinceNow > 110 { await load() }
-            try? await Task.sleep(for: .seconds(30))
+            try? await Task.sleep(for: .seconds(LiveTime.untilTick(.now)))
         }
     }
 
@@ -341,6 +341,10 @@ nonisolated extension API.ChannelView {
 
 /// Hours and minutes as on the desktop: 24 hours in both languages.
 nonisolated enum LiveTime {
+    /// Half a minute, but no later than the next full minute: programmes change there.
+    static func untilTick(_ d: Date) -> Double {
+        min(30, 60 - d.timeIntervalSince1970.truncatingRemainder(dividingBy: 60) + 0.05)
+    }
     static func clock(_ ms: Int) -> String {
         let c = Calendar.current.dateComponents([.hour, .minute], from: Date(ms: ms))
         return String(format: "%02d:%02d", c.hour ?? 0, c.minute ?? 0)

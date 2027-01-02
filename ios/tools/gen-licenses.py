@@ -137,6 +137,7 @@ add("Kubai Icons", "MIT", "https://www.npmjs.com/package/kubai-icons-react", rea
 cipher = [l[3:] if l.startswith("// ") else "" for l in read(root, "internal/clouddrive/m115.go").splitlines() if l.startswith("//")]
 add("115driver", "MIT", "https://github.com/SheltonZhu/115driver", "\n".join(cipher[cipher.index("") + 1:cipher.index("SOFTWARE.") + 1]) + "\n")
 add("OpenList", "AGPL-3.0", "https://github.com/OpenListTeam/OpenList", "The cloud drives of the iOS app (internal/clouddrive) were written after the source of OpenList v4.2.10 by the OpenList Team, a fork of AList by Xhofe, and are under the same licence.\n\n" + read(root, "internal/clouddrive/LICENSE"))
+add("TweetNaCl.js 1.0.3", "Unlicense", "https://github.com/dchest/tweetnacl-js", read(root, "internal/phonelink/page/nacl.LICENSE"))
 # The tables of pinyin and Traditional characters (Search/cjk.txt).
 add("Unihan (Unicode Character Database)", "Unicode-3.0", "https://www.unicode.org/charts/unihan.html", read(here, "tools/LICENSE-Unicode.txt"))
 

@@ -137,7 +137,17 @@ final class MatchModel {
     }
 
     /// Season and episode a candidate is offered with.
-    var numbers: (season: Int, episode: Int) { (max(1, guess.season), max(1, guess.episode)) }
+    var numbers: (season: Int, episode: Int) { Self.numbers(guess, named: "", known: nil) }
+
+    /// A file's numbers for another match. Season 0 with an episode is a
+    /// special; without one it only means that nothing is known.
+    static func numbers(_ g: API.Guess, named name: String, known: API.MetaView?) -> (season: Int, episode: Int) {
+        let old = known.flatMap { $0.episode > 0 ? $0 : nil }
+        // "Specials/01.mkv": the name alone says season 1, its match knew better.
+        if let old, old.season == 0, g.season <= 1, name.firstMatch(of: /(?i)s\d{1,2}[ ._-]?e\d/) == nil { return (0, g.episode > 0 ? g.episode : old.episode) }
+        if g.episode > 0 { return (g.season, g.episode) }
+        return (g.season > 0 ? g.season : old?.season ?? 1, old?.episode ?? 1)
+    }
 
     func apply(_ c: API.Candidate, season: Int, episode: Int) async throws {
         let tv = c.kind == "tv"
@@ -165,9 +175,9 @@ final class MatchModel {
 
     private static func one(_ o: API.MediaItem, _ c: API.Candidate) async -> Error? {
         do {
-            let g = try await Backend.shared.metaGuess(MetaStore.fileName(o.path))
-            let old = MetaStore.shared.known(o), k = MetaStore.key(o), tv = c.kind == "tv"
-            let s = g.season > 0 ? g.season : old?.season ?? 1, e = g.episode > 0 ? g.episode : old?.episode ?? 1
+            let name = MetaStore.fileName(o.path), g = try await Backend.shared.metaGuess(name)
+            let k = MetaStore.key(o), tv = c.kind == "tv"
+            let (s, e) = Self.numbers(g, named: name, known: MetaStore.shared.known(o))
             MetaStore.shared.set(k, try await Backend.shared.metaApply(k, source: c.source, kind: c.kind, id: c.id, season: tv ? s : 0, episode: tv ? e : 0))
             return nil
         } catch { return error }
@@ -182,10 +192,15 @@ final class MatchModel {
         c.originalTitle = m?.originalTitle ?? ""
         c.year = (m?.year ?? 0) > 0 ? m!.year : g.year
         c.kind = (m?.kind ?? g.kind) == "tv" ? "tv" : "movie"
-        c.season = (m?.season ?? 0) > 0 ? m!.season : g.season
-        c.episode = (m?.episode ?? 0) > 0 ? m!.episode : g.episode
+        (c.season, c.episode) = Self.ownNumbers(g, known: m)
         c.overview = m?.overview ?? ""
         return c
+    }
+
+    /// What the match has, else what the name says.
+    static func ownNumbers(_ g: API.Guess, known: API.MetaView?) -> (season: Int, episode: Int) {
+        if let known, known.episode > 0 { return (known.season, known.episode) }
+        return ((known?.season ?? 0) > 0 ? known!.season : g.season, g.episode)
     }
 
     func save(_ form: API.Custom) async throws {
@@ -195,7 +210,7 @@ final class MatchModel {
         for o in request.others {
             let g = try await Backend.shared.metaGuess(MetaStore.fileName(o.path)), old = MetaStore.shared.known(o), k = MetaStore.key(o)
             var c = form
-            (c.season, c.episode) = (old?.season ?? g.season, (old?.episode ?? 0) > 0 ? old!.episode : g.episode)
+            (c.season, c.episode) = Self.ownNumbers(g, known: old)
             MetaStore.shared.set(k, try await Backend.shared.metaSaveCustom(k, c: c))
         }
         Toast.show(L("match.customSavedToast"), icon: .check)

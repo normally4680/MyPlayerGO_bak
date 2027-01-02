@@ -121,6 +121,7 @@ func (s *State) SetWatched(items []WatchedItem, on bool) {
 		}
 		switch {
 		case on:
+			hist[i].PartSkipped = false
 			hist[i].PositionSec = h.DurationSec
 		case h.Finished():
 			hist[i].PositionSec = 0

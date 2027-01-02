@@ -697,8 +697,10 @@ func (sc *Scraper) local(key string, g Guess, since time.Time, use besideUse) lo
 		pick(dir, n.image(base+"-thumb", base), &still, &stillAt)
 	}
 	season := g.Season
-	if li.episode != nil && atoi(li.episode.Season) > 0 {
-		season = atoi(li.episode.Season)
+	if li.episode != nil {
+		if s := strings.TrimSpace(li.episode.Season); s == "0" || atoi(s) > 0 {
+			season = atoi(s)
+		}
 	}
 	if showDir != nil {
 		if season > 0 {

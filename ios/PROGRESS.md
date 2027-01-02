@@ -228,6 +228,38 @@ Good to know about `UITabBarController` (iOS 27.2): every tab at the root needs 
 - SMB: main counts a server's credits, and takes an encrypted connection that is lost again and again for a server that stands fewer. The phone ends its connections itself after a change of network: once is no sign (`TestDropConnectionsKeepsSpeed`).
 - `PlaybackProofTests.testPlaysWhileBrowsing`: folders read while a large film plays and is moved about in.
 
+## Apple TV
+
+tvOS 26 or later, on the code of the iOS app. What is left out is named at the end.
+
+- The backend is the iOS one: `GOOS=ios` with the SDK and triple of tvOS. libass and the engine's package have slices for tvOS and its simulator. `ios/Shared` belongs to both apps.
+- The shell (`TV/Shell`): the system's sidebar with 搜索, 首页, 我的, 媒体库, 日历, IPTV, 设置 and the pinned folders. Its pages don't hear `onAppear` or `task` again when they come back: `OpenPage.swift` tells them (`whenOpen`, `onCovered`, `\.isOpenPage`). A press to the left on any page goes into the sidebar and nobody hears it; `takesLeft` keeps it where a page needs it. Pages above a tab's first one stand without the sidebar (`opened()`).
+- 首页: suggestions over the whole screen, which turn by themselves, then 继续观看, 接下来, the libraries and the favourites. A card whose film is found while one stands on it becomes another one: `Rail` hands the focus to the card in its place.
+- Pages of one work (`TV/Features/Detail`): films, series, episodes and collections of Jellyfin, Emby and Plex, films and shows made of files, people, the match (search, by hand, taken away). Their logic is `Shared/Core/Detail`.
+- 媒体库 (`TV/Features/Files`): cards of every server with its state and speed (asked by listing its first folder: every five minutes, after 15 s when it didn't answer, never while a film plays), order, edit, remove; adding one from the network, by kind, or from a phone. The form shows every part of an address at once (host, port, HTTPS, certificate, path, SFTP's key). A failed test says why, with the technical words under it. Plex signs in with a code, Jellyfin also by Quick Connect (`internal/vfs/quickconnect.go`): its token stands where an API key does. Folders as a list with a panel or as a wall, filter, sort, 返回到 behind a long press.
+- 用手机设置 (`TV/Features/Phone`, `internal/phonelink`, `internal/service/phone_ios.go`): a code in the guide, in 添加媒体来源 and in 账号与同步 opens a page on any phone in the home network, which adds servers and signs in to an account. The remote can do all of it as well. What is said is sealed with a key that is only in the code. Plex and the cloud drives have codes of their own.
+- 搜索: the system's page over `Shared/Core/Library/Search`; `SearchOthers` adds channels and settings, `SettingsIndex.missing` names the rows a television hasn't.
+- 设置 (`TV/Features/Settings`): every page is a `SettingsFrame`, rows at the right, a picture or a preview at the left that stands still. Rows know when the search leads to them (`Router.openSetting`, `.setting(key)`). Links for a browser are codes.
+- Accounts (`TV/Features/Account`): everything done in steps is a `Flow` over the page with a `Router` of its own. 谁在观看 at the start with more than one account. On leaving: position and settings are written, the keeper keeps them, then the sync, then the keeper once more for what the sync brought.
+- IPTV (`TV/Features/Live`): a wall, the guide (`GuideGrid`, UIKit: only the rows on the screen exist, all share one place in time), a channel's days, a programme, search, playlists. Tried with 12,000 channels in 70 groups: never a `focusSection` around so many cards, the focus takes seconds for each step then.
+- Music (`TV/Features/Music`): albums, artists, playlists, the page of what plays with words and queue. It goes on under the pages and has a tab of its own meanwhile, the last one: when a tab moves, the system makes its page anew.
+- Pictures (`TV/Features/Pictures`): a wall, a viewer with nearness, turning, a slide show, the short film of a Live Photo, stills on the pages of films and shows.
+- The home screen above the apps (`TVShelf`, `TV/Data/Shelf.swift`): the suggestions of 首页. The app writes titles, places and pictures into the keychain it shares with the extension, at once when it is left. Story, year and cast are the system's to write, which it does only after a touch. What is shown out of focus in the app isn't there.
+- The player (`TV/Player`): `PlayerRemote` holds what the remote does; panels in `Panels`, 章节 and 剧集 below the line, comments, channels, intro, credits and next episode. Its logic is `Shared/Player`.
+- 截图 (`TV/Player/Shots.swift`): the film's own picture without subtitles and controls. A code leads any phone in the home network to all pictures since the app's start. They are deleted at the next start.
+- The ring of the remote: while a film is paused or a place is looked for, a finger going round it moves the place, a minute for a slow turn (a sixtieth of a film shorter than an hour, 10 s at least) and up to three times that for a quick one. `TouchSurface` reads where the finger is (GameController), `RingTurn` tells a turn from a swipe and a press. Until that is known the swipe waits; it loses nothing. `-finger` moves a finger in the simulator.
+- The wheel on the line is the system's own, `AVWheelScrubberView`, a private class of AVKit: a store may refuse an app for it. Where it is missing, one drawn to its measures is shown (`JogWheel`).
+- A finger that is put down on the right side of the surface and lies there for half a second plays faster (`RestingFinger`) until it is lifted. Not while paused, searching, in a panel or for channels.
+- 匹配内容: while the television changes its mode the screen is black (`DisplaySwitch`, `Curtain`), before a film until its first picture and the end of the change, after it until the page can stay. From film to film the mode is kept (`stop(keepsDisplay:)`), so the next episode of the same kind costs none. `-modeswitch <s>` pretends such a television.
+- What lies on the picture is the system's glass, each button's alone: a `GlassEffectContainer` shifts it under a button that grows.
+- An app may write only to Caches, and the system may empty that whenever the app isn't running: `TV/Data/Keeper.swift` keeps what nobody can make again.
+- Films the engine decodes itself: its clock ran on while a read hung, with a picture that stood still. `holdIfStarved` stops it until the read is back; on both systems.
+- With the focus nowhere 返回 would leave the app: `keepsFocus()` gives it back when what had it is gone. A page covered by another is `disabled`, or a keyboard that goes away may give the focus to it.
+- `/thumb/image`: a request that is broken off is refused by the backend for ten minutes. `ImageStore` lets those that have begun end (`PicturesTests`).
+- Tests: `TVTests`, `TVUITests` (with the remote). The simulator of tvOS 26.0 draws every Chinese character as a box, in Apple's own settings as well: its font is an empty one. Under XCTest the Swift of tvOS 26 ends the process when an object of the main actor goes outside a task: tests of models `keep` them. `PhoneTests` plays the phone with the page's own library; its part with an account runs by `testlab/guide-test.sh`. `SessionTests/testBackgroundWithSound` of the engine's package is written for the iPhone.
+- Not there: downloads and the files of the device, a search for updates, tickets, picture in picture and AirPlay, subtitle and comment files of the device, pictures of one's own for 自定义信息, a server's chapters, catch-up of channels. Not in its settings: light and dark, the accent, the bar's style, gestures, background sound, the configuration as a file.
+- Known: a wrong SMB password says only 连接失败 with some servers. A television that always gets HDR while 匹配内容 is off may be served SDR.
+
 ## Cloud drives
 
 The drives are opened in the app (`internal/clouddrive`), without OpenList. The desktop keeps OpenList.
@@ -300,6 +332,17 @@ The Go side is the desktop's, from v0.2.3.
 ## v0.2.5 (30 and 31 December)
 
 - Found by the full run on the iPad: a connection test started from the keyboard wrote its result below the fold of the low sheet. `ServerEditor` scrolls to it now.
+
+## On main after v0.2.5 (31 December)
+
+- `.strm` files of a share or on the phone play from the address in them (`resolveStrm`, then `hostMedia` as a "url" with what the file says to send); subtitles beside them, the history and the place are the file's own. Only HTTP(S): the engine has no RTSP or RTMP, and the message says so. No size, download, speed test or still of them (`MediaItem.isPointer`). The lab has some in 测试/STRM (`make-media.sh`), `StrmTests` in both targets.
+- Settings of the desktop that iOS doesn't show (VR, the player's window, a click pauses) stay in the account: `lines-test.sh`. `upgrade-test.sh` puts the new app over the one before, with a PC of the version before on the account.
+- Live TV follows a change of programme at the full minute (`LiveTime.untilTick`).
+- A page that is drawn anew with an animation while one of its menus is open can leave an old tick in it. Clocks belong into the part that shows them (`DayParts` of the calendar).
+- Season 0 with an episode is a special, without one nothing is known (`Works.isSpecial`, `MatchModel.numbers`). Specials stand after the seasons; one that was seen doesn't count for the next episode (`AppModel.next`). A name says so by `S00E01` or by its folder (`SpecialsMatchTests`, with a TMDB of its own). A match from before, as S01E01, stays until the show is matched again (重新刮削). A search for "S00E01" still finds every first episode.
+- What a cloud drive says of a film it refuses stands behind 连接失败 on iOS; the desktop says 网盘返回 (`drives.Words` knows OpenList's errors only).
+- 防止 HDR 字幕过亮 counts over an HDR film alone, and for text, pictures (PGS, VobSub) and scripts alike, as a share of light as on the desktop (`SubtitleInput.light`, `SubtitleLightTests`). Before, it darkened our own text over every film. In the small window the engine draws the subtitles, without it. Its brightness on an HDR screen wasn't measured.
+- Emby's films in several parts (`MSItem.parts`): iOS has no page for them. The film opens and plays its first part, as before; `HostPlay` doesn't ask `withParts`, so nothing follows at its end. `lab.sh start parts` stands before Emby with such a film (`MoviePartsTests` in both targets).
 
 ## Open
 

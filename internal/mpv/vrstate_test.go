@@ -88,6 +88,52 @@ func TestVrSizeOfTheRightFile(t *testing.T) {
 	want("f 600x300")
 	c.onEvent(ipcLine{Event: "playback-restart"}) // a seek
 	want("")
+
+	// The player closed and opened again: a new mpv, whose start-file came
+	// before the app was connected to it.
+	c.mu.Lock()
+	c.source = PlayRequest{Path: "g"}
+	c.vpKey = ""
+	c.vrLaunchedLocked()
+	c.mu.Unlock()
+	size(700, 350)
+	want("g 700x350")
+}
+
+// Only gpu-next runs the projection; what isn't known isn't refused.
+func TestVrRenderer(t *testing.T) {
+	for vo, want := range map[string]bool{`"gpu-next"`: true, `"libmpv"`: true, `null`: true, `"gpu"`: false, `"x11"`: false, `"wlshm"`: false} {
+		if vrRenderer(json.RawMessage(vo)) != want {
+			t.Errorf("%s: %v", vo, !want)
+		}
+	}
+}
+
+// Switched off, a film keeps what it was; forgotten or another one, it doesn't.
+func TestVrKeepsItsShape(t *testing.T) {
+	c := &Controller{}
+	was := VrShape{"360", "tb", "right"}
+	_ = c.SetVrMode(VrMode{Enabled: true, Geometry: "360", Stereo: "tb", Eye: "right"})
+	for range 2 { // off, and off once more
+		_ = c.SetVrMode(DefaultVrMode(100))
+		if m := c.VrState(); m.Enabled || m.Last != was {
+			t.Fatalf("%+v", m)
+		}
+	}
+	_ = c.SetVrMode(VrMode{Enabled: true, Geometry: "180", Stereo: "sbs"})
+	if m := c.VrState(); m.Last != (VrShape{"180", "sbs", "left"}) {
+		t.Fatalf("%+v", m)
+	}
+	if _ = c.ForgetVr(); c.VrState().Last != (VrShape{}) {
+		t.Fatal("not forgotten")
+	}
+	_ = c.SetVrMode(VrMode{Enabled: true, Geometry: "360"})
+	c.mu.Lock()
+	c.resetVrForNewFileLocked()
+	c.mu.Unlock()
+	if c.VrState().Last != (VrShape{}) {
+		t.Fatal("the next film has the last one's")
+	}
 }
 
 // Switched off, nothing is settled: the film is looked at once it is on.

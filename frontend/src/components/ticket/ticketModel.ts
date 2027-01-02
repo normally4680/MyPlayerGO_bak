@@ -363,12 +363,12 @@ export async function buildDraft(src: DraftSource, ctx: DraftContext): Promise<D
   let logo = lib?.logoUrl || '';
   let link = '';
   if (meta) {
-    const ep = meta.kind === 'tv' && meta.season && meta.episode;
+    const ep = meta.kind === 'tv' && meta.episode;
     kind = ep ? 'episode' : 'movie';
     title = meta.title || title;
     originalTitle = meta.originalTitle && meta.originalTitle !== meta.title ? meta.originalTitle : '';
     year = meta.year || year;
-    if (ep) episode = `S${String(meta.season).padStart(2, '0')}E${String(meta.episode).padStart(2, '0')}${meta.episodeTitle && meta.episodeTitle !== meta.title ? ` ${meta.episodeTitle}` : ''}`;
+    if (ep) episode = `S${String(meta.season ?? 0).padStart(2, '0')}E${String(meta.episode).padStart(2, '0')}${meta.episodeTitle && meta.episodeTitle !== meta.title ? ` ${meta.episodeTitle}` : ''}`;
     poster = poster || meta.posterUrl || '';
     logo = logo || meta.logoUrl || '';
     if (idSource(meta) === 'tmdb' && meta.id > 0) link = `https://www.themoviedb.org/${meta.kind === 'tv' ? 'tv' : 'movie'}/${meta.id}`;

@@ -1095,6 +1095,7 @@ var agentSettings = []agentSetting{
 	{Key: "subLangs", Type: "strings", Re: reLang},
 	{Key: "autoLoadExternalSub", Type: "bool"},
 	{Key: "subChoiceOff", Type: "bool"},
+	{Key: "audioChoiceOff", Type: "bool"},
 	{Key: "seekForwardSec", Type: "int", Min: -1, Max: 60},
 	{Key: "seekBackSec", Type: "int", Min: -1, Max: 60},
 	{Key: "skipAutoIntro", Type: "bool"},

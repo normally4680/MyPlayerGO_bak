@@ -28,6 +28,11 @@ final class PlayerSession {
 
     /// The player covers the screen. False with something loaded: the mini player.
     var isPresented = false { didSet { if oldValue, !isPresented { keepPlace() } } }
+    /// Asked before a film is stopped for good: what the screen has to wait for
+    /// before it goes (a television that changes its mode back); nil: nothing.
+    @ObservationIgnored var wayOut: (() -> (() async -> Void)?)?
+    /// Closed, and the screen is still there for that.
+    private(set) var isLeaving = false
     private(set) var kind = Kind.video
     /// What was asked for, from the tap on.
     private(set) var item: API.MediaItem?
@@ -205,11 +210,13 @@ final class PlayerSession {
 
     /// Ends playback. The position is saved.
     func close() {
+        guard !isLeaving else { return }
         opening?.cancel()
         rememberTracks()
         // Its last position, while the clock still counts as this film's.
         let last = report(full: false)
         generation += 1
+        let wait = isPresented ? wayOut?() : nil
         engine.stop()
         item = nil
         request = nil
@@ -218,7 +225,16 @@ final class PlayerSession {
         isOpening = false
         problem = nil
         reset()
-        isPresented = false
+        if let wait {
+            isLeaving = true
+            let mine = generation
+            Task {
+                await wait()
+                guard mine == generation else { return }
+                isPresented = false
+                isLeaving = false
+            }
+        } else { isPresented = false }
         releaseBackground()
         closing = Task {
             await last?.value
@@ -256,8 +272,9 @@ final class PlayerSession {
         request = nil
         source = nil
         // The small window, and the right to play in the background, would go
-        // with a stop.
-        if engine.pictureInPicture.isActive || UIApplication.shared.applicationState == .background { engine.pause() } else { engine.stop() }
+        // with a stop. From film to film the television keeps its mode.
+        if engine.pictureInPicture.isActive || UIApplication.shared.applicationState == .background { engine.pause() } else { engine.stop(keepsDisplay: kind != .audio) }
+        isLeaving = false
         holdBackground()
         self.kind = kind
         self.title = title

@@ -169,7 +169,11 @@ type LiveSnapshot struct {
 	Notice *PlayerNotice `json:"notice,omitempty"`
 	// InterpOff is why the 插帧 chosen isn't at work: "stopped" (its program
 	// gave up), "memory" (too little is free), "failed" (it didn't start).
-	InterpOff    string `json:"interpOff,omitempty"`
+	InterpOff string `json:"interpOff,omitempty"`
+	// NScaleOff is why the NScale chosen isn't at work: "failed" (the card
+	// can't), "slow" (frames were dropped) or "film" (a kind of picture the
+	// models aren't made for).
+	NScaleOff    string `json:"nscaleOff,omitempty"`
 	AnalysisMode string `json:"analysisMode"`
 	// AnalysisOverlays are HDR 分析's measuring overlays.
 	AnalysisOverlays AnalysisOverlays `json:"analysisOverlays"`
@@ -228,6 +232,15 @@ type PlayRequest struct {
 	// ReportItemID, when set, is the Jellyfin/Emby item the app reports
 	// playback progress to; carried here so OnExit has it.
 	ReportItemID string `json:"reportItemId,omitempty"`
+	// Episode: known to be one, which has no further parts.
+	Episode bool `json:"episode,omitempty"`
+	// A direct selection must not be redirected to another disc on resume.
+	MoviePartID string `json:"moviePartId,omitempty"`
+	FromStart   bool   `json:"fromStart,omitempty"`
+	// Only the final part can scrobble, against the parent movie.
+	MovieID      string   `json:"-"`
+	MoreParts    bool     `json:"-"`
+	PendingParts []string `json:"-"`
 	// LogoURL is the title's logo (a media server's), shown by the player.
 	LogoURL string `json:"logoUrl,omitempty"`
 	// DisplayPath is the stable address recorded in history (smb://…, a
@@ -292,6 +305,17 @@ func subFileOpts(req PlayRequest) []string {
 		out = append(out, fmt.Sprintf("sub-files-append=%%%d%%%s", len(f), f))
 	}
 	return out
+}
+
+// audioStart lets mpv choose a file's audio track: it would keep the number
+// picked in the file before, which is any track of this one. No sound stays.
+func (c *Controller) audioStart() []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.soundOff {
+		return nil
+	}
+	return []string{"aid=auto"}
 }
 
 // headerOpts are the headers a stream is asked with, as per-file options
@@ -366,6 +390,7 @@ type Controller struct {
 	haSent       string
 	shMu         sync.Mutex  // one change of the list at a time
 	plug         plugShaders // the plugins' (plugshader.go)
+	shaderErrors int64       // shaders mpv left out so far (hearShaders)
 	pipe         string      // mpv's IPC address
 	splitCompare bool
 	passthrough  bool
@@ -796,6 +821,9 @@ func (c *Controller) Launch(req PlayRequest, wid uintptr) (LiveSnapshot, error) 
 	args = append(args,
 		"--target-colorspace-hint="+colorspaceHint,
 		"--hwdec="+hwdecArg(st.Settings.HwdecMode),
+	)
+	args = append(args, hwdecCodecArgs()...)
+	args = append(args,
 		"--osc=no",
 		"--osd-bar=no",
 		"--osd-level=0",
@@ -1018,8 +1046,7 @@ func (c *Controller) Launch(req PlayRequest, wid uintptr) (LiveSnapshot, error) 
 	c.spdif = spdifWatch{}
 	c.aspectMode = "fit"
 	c.setVrPrefsLocked(st.Settings.VrDefaultFov, !st.Settings.VrLimit180Off)
-	c.resetVrForNewFileLocked()
-	c.vr.loading, c.vr.entry, c.vr.started = false, 0, 0
+	c.vrLaunchedLocked()
 	c.islandBlur = false
 	c.subStyle = st.DefaultSubtitleStyle
 	c.subFont = st.Settings.FallbackFont
@@ -1319,6 +1346,7 @@ func (c *Controller) loadInto(req PlayRequest) error {
 	if target != "bd://" && !req.Live {
 		opts = append(opts, headerOpts(req)...)
 		opts = append(opts, subFileOpts(req)...)
+		opts = append(opts, c.audioStart()...)
 		opts = append(opts, imageOpts(req)...)
 	}
 	if c.store != nil {

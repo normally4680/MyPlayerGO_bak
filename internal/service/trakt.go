@@ -84,10 +84,12 @@ type traktChange struct {
 
 // traktSitting is a film playing.
 type traktSitting struct {
-	path     string
-	req      mpv.PlayRequest
-	pos, dur float64
-	paused   bool
+	part       *partWatch
+	skipReport bool
+	path       string
+	req        mpv.PlayRequest
+	pos, dur   float64
+	paused     bool
 	// Known once ready is closed.
 	ready chan struct{}
 	item  trakt.Item
@@ -102,7 +104,8 @@ type traktJob struct {
 }
 
 type traktService struct {
-	cl *trakt.Client
+	lastPart partResult
+	cl       *trakt.Client
 
 	mu      sync.Mutex
 	cur     *traktSitting
@@ -465,18 +468,25 @@ func (a *AppAPI) traktObserve(s mpv.LiveSnapshot, request func() mpv.PlayRequest
 		t.over = ""
 		req := request()
 		cur := &traktSitting{path: s.Path, req: req, paused: true, ready: make(chan struct{})}
+		if req.MovieID != "" {
+			cur.part = &partWatch{account: a.store.AccountDir()}
+		}
+		cur.skipReport = !a.canScrobbleMovie(req)
 		t.cur = cur
 		t.mu.Unlock()
 		dir := a.traktDir()
 		go func() {
 			defer close(cur.ready)
+			if cur.skipReport {
+				return
+			}
 			if _, ok := readTrakt(dir); !ok || req.BlurayMenu && s.Duration < 20*60 {
 				return
 			}
 			cur.dir = dir
 			// A file just added may be matched only now.
 			for range 5 {
-				i, ok := a.traktItem(req)
+				i, ok := a.traktItem(movieRequest(req))
 				if ok {
 					cur.item = i
 					return
@@ -499,6 +509,9 @@ func (a *AppAPI) traktObserve(s mpv.LiveSnapshot, request func() mpv.PlayRequest
 		}
 	}
 	cur := t.cur
+	if cur.part != nil {
+		cur.part.observe(s.TimePos, s.Speed, cur.paused || s.Seeking || s.Buffering, time.Now())
+	}
 	cur.pos, cur.dur = s.TimePos, s.Duration
 	if cur.paused == s.Playing {
 		cur.paused = !s.Playing
@@ -506,7 +519,9 @@ func (a *AppAPI) traktObserve(s mpv.LiveSnapshot, request func() mpv.PlayRequest
 		if cur.paused {
 			what = trakt.Pause
 		}
-		a.traktPutLocked(t, traktJob{sit: cur, what: what})
+		if !cur.skipReport {
+			a.traktPutLocked(t, traktJob{sit: cur, what: what})
+		}
 	}
 	t.mu.Unlock()
 }
@@ -524,6 +539,9 @@ func (a *AppAPI) traktEnded(req mpv.PlayRequest, pos, dur float64) {
 		return
 	}
 	if dur > 0 && pos > 0 {
+		if w := t.cur.part; w != nil {
+			w.observe(pos, w.speed, t.cur.paused, time.Now())
+		}
 		t.cur.pos, t.cur.dur = pos, dur
 	}
 	a.traktEndLocked(t)
@@ -532,10 +550,26 @@ func (a *AppAPI) traktEnded(req mpv.PlayRequest, pos, dur float64) {
 func (a *AppAPI) traktEndLocked(t *traktService) {
 	cur := t.cur
 	t.cur, t.over = nil, cur.path
+	if w := cur.part; w != nil {
+		if cur.req.MoreParts {
+			t.lastPart = partResult{account: w.account, server: cur.req.ServerID, item: cur.req.ReportItemID, watched: w.watched(cur.dur)}
+			return
+		}
+		if cur.skipReport || w.account != a.store.AccountDir() || !a.canScrobbleMovie(cur.req) {
+			return
+		}
+		if cur.pos*100 >= cur.dur*trakt.WatchedFrom && !w.watched(cur.dur) {
+			a.traktPutLocked(t, traktJob{sit: cur, what: trakt.Pause})
+			return
+		}
+	}
+	if cur.skipReport {
+		return
+	}
 	if cur.dur > 0 {
 		a.traktPutLocked(t, traktJob{sit: cur, what: trakt.Stop})
 		if 100*cur.pos/cur.dur >= trakt.WatchedFrom && !(cur.req.BlurayMenu && cur.dur < 20*60) {
-			a.bgmWatched(cur.req)
+			a.bgmWatched(movieRequest(cur.req))
 		}
 	}
 }
@@ -792,7 +826,16 @@ func (a *AppAPI) markElsewhere(to outsideDirs, srv store.MountServer, id string,
 		}
 		for _, e := range list {
 			if e.Type == "Episode" && e.Index > 0 {
-				eps = append(eps, vfs.OutsideItem{Type: "Episode", Show: o.Show, Season: e.ParentIndex, Episode: e.Index})
+				ep := vfs.OutsideItem{Type: "Episode", Show: o.Show, ShowID: o.ShowID, Season: e.ParentIndex, Episode: e.Index, SeasonID: e.SeasonID}
+				if bgOK && !bg.NoServers {
+					if id, ok := e.ProviderIDs["bangumi"]; ok {
+						ep.IDs = map[string]string{"bangumi": id}
+					}
+					if o.Type == "Season" && o.Season == ep.Season && (ep.SeasonID == "" || ep.SeasonID == o.SeasonID) {
+						ep.SeasonIDs = o.SeasonIDs
+					}
+				}
+				eps = append(eps, ep)
 			}
 		}
 	}
@@ -805,7 +848,14 @@ func (a *AppAPI) markElsewhere(to outsideDirs, srv store.MountServer, id string,
 		}
 		a.traktMark(to.trakt, out, on)
 	}
-	a.bgmMarkServer(to.bgm, o, eps, on)
+	if bgOK && !bg.NoServers {
+		if len(eps) > 0 {
+			fillBgmSeasons(srv, eps)
+		} else {
+			o = bgmWithSeason(srv, o)
+		}
+		a.bgmMarkServer(to.bgm, o, eps, on)
+	}
 }
 
 // traktSendKept sends what waits in the queue, oldest first.

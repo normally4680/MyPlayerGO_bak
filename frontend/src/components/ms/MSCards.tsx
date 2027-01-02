@@ -106,22 +106,44 @@ export const MSPosterCard: React.FC<{ item: MSItem; index?: number; subtitle?: s
   );
 };
 
-/** A 16:9 still with how far you got: 继续观看, 接下来, episodes. */
-export const MSThumbCard: React.FC<{ item: MSItem; index?: number; showTime?: boolean; episodeTitle?: boolean; current?: boolean; playing?: boolean }> = ({ item: raw, index = 0, showTime = true, episodeTitle, current, playing }) => {
+/** Resolves a 16:9 card image at thumbnail width, preferring Backdrop when asked. */
+function wideImage(item: MSItem, preferBackdrop: boolean): string | undefined {
+  if (preferBackdrop && item.backdropUrl) {
+    // Emby / Jellyfin proxy URLs take &w=720; Plex / Feiniu thumbUrl is already the 720px backdrop.
+    if (item.backdropUrl.includes('/proxy/image/')) {
+      return item.backdropUrl.includes('&w=') ? item.backdropUrl : `${item.backdropUrl}&w=720`;
+    }
+    return item.thumbUrl || item.backdropUrl || undefined;
+  }
+  return item.thumbUrl || item.backdropUrl || undefined;
+}
+
+/** A 16:9 still with how far you got: 继续观看, 接下来, episodes, and backdrop library cards. */
+export const MSThumbCard: React.FC<{
+  item: MSItem;
+  index?: number;
+  showTime?: boolean;
+  showFav?: boolean;
+  preferBackdrop?: boolean;
+  episodeTitle?: boolean;
+  current?: boolean;
+  playing?: boolean;
+}> = ({ item: raw, index = 0, showTime = true, showFav = false, preferBackdrop = false, episodeTitle, current, playing }) => {
   const tr = useT();
-  const { item, open, play, onContextMenu } = useCard(raw);
-  const img = item.thumbUrl || item.backdropUrl;
+  const { item, open, play, onContextMenu, toggleFav } = useCard(raw);
+  const img = wideImage(item, preferBackdrop);
   const dur = item.runtimeSec ?? 0;
   const pos = item.positionSec ?? 0;
   const resuming = showTime && !item.played && dur > 0 && pos > 15;
   return (
     <div className="media-card anim-item group" data-current={current || undefined} style={{ '--i': Math.min(index, 12) } as React.CSSProperties} onContextMenu={onContextMenu}>
-      <div role="button" tabIndex={0} onClick={open} onKeyDown={(e) => e.key === 'Enter' && open()} className="media-frame relative aspect-video w-full overflow-hidden">
+      <div role="button" tabIndex={0} aria-label={tr('detail.viewDetailAria', { title: item.name })} onClick={open} onKeyDown={(e) => e.key === 'Enter' && open()} className="media-frame relative aspect-video w-full overflow-hidden">
         {img ? (
           <img src={img} alt="" draggable={false} loading="lazy" decoding="async" className="media-art h-full w-full object-cover" />
         ) : item.posterUrl ? (
           <div className="media-art relative h-full w-full overflow-hidden" style={{ background: '#111' }}>
             <img src={item.posterUrl} alt="" draggable={false} loading="lazy" decoding="async" className="absolute inset-0 h-full w-full scale-125 object-cover opacity-70" style={{ filter: 'blur(22px) saturate(1.2)' }} />
+            {preferBackdrop && <img src={item.posterUrl} alt="" draggable={false} loading="lazy" decoding="async" className="relative h-full w-full object-contain drop-shadow-[0_6px_18px_rgba(0,0,0,0.65)]" />}
           </div>
         ) : (
           <PosterArt media={msArt(item)} aspect="wide" className="media-art" />
@@ -135,6 +157,21 @@ export const MSThumbCard: React.FC<{ item: MSItem; index?: number; showTime?: bo
           </div>
         ) : (
           <Corner item={item} />
+        )}
+        {showFav && (
+          <button
+            type="button"
+            aria-label={item.favorite ? tr('detail.unfavorite') : tr('detail.favorite')}
+            data-tip={item.favorite ? tr('detail.unfavorite') : tr('detail.favorite')}
+            data-kubai-trigger
+            onClick={(e) => {
+              e.stopPropagation();
+              toggleFav();
+            }}
+            className={`fav-btn absolute top-2 left-2 flex h-8 w-8 items-center justify-center rounded-full ${item.favorite ? 'is-on' : ''}`}
+          >
+            <Icon name="heart" size={15} color={item.favorite ? '#ff4d6d' : '#fff'} />
+          </button>
         )}
         {play && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
@@ -150,7 +187,9 @@ export const MSThumbCard: React.FC<{ item: MSItem; index?: number; showTime?: bo
         <Progress item={item} inset="inset-x-3 bottom-2" />
       </div>
       <div className="mt-2.5 px-0.5">
-        <div className="t-base truncate font-medium">{episodeTitle ? `${item.index ? `${item.index}. ` : ''}${item.name}` : msTitle(item)}</div>
+        <div className="t-base truncate font-medium" title={item.name}>
+          {episodeTitle ? `${item.index ? `${item.index}. ` : ''}${item.name}` : msTitle(item)}
+        </div>
         <div className="t-xs t-num mt-0.5 truncate" style={{ color: 'var(--ink-3)' }}>
           {(episodeTitle ? item.episodeLabel : msSubtitle(item)) || ' '}
           {playing && <span className="ml-2 font-semibold" style={{ color: 'var(--ink-1)' }}>{tr('nowPlaying.playing')}</span>}

@@ -17,7 +17,7 @@ var resetScopes = map[string][]string{
 	"appearance": {"theme", "accent", "themePack", "themeAccentOff", "windowMaterial", "motion", "blurOff", "playerGlass"},
 	"general":    {"language", "homeStyle", "homeWrap", "sidebarMain", "sidebarHide", "welcomeRecentOff", "calendarHide", "hoverPreview", "closeToTray", "standaloneOnOpen", "windowFrameMode", "updateCheckOff", "updateCheckDays", "updateDownloadOff", "extAutoUpdateOff"},
 	"playback": {
-		"audioLangs", "subLangs", "autoLoadExternalSub", "subChoiceOff", "preferredAudioLang", "preferredSubLang",
+		"audioLangs", "subLangs", "autoLoadExternalSub", "subChoiceOff", "audioChoiceOff", "preferredAudioLang", "preferredSubLang",
 		"seekForwardSec", "seekBackSec", "holdSpeed", "seekShortSec", "seekLongSec", "keyframeSeek",
 		"skipAutoIntro", "skipAutoOutro", "skipNext",
 		"hwdecMode", "rememberProgress", "hideHdrSplash", "keepDolbyVision", "ticketPromptOff", "multiInstance", "playerCentered", "playerFilmSize", "clickPause", "endAction", "autoNext", "musicEnd", "musicShuffle", "musicRepeat", "musicStyle", "lyricsOff", "lyricsOnlineOff", "pictureDisplayOff", "scrubPreview", "showNetSpeed", "fullscreenHideChrome",

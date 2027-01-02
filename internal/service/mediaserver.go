@@ -3,6 +3,7 @@ package service
 import (
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo"
 
@@ -96,7 +97,21 @@ func (a *AppAPI) MSItem(serverID, id string) (vfs.MSItem, error) {
 	if err != nil {
 		return vfs.MSItem{}, err
 	}
-	return vfs.MediaServerItem(srv, a.gateway.BaseURL, id)
+	item, err := vfs.MediaServerItem(srv, a.gateway.BaseURL, id)
+	if err != nil {
+		return item, err
+	}
+	parts, err := vfs.EmbyMovieParts(srv, a.gateway.BaseURL, item)
+	if err != nil {
+		item.PartsUnavailable = true
+	} else if len(parts) > 1 {
+		st := a.store.Snapshot()
+		item.ResumePart = movieResume(parts, st.History, st.Settings.RememberProgress)
+		item.Parts = parts
+	} else {
+		wholeMovies.Store(serverID+"|"+id, time.Now())
+	}
+	return item, nil
 }
 
 // MSSeasons lists a series' seasons.

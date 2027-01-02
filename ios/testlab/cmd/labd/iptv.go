@@ -70,6 +70,15 @@ func serveIPTV(g *gate, lab string) error {
 		// One that is always off the air.
 		fmt.Fprintf(w, "#EXTINF:-1 tvg-id=\"off.lab\" group-title=\"综合\",停播频道\n%s/hls/off/index.m3u8\n", base)
 	})
+	// What a channel wants to be sent, before its #EXTINF.
+	mux.HandleFunc("/needs.m3u", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "audio/x-mpegurl; charset=utf-8")
+		fmt.Fprintf(w, "#EXTM3U\n#EXTVLCOPT:http-user-agent=LabPlayer/1.0\n#EXTVLCOPT:http-referrer=http://films.example/\n#EXTINF:-1,要请求头\n%s/hls/lab1/index.m3u8?need=1\n#EXTINF:-1,没有请求头\n%s/hls/lab1/index.m3u8?need=2\n", base, base)
+	})
+	// The films the .strm files of the lab point to (测试/STRM).
+	mux.HandleFunc("/film/{name}", func(w http.ResponseWriter, r *http.Request) {
+		http.ServeFile(w, r, filepath.Join(lab, "media", "测试", "格式", filepath.Base(r.PathValue("name"))))
+	})
 	mux.HandleFunc("/guide.xml", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/xml; charset=utf-8")
 		guide(w, time.Now())
@@ -176,7 +185,14 @@ func serveIPTV(g *gate, lab string) error {
 			first = false
 		}
 	})
-	return serveHTTP(g, mux)
+	// With ?need= only for a player that sends what the .strm or the playlist says.
+	return serveHTTP(g, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("need") != "" && (r.UserAgent() != "LabPlayer/1.0" || r.Referer() != "http://films.example/") {
+			http.Error(w, "not for this player", http.StatusForbidden)
+			return
+		}
+		mux.ServeHTTP(w, r)
+	}))
 }
 
 type flushWriter struct{ w http.ResponseWriter }

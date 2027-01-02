@@ -117,7 +117,8 @@ func tagShows(items []vfs.MediaItem) (episodes []int) {
 }
 
 // tagScan is tagShows for a scan's files. Episodes that were matched as films,
-// when their names said less to us, are matched again.
+// when their names said less to us, and specials that were matched as the first
+// season's are matched again.
 func (a *AppAPI) tagScan(items []vfs.MediaItem) {
 	eps := tagShows(items)
 	if len(eps) == 0 || !a.scrapeOn() || !a.store.Snapshot().Settings.ScrapeAuto {
@@ -127,8 +128,12 @@ func (a *AppAPI) tagScan(items []vfs.MediaItem) {
 	var jobs []scrape.Job
 	for _, i := range eps {
 		key := items[i].ServerID + "|" + items[i].Path
-		if m, ok := ms.store.Get(key); ok && wasFilm(m) {
-			jobs = append(jobs, scrape.Job{Key: key, Name: path.Base(strings.ReplaceAll(items[i].Path, "\\", "/")), Force: true})
+		if m, ok := ms.store.Get(key); ok && (wasFilm(m) || wasEpisodeOne(m, items[i].Path)) {
+			// Once is enough: folders are read again every few minutes.
+			if _, done := ms.reasked.LoadOrStore(key, true); done {
+				continue
+			}
+			jobs = append(jobs, scrape.Job{Key: key, Name: path.Base(strings.ReplaceAll(items[i].Path, "\\", "/")), Force: true, Keep: true})
 		}
 	}
 	if len(jobs) > 0 {
@@ -136,8 +141,22 @@ func (a *AppAPI) tagScan(items []vfs.MediaItem) {
 	}
 }
 
+// wasEpisodeOne: a special ("S00E02") matched by itself as the first season's
+// episode of that number, as versions up to 0.2.5 did.
+func wasEpisodeOne(m scrape.Meta, file string) bool {
+	if m.Kind != "tv" || m.Season != 1 || !ownGuess(m) {
+		return false
+	}
+	g := scrape.ParsePath(file)
+	return g.Kind == "tv" && g.Season == 0 && g.Episode > 0 && g.Episode == m.Episode
+}
+
 // wasFilm: a match made by itself, as a film. What the user chose, wrote or
-// has next to the file stays.
+// has next to the file stays (ownGuess).
 func wasFilm(m scrape.Meta) bool {
-	return m.Kind == "movie" && !m.Locked && !m.Custom && !m.Own && m.Source != "nfo" && m.Source != "local" && m.Source != "custom"
+	return m.Kind == "movie" && ownGuess(m)
+}
+
+func ownGuess(m scrape.Meta) bool {
+	return !m.Locked && !m.Custom && !m.Own && m.Source != "nfo" && m.Source != "local" && m.Source != "custom"
 }

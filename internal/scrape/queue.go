@@ -18,6 +18,7 @@ type Job struct {
 	Force   bool   `json:"force"`
 	UseName bool   `json:"-"` // The caller supplied a search title instead of a file name.
 	Reset   bool   `json:"-"` // Even what the user chose, as an NFO of ours has it, counts no more.
+	Keep    bool   `json:"-"` // Asked by the app, not the user: a match is replaced, never only taken away.
 }
 
 // Status is the queue's progress since it last went idle.
@@ -88,6 +89,7 @@ func (sc *Scraper) Add(jobs []Job) int {
 			if j.UseName {
 				p.Name, p.UseName = j.Name, true
 			}
+			p.Keep = p.Keep && (j.Keep || !j.Force)
 			if j.Force && !p.Force {
 				p.Force, p.since = true, now
 			}

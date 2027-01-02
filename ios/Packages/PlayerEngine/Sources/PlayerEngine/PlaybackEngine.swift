@@ -108,7 +108,9 @@ public protocol PlaybackEngine: AnyObject, Observable {
     /// `PlaybackFailure`, which is also in `state`, or a `CancellationError` when
     /// another `load` or `stop` came in between: that one is no failure.
     func load(_ request: PlaybackRequest) async throws
-    func stop()
+    /// `keepsDisplay`: another film follows at once, so a television stays in the mode
+    /// of this one and doesn't go dark twice. A plain stop has to come if none does.
+    func stop(keepsDisplay: Bool)
     /// Opens the same film again where it is, with its tracks, speed, delays and
     /// pause. Also after a failure.
     func reload() async throws
@@ -240,6 +242,8 @@ public protocol PlaybackEngine: AnyObject, Observable {
 }
 
 public extension PlaybackEngine {
+    func stop() { stop(keepsDisplay: false) }
+
     @discardableResult
     func seek(to position: Double) async -> Bool { await seek(to: position, mode: .exact) }
 

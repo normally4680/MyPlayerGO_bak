@@ -117,8 +117,8 @@ func TestMigrate13MergesEnhanceExtensions(t *testing.T) {
 		t.Fatalf("existing ext-enhance replaced: %+v", st.Extensions)
 	}
 	vr := st.Extensions[len(st.Extensions)-1]
-	if vr.ID != VrExtensionID || vr.Kind != "builtin" || !vr.Installed || vr.Enabled {
-		t.Fatalf("migrated VR extension should be built-in and disabled by default: %+v", vr)
+	if vr.ID != VrExtensionID || vr.Kind != "download" || vr.Installed {
+		t.Fatalf("VR 全景播放 joins as a download: %+v", vr)
 	}
 }
 

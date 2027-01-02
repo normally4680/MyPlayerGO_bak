@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<title>MyPlayerGO</title>
+<link rel="icon" href="data:,">
+<style>
+:root{--bg:#101113;--plate:#1c1d20;--plate2:#26272b;--ink:#f4f4f5;--ink2:#a2a4ab;--line:#ffffff14;--main:#f4f4f5;--on:#101113;--bad:#ff8a80;--ok:#7ddf9b}
+@media (prefers-color-scheme:light){:root{--bg:#f4f4f6;--plate:#fff;--plate2:#ececf0;--ink:#17181a;--ink2:#6b6d75;--line:#0000000f;--main:#17181a;--on:#fff;--bad:#c62828;--ok:#1e8e4a}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 -apple-system,BlinkMacSystemFont,"PingFang SC","Segoe UI",Roboto,"Noto Sans CJK SC",sans-serif;-webkit-text-size-adjust:100%}
+main{max-width:520px;margin:0 auto;padding:max(20px,env(safe-area-inset-top)) 20px calc(40px + env(safe-area-inset-bottom))}
+header{display:flex;align-items:center;gap:12px;min-height:44px;margin-bottom:18px}
+header h1{font-size:24px;line-height:1.25;margin:0;flex:1;font-weight:700;overflow-wrap:anywhere}
+.back{width:40px;height:40px;border-radius:50%;background:var(--plate);display:grid;place-items:center;padding:0;flex:none}
+button,input,textarea{font:inherit;color:inherit}
+button{border:0;cursor:pointer;background:none}
+button:disabled{opacity:.45}
+[hidden]{display:none!important}
+.rows{background:var(--plate);border-radius:18px;overflow:hidden;margin:0 0 22px}
+.row{display:flex;align-items:center;gap:14px;width:100%;min-height:58px;padding:12px 16px;text-align:left;background:none;border-top:1px solid var(--line)}
+.row:first-child{border-top:0}
+.row>span{flex:1;min-width:0;overflow-wrap:anywhere}
+.row small{display:block;color:var(--ink2);font-size:14px}
+.row i{color:var(--ink2);font-style:normal;flex:none}
+button.row:active{background:var(--plate2)}
+.kinds{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:0 0 22px}
+.kinds button{background:var(--plate);border-radius:16px;min-height:62px;padding:10px 6px;font-weight:600;font-size:16px}
+.kinds button:active{background:var(--plate2)}
+h2{font-size:14px;font-weight:600;color:var(--ink2);margin:0 4px 8px}
+label{display:block;padding:10px 16px;border-top:1px solid var(--line)}
+label:first-child{border-top:0}
+label b{display:block;font-weight:500;font-size:14px;color:var(--ink2)}
+input[type=text],input[type=password],textarea{width:100%;border:0;outline:0;background:none;padding:4px 0;font-size:17px;border-radius:0;-webkit-appearance:none;appearance:none}
+textarea{min-height:84px;resize:vertical;font-size:14px}
+input::placeholder,textarea::placeholder{color:var(--ink2);opacity:.6}
+label:focus-within b{color:var(--ink)}
+label.sw{display:flex;align-items:center;min-height:54px}
+label.sw b{flex:1;font-size:17px;color:var(--ink)}
+.sw input{appearance:none;-webkit-appearance:none;width:52px;height:32px;border-radius:16px;background:var(--plate2);position:relative;margin:0;transition:background .2s;flex:none}
+.sw input::after{content:"";position:absolute;left:3px;top:3px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0005;transition:transform .2s}
+.sw input:checked{background:#34a853}.sw input:checked::after{transform:translateX(20px)}
+.sw input:focus-visible,button:focus-visible{outline:2px solid var(--ink2);outline-offset:2px}
+.go{width:100%;min-height:54px;border-radius:27px;background:var(--main);color:var(--on);font-weight:650;padding:10px 20px;display:flex;align-items:center;justify-content:center;gap:10px;margin:0 0 12px}
+.go.two{background:var(--plate);color:var(--ink)}
+.note{color:var(--ink2);font-size:14px;margin:0 4px 20px;overflow-wrap:anywhere}
+.bad{color:var(--bad);background:var(--plate);border-radius:16px;padding:12px 16px;margin:0 0 16px;overflow-wrap:anywhere}
+.bad small{display:block;color:var(--ink2);margin-top:4px}
+.done{text-align:center;padding:40px 0 30px}
+.done svg{width:72px;height:72px;color:var(--ok)}
+.done h1{font-size:24px;margin:14px 0 4px}
+.spin{width:20px;height:20px;border-radius:50%;border:2.5px solid currentColor;border-right-color:transparent;animation:s .8s linear infinite;flex:none}
+.wait{display:grid;place-items:center;min-height:50vh;color:var(--ink2)}
+@keyframes s{to{transform:rotate(1turn)}}
+@media (prefers-reduced-motion:reduce){.spin{animation-duration:3s}.sw input,.sw input::after{transition:none}}
+</style>
+</head>
+<body>
+<main id="m"><div class="wait"><div class="spin"></div></div></main>
+<script src="nacl.js"></script>
+<script>
+'use strict';
+const T = {
+'zh-CN':{t:'设置 {n}',add:'添加服务器',acc:'登录账号',app:'用 MyPlayerGO App 打开',has:'电视上已有',media:'媒体服务器',files:'文件服务器',addr:'地址',addrP:'192.168.1.10',port:'端口',auto:'默认',share:'共享文件夹',path:'路径',opt:'可不填',user:'用户名',pass:'密码',passK:'密码或 API 密钥',key:'私钥',name:'显示名称',https:'使用 HTTPS',ftps:'使用 FTPS',tls:'忽略证书错误',go:'连接并添加',busy:'正在连接…',ok:'已添加到电视',again:'再加一个',end:'完成',pick:'选择共享文件夹',all:'全部共享文件夹',where:'选择服务器',newS:'连接另一台服务器',inF:'这个文件夹里的账号',fold:'文件夹',noAcc:'这里没有账号',apass:'账户密码',login:'登录',ask:'电视上已有记录',merge:'合并到一起',anew:'添加为另一个账户',in:'已登录 {n}',gone:'二维码已关闭',lost:'连不上电视',retry:'重试',now:'当前账户：{n}',need:'请填写地址'},
+'zh-TW':{t:'設定 {n}',add:'新增伺服器',acc:'登入帳號',app:'用 MyPlayerGO App 開啟',has:'電視上已有',media:'媒體伺服器',files:'檔案伺服器',addr:'位址',addrP:'192.168.1.10',port:'連接埠',auto:'預設',share:'共享資料夾',path:'路徑',opt:'可不填',user:'使用者名稱',pass:'密碼',passK:'密碼或 API 金鑰',key:'私密金鑰',name:'顯示名稱',https:'使用 HTTPS',ftps:'使用 FTPS',tls:'忽略憑證錯誤',go:'連線並新增',busy:'正在連線…',ok:'已新增到電視',again:'再加一個',end:'完成',pick:'選擇共享資料夾',all:'全部共享資料夾',where:'選擇伺服器',newS:'連線另一台伺服器',inF:'這個資料夾裡的帳號',fold:'資料夾',noAcc:'這裡沒有帳號',apass:'帳號密碼',login:'登入',ask:'電視上已有記錄',merge:'合併到一起',anew:'新增為另一個帳號',in:'已登入 {n}',gone:'QR Code 已關閉',lost:'連不上電視',retry:'重試',now:'目前帳號：{n}',need:'請填寫位址'},
+'en-US':{t:'Set Up {n}',add:'Add a Server',acc:'Sign In to Your Account',app:'Open in the MyPlayerGO App',has:'On the TV already',media:'Media servers',files:'File servers',addr:'Address',addrP:'192.168.1.10',port:'Port',auto:'Default',share:'Shared folder',path:'Path',opt:'Optional',user:'User name',pass:'Password',passK:'Password or API key',key:'Private key',name:'Display name',https:'Use HTTPS',ftps:'Use FTPS',tls:'Ignore certificate errors',go:'Connect and Add',busy:'Connecting…',ok:'Added to the TV',again:'Add Another',end:'Done',pick:'Choose a shared folder',all:'All shared folders',where:'Choose a server',newS:'Connect another server',inF:'Accounts in this folder',fold:'Folders',noAcc:'No accounts here',apass:'Account password',login:'Sign In',ask:'This TV has its own history',merge:'Merge them',anew:'Add as another account',in:'Signed in as {n}',gone:'This code has closed',lost:"Can't reach the TV",retry:'Try Again',now:'Current account: {n}',need:'Enter the address'}};
+const M = document.getElementById('m');
+let L = T['zh-CN'], tv = null, key = null;
+const say = (k, n) => L[k].replace('{n}', n || '');
+// ---- what is said is sealed with the key behind the #
+function bytes(s) { s = s.replace(/-/g, '+').replace(/_/g, '/'); const b = atob(s), o = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) o[i] = b.charCodeAt(i); return o; }
+class Gone extends Error {}
+class Lost extends Error {}
+async function ask(op, input) {
+  const id = Array.from(nacl.randomBytes(16), b => b.toString(16).padStart(2, '0')).join('');
+  const n = nacl.randomBytes(24), box = nacl.secretbox(new TextEncoder().encode(JSON.stringify({ id, op, in: input || {} })), n, key);
+  const out = new Uint8Array(24 + box.length); out.set(n); out.set(box, 24);
+  let r, b;
+  try { r = await fetch('api', { method: 'POST', body: out }); b = new Uint8Array(await r.arrayBuffer()); } catch (e) { throw new Lost(); }
+  if (r.status === 410 || r.status === 403) throw new Gone();
+  const raw = r.ok && nacl.secretbox.open(b.slice(24), b.slice(0, 24), key);
+  if (!raw) throw new Lost();
+  const a = JSON.parse(new TextDecoder().decode(raw));
+  // One with an op is our own question, sent back by somebody.
+  if (a.id !== id || a.op) throw new Lost();
+  if (a.error) throw new Error(a.error);
+  return a.out;
+}
+// ---- a little of the DOM: text is never read as HTML
+function h(tag, props, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) { if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k in e && k !== 'list') e[k] = v; else e.setAttribute(k, v); }
+  for (const c of kids.flat()) if (c != null && c !== false) e.append(c);
+  return e;
+}
+const stack = [];
+function show(title, back, ...kids) {
+  const head = h('header', {}, back && h('button', { className: 'back', ariaLabel: '←', onclick: back }, '‹'), h('h1', {}, title));
+  M.replaceChildren(head, ...kids.flat().filter(Boolean)); scrollTo(0, 0);
+}
+const row = (a, b, go, end) => h(go ? 'button' : 'div', { className: 'row', ...(go ? { type: 'button', onclick: go } : {}) }, h('span', {}, a, b && h('small', {}, b)), end !== undefined ? h('i', {}, end) : go && h('i', {}, '›'));
+const rows = (...r) => h('div', { className: 'rows' }, ...r);
+function wait() { M.replaceChildren(h('div', { className: 'wait' }, h('div', { className: 'spin' }))); }
+function trouble(e, retry) {
+  const gone = e instanceof Gone, lost = e instanceof Lost;
+  show(gone ? L.gone : lost ? L.lost : 'MyPlayerGO', null, !gone && !lost && h('p', { className: 'note' }, e.message), !gone && h('button', { className: 'go', onclick: retry || start }, L.retry));
+}
+function bad(m, d) { return h('div', { className: 'bad', role: 'alert' }, m, d && d !== m && h('small', {}, d)); }
+function check() { const s = h('div'); s.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m7.5 12.5 3 3 6-6.5"/></svg>'; return s.firstChild; }
+
+// ---- pages
+const SELF = new URLSearchParams(location.search);
+function home() {
+  const link = appLink();
+  show(say('t', tv.name || 'Apple TV'), null,
+    link && rows(h('a', { className: 'row', href: link, style: 'color:inherit;text-decoration:none' }, h('span', {}, L.app), h('i', {}, '›'))),
+    rows(row(L.add, '', () => kinds(home)), row(L.acc, tv.account ? say('now', tv.account) : '', () => where())),
+    tv.servers.length > 0 && [h('h2', {}, L.has), rows(tv.servers.map(s => row(s.name, s.protocol)))]);
+}
+// The app has to know this link first; until then the page alone is offered.
+function appLink() { return /*APP*/false && /iPhone|iPad/.test(navigator.userAgent) ? 'myplayergo://tv?' + new URLSearchParams({ to: location.host, key: location.hash.slice(1), name: tv.name }) : ''; }
+
+const MEDIA = ['Jellyfin', 'Emby', '飞牛影视'], FILES = ['SMB', 'WebDAV', 'NFS', 'SFTP', 'FTP'];
+function kinds(back, filesOnly, then) {
+  const grid = l => h('div', { className: 'kinds' }, l.map(k => h('button', { type: 'button', onclick: () => form(k, () => kinds(back, filesOnly, then), then) }, k)));
+  show(L.add, back, !filesOnly && [h('h2', {}, L.media), grid(MEDIA)], h('h2', {}, L.files), grid(FILES));
+}
+const HTTP = ['Jellyfin', 'Emby', '飞牛影视', 'WebDAV'];
+function form(kind, back, then, was) {
+  const f = {}, media = MEDIA.includes(kind);
+  const field = (k, t, o = {}) => h('label', {}, h('b', {}, t), f[k] = h(o.area ? 'textarea' : 'input', { type: o.secret ? 'password' : 'text', value: was ? was[k] || '' : '', placeholder: o.p || '', autocapitalize: 'off', autocomplete: 'off', autocorrect: 'off', spellcheck: false, inputMode: o.mode || 'text', ...(o.area ? {} : { enterKeyHint: 'next' }) }));
+  const sw = (k, t, on) => h('label', { className: 'sw' }, h('b', {}, t), f[k] = h('input', { type: 'checkbox', checked: was ? !!was[k] : !!on }));
+  const err = h('div'), go = h('button', { className: 'go', type: 'submit' }, L.go);
+  const body = h('form', { onsubmit: e => { e.preventDefault(); send(false); } },
+    err,
+    h('div', { className: 'rows' },
+      field('host', L.addr, { p: L.addrP, mode: 'url' }),
+      field('port', L.port, { p: L.auto, mode: 'numeric' }),
+      HTTP.includes(kind) && [sw('https', L.https), sw('tls', L.tls)], kind === 'FTP' && sw('https', L.ftps),
+      !media && field('path', kind === 'SMB' ? L.share : L.path, { p: kind === 'NFS' ? '/volume1/media' : L.opt }),
+      media && kind !== '飞牛影视' && field('path', L.path, { p: L.opt })),
+    kind !== 'NFS' && h('div', { className: 'rows' }, field('user', L.user, { p: kind === '飞牛影视' ? '' : L.opt }), field('pass', media && kind !== '飞牛影视' ? L.passK : L.pass, { secret: true, p: kind === '飞牛影视' ? '' : L.opt }),
+      kind === 'SFTP' && field('key', L.key, { area: true, p: L.opt })),
+    h('div', { className: 'rows' }, field('name', L.name, { p: L.opt })),
+    go);
+  const v = k => f[k] ? f[k].value.trim() : '';
+  async function send(chosen, path) {
+    if (!v('host')) { err.replaceChildren(bad(L.need)); f.host.focus(); return; }
+    const on = f.https && f.https.checked;
+    const server = { protocol: kind, host: v('host'), port: parseInt(v('port')) || 0, path: path !== undefined ? path : v('path'), scheme: HTTP.includes(kind) ? on ? 'https' : 'http' : kind === 'FTP' && on ? 'ftps' : '', username: v('user'), password: f.pass ? f.pass.value : '', privateKey: v('key'), skipTlsVerify: !!(f.tls && f.tls.checked), name: v('name') };
+    err.replaceChildren(); go.disabled = true; go.replaceChildren(h('div', { className: 'spin' }), L.busy);
+    document.activeElement && document.activeElement.blur();
+    try {
+      const r = await ask('add', { server, chosen });
+      if (r.ok) { tv = await ask('hello'); return then ? then(r.id) : added(r.name); }
+      if (r.shares) return shares(r.shares, p => { show(kind, back, body); send(true, p); }, () => show(kind, back, body));
+      err.replaceChildren(bad(r.message, r.detail)); scrollTo(0, 0);
+    } catch (e) { if (e instanceof Gone) return trouble(e); err.replaceChildren(bad(e instanceof Lost ? L.lost : e.message)); scrollTo(0, 0); }
+    finally { go.disabled = false; go.replaceChildren(L.go); }
+  }
+  show(kind, back, body);
+  if (!was) f.host.focus();
+}
+function shares(l, pick, back) { show(L.pick, back, rows(l.map(s => row(s, '', () => pick('/' + s)))), h('button', { className: 'go two', onclick: () => pick('') }, L.all)); }
+function added(name) { M.replaceChildren(h('div', { className: 'done', role: 'status' }, check(), h('h1', {}, L.ok), h('p', { className: 'note' }, name)), h('button', { className: 'go', onclick: () => kinds(home) }, L.again), h('button', { className: 'go two', onclick: home }, L.end)); scrollTo(0, 0); }
+
+function where() {
+  const l = tv.servers.filter(s => s.canHold), other = () => kinds(where, true, id => look(id, '/', where, true));
+  if (!l.length) return show(L.where, home, rows(row(L.newS, '', other)));
+  show(L.where, home, rows(l.map(s => row(s.name, s.protocol, () => look(s.id, '/', where, true)))), rows(row(L.newS, '', other)));
+}
+async function look(id, path, back, first) {
+  wait();
+  let d;
+  try { d = await ask('look', { id, path }); } catch (e) { if (e instanceof Gone || e instanceof Lost) return trouble(e, () => look(id, path, back, first)); return show(L.acc, back, bad(e.message), h('button', { className: 'go', onclick: () => look(id, path, back, first) }, L.retry)); }
+  const usual = d.folders.find(f => f.name.toLowerCase() === 'myplayergo');
+  // The folder an account usually lies in is opened at once.
+  if (first && usual && !d.accounts.length) return look(id, usual.path, () => look(id, path, back, false), false);
+  const here = () => look(id, path, back, false);
+  show(path === '/' ? L.acc : path.split('/').pop(), back,
+    d.accounts.length ? [h('h2', {}, L.inF), rows(d.accounts.map(a => row(a.name || a.username, a.username, () => sign(id, path, a, here))))] : !d.shares && h('p', { className: 'note' }, L.noAcc),
+    d.folders.length > 0 && [h('h2', {}, L.fold), rows(d.folders.map(f => row(f.name, '', () => look(id, f.path, here, false))))]);
+}
+function sign(id, path, a, back) {
+  const err = h('div'), pass = h('input', { type: 'password', autocomplete: 'off', enterKeyHint: 'go' }), go = h('button', { className: 'go', type: 'submit' }, L.login);
+  async function run(mode) {
+    err.replaceChildren(); go.disabled = true; go.replaceChildren(h('div', { className: 'spin' }), L.login);
+    try {
+      const r = await ask('signin', { id, path, account: a.id, password: pass.value, mode });
+      if (r.ask) return choose(run, () => show(a.name || a.username, back, body));
+      tv = await ask('hello');
+      M.replaceChildren(h('div', { className: 'done', role: 'status' }, check(), h('h1', {}, say('in', r.name))), h('button', { className: 'go', onclick: home }, L.end)); scrollTo(0, 0);
+    } catch (e) { if (e instanceof Gone) return trouble(e); show(a.name || a.username, back, body); err.replaceChildren(bad(e instanceof Lost ? L.lost : e.message)); if (!(e instanceof Lost)) { pass.value = ''; pass.focus(); } }
+    finally { go.disabled = false; go.replaceChildren(L.login); }
+  }
+  const body = h('form', { onsubmit: e => { e.preventDefault(); run(''); } }, err, a.hasPassword && h('div', { className: 'rows' }, h('label', {}, h('b', {}, L.apass), pass)), go);
+  show(a.name || a.username, back, body);
+  if (a.hasPassword) pass.focus();
+}
+function choose(run, back) { show(L.ask, back, rows(row(L.merge, '', () => { wait(); run('merge'); }), row(L.anew, '', () => { wait(); run('new'); }))); }
+
+async function start() {
+  const guess = (navigator.language || 'zh').toLowerCase();
+  L = T[guess.startsWith('zh') ? /tw|hk|hant/.test(guess) ? 'zh-TW' : 'zh-CN' : 'en-US'];
+  wait();
+  try { key = bytes(location.hash.slice(1)); if (key.length !== 32) throw new Gone(); tv = await ask('hello'); } catch (e) { return trouble(e instanceof Gone || e instanceof Lost ? e : new Gone()); }
+  L = T[tv.lang] || L; document.documentElement.lang = tv.lang || 'zh-CN'; document.title = say('t', tv.name || 'Apple TV');
+  home();
+}
+addEventListener('hashchange', start);
+start();
+</script>
+</body>
+</html>

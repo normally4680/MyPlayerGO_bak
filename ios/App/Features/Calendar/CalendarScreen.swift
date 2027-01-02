@@ -4,7 +4,6 @@ import SwiftUI
 struct CalendarScreen: View {
     @State private var day = CalendarWeek.weekday(.now)
     @State private var days = CalendarWeek.days()
-    @State private var now = Date.now
     @AppStorage("calendar.mine") private var wantsMine = false
     @Environment(AppModel.self) private var model
     private let week = CalendarStore.shared, preferences = Preferences.shared
@@ -25,12 +24,7 @@ struct CalendarScreen: View {
                         if week.at == 0, week.items.isEmpty { GridSkeleton() } else {
                             DayPicks(items: CalendarWeek.picks(list))
                             if list.isEmpty { EmptyState(.calendar, L(isMine ? "calendar.emptyMine" : "calendar.empty")).padding(.top, 90) }
-                            ForEach(CalendarWeek.parts(list, isToday: today?.isToday == true, byTime: byTime, now: now)) { p in
-                                VStack(alignment: .leading, spacing: 12) {
-                                    if !byTime { SectionTitle(p.id == "day" ? today?.long ?? "" : L("calendar." + p.id)).padding(.horizontal, Space.margin(.compact)) }
-                                    PosterGrid(.poster, items: p.items) { AiringCard(item: $0) }
-                                }
-                            }
+                            DayParts(items: list, day: today, byTime: byTime)
                         }
                     }
                     .padding(.top, 14).padding(.bottom, 28)
@@ -68,13 +62,41 @@ struct CalendarScreen: View {
             }
         }
         .task { await week.load() }
-        // What has aired moves over by itself, and after midnight it is another day.
+        // After midnight it is another day. Nothing else is drawn anew here: a
+        // choice made in that moment would keep its old tick in the open menu.
         .task {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(30))
-                let old = days
-                withMotion(.layout) { now = .now; days = CalendarWeek.days() }
-                if days != old, let was = old.first(where: \.isToday), was.id == day { day = CalendarWeek.weekday(.now) }
+                let old = days, new = CalendarWeek.days()
+                guard new != old else { continue }
+                withMotion(.layout) { days = new }
+                if let was = old.first(where: \.isToday), was.id == day { day = CalendarWeek.weekday(.now) }
+            }
+        }
+    }
+}
+
+/// A day's shows in their parts. What has aired moves over by itself.
+private struct DayParts: View {
+    let items: [API.CalendarItem]
+    let day: CalendarWeek.Day?
+    let byTime: Bool
+    @State private var now = Date.now
+
+    var body: some View {
+        // The task needs something to hang on, also on a day without shows.
+        VStack(alignment: .leading, spacing: 26) {
+            ForEach(CalendarWeek.parts(items, isToday: day?.isToday == true, byTime: byTime, now: now)) { p in
+                VStack(alignment: .leading, spacing: 12) {
+                    if !byTime { SectionTitle(p.id == "day" ? day?.long ?? "" : L("calendar." + p.id)).padding(.horizontal, Space.margin(.compact)) }
+                    PosterGrid(.poster, items: p.items) { AiringCard(item: $0) }
+                }
+            }
+        }
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(30))
+                withMotion(.layout) { now = .now }
             }
         }
     }

@@ -370,6 +370,46 @@ func TestAutoMissingEpisodeKeepsShow(t *testing.T) {
 	}
 }
 
+// "S00E01" is the special, not the first episode, with its own text and still;
+// one the source doesn't have keeps the show and its number.
+func TestAutoSpecial(t *testing.T) {
+	f := newFake(t, keyV3)
+	f.objects["/tv/100088/season/0/episode/3"] = map[string]any{"name": "幕后", "overview": "特别篇", "still_path": "/special.jpg"}
+	sc := newTestScraper(f, t.TempDir(), keyV3)
+	for name, title := range map[string]string{"The.Last.of.Us.S00E03.mkv": "幕后", "The.Last.of.Us.S00E04.mkv": ""} {
+		m, err := sc.Auto(context.Background(), name, name)
+		if err != nil || m.ID != 100088 || m.Season != 0 || m.Episode == 0 || m.EpisodeTitle != title || (m.Still != "") != (title != "") {
+			t.Errorf("%s: %v %+v", name, err, m)
+		}
+	}
+}
+
+// A match the app itself asks for again stays when nothing better is found;
+// one the user has scraped again goes.
+func TestAutoKeeps(t *testing.T) {
+	f := newFake(t, keyV3)
+	sc := newTestScraper(f, t.TempDir(), keyV3)
+	dropped := 0
+	sc.OnDrop = func(string) { dropped++ }
+	const name = "La.La.Land.2016.mkv"
+	if _, err := sc.Auto(context.Background(), "k", name); err != nil {
+		t.Fatal(err)
+	}
+	clear(f.search)
+	if _, err := sc.auto(context.Background(), Job{Key: "k", Name: name, Force: true, Keep: true}); !errors.Is(err, ErrNoMatch) {
+		t.Fatal(err)
+	}
+	if m, ok := sc.store.Get("k"); !ok || m.ID != 313369 || dropped != 0 {
+		t.Fatalf("lost: %v %+v, dropped %d", ok, m, dropped)
+	}
+	if _, err := sc.auto(context.Background(), Job{Key: "k", Name: name, Force: true}); !errors.Is(err, ErrNoMatch) {
+		t.Fatal(err)
+	}
+	if _, ok := sc.store.Get("k"); ok || dropped != 1 {
+		t.Fatalf("still there, dropped %d", dropped)
+	}
+}
+
 func TestApplyLocked(t *testing.T) {
 	f := newFake(t, keyV3)
 	dir := t.TempDir()

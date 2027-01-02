@@ -34,9 +34,15 @@ func vrPrefsState(snap store.State) VrPrefsState {
 	}
 }
 
-// vrExtEnabled reports whether the built-in VR extension switch is on.
+// vrExtEnabled reports whether VR 全景播放 is installed, fits this
+// build and is switched on.
 func vrExtEnabled(st store.State) bool {
-	return extOn(st.Extensions, store.VrExtensionID)
+	for _, e := range st.Extensions {
+		if e.ID == store.VrExtensionID {
+			return e.Installed && e.Enabled && !e.Outdated
+		}
+	}
+	return false
 }
 
 // vrMemoryKey returns the stable key for per-file VR mode memory.
@@ -81,6 +87,9 @@ func (a *AppAPI) detectVrForFile(req mpv.PlayRequest, w, h int) (mode *mpv.VrMod
 			// A VR film the user watches flat keeps its button and keys.
 			m.Detected = saved.Enabled || found.Enabled
 			m.Source = "memory"
+			if m.Last = (mpv.VrShape{Geometry: saved.LastGeometry, Stereo: saved.LastStereo, Eye: saved.LastEye}); m.Last.Geometry == "" {
+				m.Last = found.Shape()
+			}
 			norm := m.Normalized(defaultFov)
 			return &norm, true
 		}
@@ -126,6 +135,9 @@ func (a *AppAPI) MpvSetVrMode(mode mpv.VrMode, remember bool) error {
 				Stereo:     cur.Stereo,
 				Eye:        cur.Eye,
 				FisheyeFov: cur.FisheyeFov,
+			}
+			if !cur.Enabled {
+				saved.LastGeometry, saved.LastStereo, saved.LastEye = cur.Last.Geometry, cur.Last.Stereo, cur.Last.Eye
 			}
 			return a.store.Update(func(st *store.State) {
 				st.SetVrMemory(key, &saved)

@@ -1,13 +1,18 @@
 #!/bin/bash
 # Builds an unsigned IPA for iPhone and iPad: ios/build/MyPlayerGO-<version>-ios-arm64-unsigned.ipa,
-# and checks what is in it. For sideloading tools that sign it themselves.
-# usage: build-ipa.sh   (MPG_DUAL_LAYER=1 for the experimental FEL build)
+# or for Apple TV (…-tvos-…), and checks what is in it. For sideloading tools that sign it themselves.
+# usage: build-ipa.sh [tv]   (MPG_DUAL_LAYER=1 for the experimental FEL build; MPG_VERSION=x.y.z
+# and MPG_BUILD_NUMBER=n in place of the project's)
 set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 dd=${MPG_BUILD_DIR:-$here/build/xcode/device}
-os=iOS sdk=iphoneos scheme=MyPlayerGO
+case "${1:-}" in
+  "") os=iOS sdk=iphoneos scheme=MyPlayerGO ;;
+  tv) os=tvOS sdk=appletvos scheme=MyPlayerGOTV; dd=$dd-tv ;;
+  *) echo "usage: build-ipa.sh [tv]"; exit 2 ;;
+esac
 platform=$(echo $os | tr a-z A-Z)
-version=$(sed -n 's/.*MARKETING_VERSION = \([0-9.]*\);.*/\1/p' "$here/MyPlayerGO.xcodeproj/project.pbxproj" | head -1)
+version=${MPG_VERSION:-$(sed -n 's/.*MARKETING_VERSION = \([0-9.]*\);.*/\1/p' "$here/MyPlayerGO.xcodeproj/project.pbxproj" | head -1)}
 name=MyPlayerGO-$version-$(echo $os | tr A-Z a-z)-arm64-unsigned
 [ "${MPG_DUAL_LAYER:-}" = 1 ] && name=$name-dual-layer
 "$here/scripts/build-libass.sh"
@@ -15,11 +20,13 @@ mkdir -p "$dd" "$here/build"
 xcodebuild -project "$here/MyPlayerGO.xcodeproj" -scheme $scheme -configuration Release \
   -destination "generic/platform=$os" -derivedDataPath "$dd" -clonedSourcePackagesDirPath "$dd/spm" \
   -skipPackagePluginValidation COMPILER_INDEX_STORE_ENABLE=NO CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= \
+  MARKETING_VERSION="$version" ${MPG_BUILD_NUMBER:+CURRENT_PROJECT_VERSION="$MPG_BUILD_NUMBER"} \
   build > "$dd/build.log" 2>&1 || { grep -E "error:|\*\* " "$dd/build.log" | sort -u | cut -c1-300 | head -30; exit 1; }
 app=$dd/Build/Products/Release-$sdk/$scheme.app
 
 fail() { echo "NOT OK: $1"; exit 1; }
 plist() { /usr/libexec/PlistBuddy -c "Print :$1" "$app/Info.plist"; }
+[ "$(plist CFBundleShortVersionString)" = "$version" ] || fail "it says version $(plist CFBundleShortVersionString)"
 [ "$(xcrun lipo -archs "$app/$scheme")" = arm64 ] || fail "the app isn't arm64"
 xcrun vtool -show-build "$app/$scheme" | grep -q "platform $platform$" || fail "the app isn't built for $os"
 for f in "$app"/Frameworks/*.framework; do

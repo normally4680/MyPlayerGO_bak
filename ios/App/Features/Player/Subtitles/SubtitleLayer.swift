@@ -19,7 +19,8 @@ struct SubtitleLayer: View {
             primary: e.selectedSubtitleTrack, secondary: e.selectedSecondarySubtitleTrack,
             header: e.subtitles.assHeader, secondHeader: e.secondarySubtitles.assHeader, fonts: e.attachedFonts.count,
             isHidden: e.pictureInPicture.isActive,
-            ceiling: ui.showsControls && !ui.isAdjusting && metrics.pose == .flat ? ui.controlsTop : .infinity, sample: ui.isAdjusting ? L("pl.sample") : nil)
+            ceiling: ui.showsControls && !ui.isAdjusting && metrics.pose == .flat ? ui.controlsTop : .infinity, sample: ui.isAdjusting ? L("pl.sample") : nil,
+            light: model.subtitleStyle.light(overHDR: e.details?.video.map { $0.dynamicRange != .sdr } ?? false))
         Surface(ui: ui, input: input).allowsHitTesting(false).accessibilityHidden(true)
     }
 

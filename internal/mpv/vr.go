@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"path/filepath"
 	"sync"
 	"time"
 
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/i18n"
+	"github.com/WhiteBr1ck/MyPlayerGO/internal/shaders"
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/vfs"
 )
 
@@ -38,6 +40,22 @@ type VrMode struct {
 	Sampling   string  `json:"sampling"`           // "linear", "mitchell", "lanczos"
 	Detected   bool    `json:"detected,omitempty"` // true when the file was recognised as VR
 	Source     string  `json:"source,omitempty"`   // "memory", "filename", "shape", "user", ""
+	Last       VrShape `json:"last"`               // what the film was last shown as, also while flat
+}
+
+// VrShape is how a film's picture is packed, and the eye shown of it.
+type VrShape struct {
+	Geometry string `json:"geometry"` // "" unknown
+	Stereo   string `json:"stereo"`
+	Eye      string `json:"eye"`
+}
+
+// Shape is the mode's own, or while flat the one it had.
+func (m VrMode) Shape() VrShape {
+	if m.Enabled {
+		return VrShape{m.Geometry, m.Stereo, m.Eye}
+	}
+	return m.Last
 }
 
 // VrCamera is the live camera orientation pushed from the player page.
@@ -260,6 +278,26 @@ func vrShaderOpts(m VrMode, cam VrCamera) map[string]string {
 	}
 }
 
+/* ---------- The extension ---------- */
+
+// VrDir is where the VR 全景播放 extension keeps its shader.
+func VrDir(dataDir string) string { return filepath.Join(dataDir, "extensions", "vr-player") }
+
+// VrExtState says what dir holds, as HDRAnalysisState does.
+func VrExtState(dir string) string {
+	return stampedState(dir, shaders.VrFile, shaders.VrStamp, shaders.VrABI)
+}
+
+// vrShader is the projection's shader mpv may load, "" when the extension is
+// missing or doesn't fit this build.
+func (c *Controller) vrShader() string {
+	dir := VrDir(c.dataDir())
+	if VrExtState(dir) != "ok" {
+		return ""
+	}
+	return filepath.Join(dir, shaders.VrFile)
+}
+
 /* ---------- Controller state & methods ---------- */
 
 // vrState holds all per-controller VR projection state; mu serializes VR mode,
@@ -407,6 +445,12 @@ func (c *Controller) setVrMode(mode VrMode, detectedAt *uint64) error {
 	// Once VR, a film stays one for its button and keys, also while it
 	// shows flat.
 	norm.Detected = norm.Detected || norm.Enabled || c.vr.mode.Detected
+	// Switched off it keeps its shape, for when it is switched on again.
+	if was := c.vr.mode.Shape(); !norm.Enabled && was.Geometry != "" {
+		norm.Last = was
+	} else {
+		norm.Last = norm.Shape()
+	}
 	// Keep the user's current viewing angles when adjusting FOV/roll/eye/sampling;
 	// recenter when entering VR or changing the underlying projection layout.
 	if !wasOn || !norm.Enabled || norm.Geometry != prevGeom || norm.Stereo != prevStereo {
@@ -423,7 +467,6 @@ func (c *Controller) setVrMode(mode VrMode, detectedAt *uint64) error {
 	cam := c.vr.cam
 	aspect := c.aspectMode
 	connected := c.cmdc != nil
-	hasShader := c.shaderPaths.VrProjection != ""
 	c.dirty = true
 	c.mu.Unlock()
 
@@ -432,8 +475,10 @@ func (c *Controller) setVrMode(mode VrMode, detectedAt *uint64) error {
 	}
 	var err error
 	if norm.Enabled {
-		if !hasShader {
-			err = errors.New("vr-projection.glsl unavailable")
+		if c.vrShader() == "" {
+			err = errors.New(shaders.VrFile + " unavailable")
+		} else if !wasOn && !c.vrDraws() {
+			err = errors.New(i18n.T("mpv.err.vrRenderer"))
 		} else {
 			timeout := 2 * time.Second
 			if !wasOn {
@@ -450,7 +495,7 @@ func (c *Controller) setVrMode(mode VrMode, detectedAt *uint64) error {
 			// A partial activation must not leave a stretched 2D picture.
 			c.mu.Lock()
 			c.vr.mode = DefaultVrMode(defaultFov)
-			c.vr.mode.Detected = norm.Detected
+			c.vr.mode.Detected, c.vr.mode.Last = norm.Detected, norm.Last
 			c.recenterVrLocked(defaultFov)
 			c.dirty = true
 			c.mu.Unlock()
@@ -463,6 +508,24 @@ func (c *Controller) setVrMode(mode VrMode, detectedAt *uint64) error {
 		c.Notify(i18n.T("mpv.err.vr", err))
 	}
 	return err
+}
+
+// vrDraws says whether mpv's renderer can turn the picture. Without a usable
+// graphics driver mpv on Linux falls back to older ones (platform_linux.go)
+// that leave the projection out: the film would be stretched, no more.
+func (c *Controller) vrDraws() bool {
+	raw, err := c.conn().call(2*time.Second, "get_property", "current-vo")
+	return err != nil || vrRenderer(raw)
+}
+
+func vrRenderer(currentVO json.RawMessage) bool {
+	var vo string
+	_ = json.Unmarshal(currentVO, &vo)
+	switch vo {
+	case "gpu", "x11", "wlshm":
+		return false
+	}
+	return true
 }
 
 // SetVrCamera records the latest yaw/pitch/roll/fov and wakes the coalescing
@@ -563,6 +626,14 @@ func (c *Controller) ResetVrCamera() error {
 	return err
 }
 
+// vrLaunchedLocked is for a new mpv. Its first start-file may come before
+// anyone listens: the last film's size must not stand for this one's.
+func (c *Controller) vrLaunchedLocked() {
+	c.resetVrForNewFileLocked()
+	c.vr.loading, c.vr.entry = false, 0
+	c.vrFileStartedLocked(0)
+}
+
 // vrFileStartedLocked: from here on, sizes are those of the playlist entry id.
 func (c *Controller) vrFileStartedLocked(id int64) {
 	c.vr.started, c.vr.w, c.vr.h = id, 0, 0
@@ -635,7 +706,7 @@ func (c *Controller) ForgetVr() error {
 	}
 	err := c.setVrMode(mode, nil)
 	c.mu.Lock()
-	c.vr.detected, c.vr.mode.Detected = false, false
+	c.vr.detected, c.vr.mode.Detected, c.vr.mode.Last = false, false, VrShape{}
 	c.dirty = true
 	c.mu.Unlock()
 	return err

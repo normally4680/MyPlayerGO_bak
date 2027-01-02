@@ -85,7 +85,7 @@ final class FileDetails {
     // MARK: Reading
 
     static func canRead(_ i: API.MediaItem) -> Bool {
-        i.isRealFile && i.remoteId.isEmpty && !i.path.isEmpty && !i.isAudio && (i.path as NSString).pathExtension.lowercased() != "strm"
+        i.isRealFile && i.remoteId.isEmpty && !i.path.isEmpty && !i.isAudio && !i.isPointer
     }
 
     /// The path of a copy on this device; the app that has downloads sets it.
@@ -210,4 +210,11 @@ nonisolated extension MediaDetails {
         private static func tag(_ c: AudioCodec) -> String { if case .other(let s) = c { s } else { "\(c)" } }
         private static func value<V>(_ tag: String, _ all: [V]) -> V? { all.first { "\($0)" == tag } }
     }
+}
+
+extension API.MediaItem {
+    /// A .strm file: only the address of a film, so there is nothing in it to
+    /// read or to take along. (The film behind one of a media server is asked
+    /// of that server.)
+    var isPointer: Bool { remoteId.isEmpty && (path as NSString).pathExtension.lowercased() == "strm" }
 }

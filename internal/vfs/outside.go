@@ -13,6 +13,8 @@ import (
 type OutsideItem struct {
 	Type            string // Movie Series Season Episode …
 	IDs             map[string]string
+	SeasonID        string
+	SeasonIDs       map[string]string
 	ShowID          string // the show's ID on the server
 	Show            map[string]string
 	Season, Episode int
@@ -30,6 +32,7 @@ func MediaServerOutside(srv store.MountServer, itemID string) (OutsideItem, erro
 	err := mbCall(srv, func(s mbSession) error {
 		type item struct {
 			Type        string            `json:"Type"`
+			SeasonID    string            `json:"SeasonId"`
 			SeriesID    string            `json:"SeriesId"`
 			Index       int               `json:"IndexNumber"`
 			ParentIndex int               `json:"ParentIndexNumber"`
@@ -43,12 +46,12 @@ func MediaServerOutside(srv store.MountServer, itemID string) (OutsideItem, erro
 		if err != nil {
 			return err
 		}
-		out = OutsideItem{Type: it.Type, IDs: lowerKeys(it.ProviderIds), ShowID: it.SeriesID}
+		out = OutsideItem{Type: it.Type, IDs: lowerKeys(it.ProviderIds), ShowID: it.SeriesID, SeasonID: it.SeasonID}
 		switch it.Type {
 		case "Episode":
 			out.Season, out.Episode = it.ParentIndex, it.Index
 		case "Season":
-			out.Season = it.Index
+			out.Season, out.SeasonID, out.SeasonIDs = it.Index, itemID, out.IDs
 		case "Series":
 			out.ShowID, out.Show = itemID, out.IDs
 		}
@@ -62,6 +65,37 @@ func MediaServerOutside(srv store.MountServer, itemID string) (OutsideItem, erro
 		return nil
 	})
 	return out, err
+}
+
+// MediaServerSeasonIDs fetches a season's ProviderIds on demand for
+// Emby/Jellyfin and verifies the returned item's type, series and season index.
+func MediaServerSeasonIDs(srv store.MountServer, seasonID, seriesID string, season int) (map[string]string, error) {
+	if seasonID == "" || seriesID == "" || (srv.Protocol != "Emby" && srv.Protocol != "Jellyfin") {
+		return nil, nil
+	}
+	var ids map[string]string
+	err := mbCall(srv, func(s mbSession) error {
+		var it struct {
+			Type        string            `json:"Type"`
+			SeriesID    string            `json:"SeriesId"`
+			Index       int               `json:"IndexNumber"`
+			ProviderIds map[string]string `json:"ProviderIds"`
+		}
+		if err := mbGetJSON(srv, s, fmt.Sprintf("%s/Users/%s/Items/%s?Fields=ProviderIds", mbBase(srv), s.userID, url.PathEscape(seasonID)), &it); err != nil {
+			return err
+		}
+		if it.Type != "Season" || it.Index != season {
+			return nil
+		}
+		if it.SeriesID != seriesID {
+			return nil
+		}
+		if len(it.ProviderIds) > 0 {
+			ids = lowerKeys(it.ProviderIds)
+		}
+		return nil
+	})
+	return ids, err
 }
 
 func lowerKeys(m map[string]string) map[string]string {

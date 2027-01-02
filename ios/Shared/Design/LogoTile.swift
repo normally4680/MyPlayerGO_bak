@@ -22,7 +22,11 @@ struct LogoTile: View {
     }
 
     private func plate(_ tone: String?) -> Color {
-        switch tone {
+        #if os(tvOS)
+        // The light behind the page comes through, but not under dark marks.
+        if tone != "dark" { return .white.opacity(0.1) }
+        #endif
+        return switch tone {
         case "light": .dynamic("2c2e33", "26282c")
         case "dark": .dynamic("f1f1f3", "e4e5e8")
         default: .dynamic("f1f1f3", "26282c")

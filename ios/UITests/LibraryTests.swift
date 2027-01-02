@@ -12,7 +12,7 @@ final class LibraryTests: XCTestCase {
     /// From a poster on the home page to its page, playing, and back.
     func testPosterToPageToPlayer() {
         let app = start()
-        let poster = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '星际穿越' AND label CONTAINS '2014'")).firstMatch.found(in: app, 60)
+        let poster = app.buttons.matching(NSPredicate(format: "label CONTAINS '星际穿越' AND label CONTAINS '2014'")).firstMatch.found(in: app, 60)
         snap("home")
         let play = app.buttons["detail.play"]
         poster.tap(until: play)
@@ -270,7 +270,11 @@ final class LibraryTests: XCTestCase {
                 play.settled().tap()
                 XCTAssertTrue(plays(app))
                 let line = app.descendants(matching: .any)["player.scrubber"].firstMatch
-                _ = controls(app, "player.close")
+                // Shown anew: they go after three seconds, and the finger must not come down in that moment.
+                let picture = app.descendants(matching: .any)["player.picture"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.24))
+                if line.exists { picture.tap(); XCTAssertTrue(line.waitForNonExistence(timeout: 4)) }
+                picture.tap()
+                line.appear(4)
                 line.coordinate(withNormalizedOffset: CGVector(dx: 0.06, dy: 0.5)).press(forDuration: 0.3, thenDragTo: line.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)), withVelocity: .slow, thenHoldForDuration: 0.3)
                 sleep(4)
                 controls(app, "player.close").tap()
@@ -408,7 +412,7 @@ final class LibraryTests: XCTestCase {
     /// The library tab, history after playing, favourites.
     func testLibraryHistoryFavorites() {
         let app = start(lab: "SMB,Jellyfin")
-        let poster = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '星际穿越' AND label CONTAINS '2014'")).firstMatch.found(in: app, 60)
+        let poster = app.buttons.matching(NSPredicate(format: "label CONTAINS '星际穿越' AND label CONTAINS '2014'")).firstMatch.found(in: app, 60)
         poster.tap(until: app.buttons["detail.play"])
         app.buttons["detail.play"].settled()
         // The lab's server keeps favourites from one run to the next.
@@ -745,8 +749,10 @@ final class LibraryTests: XCTestCase {
     /// A show through Bangumi, then one of its episodes with a number of its own.
     func testMatchShowByHand() throws {
         let app = start(["-show", "files:芙莉莲"], lab: "SMB")
-        app.buttons["detail.play"].appear(60).settled()
-        sleep(8)
+        let play = app.buttons["detail.play"].appear(60).settled()
+        // The matches are there: one that comes while the menu opens draws the page anew, and the press is lost.
+        for _ in 0..<60 where !play.label.contains("S01E01") { sleep(1) }
+        sleep(3)
         snap("match-show-before")
         app.buttons["detail.more"].tap()
         app.buttons["修正匹配"].appear().tap()
@@ -852,8 +858,10 @@ final class LibraryTests: XCTestCase {
     func testSeasonsAndEpisode() {
         let app = start(["-show", "lab-jellyfin/绝命毒师"])
         app.buttons["detail.play"].appear(40).settled()
-        app.swipeUp()
-        app.buttons.matching(contains("第 2 季")).firstMatch.appear().tap()
+        // The page is only as long as what has come: a swipe before the seasons are there moves nothing, and the tab bar lies over them.
+        let second = app.buttons.matching(contains("第 2 季")).firstMatch.appear()
+        for _ in 0..<4 where second.frame.maxY > app.frame.height * 0.8 { app.swipeUp() }
+        second.settled().tap()
         let episode = app.buttons.matching(contains("1. ")).firstMatch.appear()
         sleep(1)
         snap("season-2")

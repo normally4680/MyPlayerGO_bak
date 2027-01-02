@@ -8,7 +8,7 @@ import { splitKeywords } from './player/vrInput';
 import type { ExtensionItem } from '../types/app';
 
 /** VR 全景播放: auto-detect, default FOV, invert drag, 180° clamp and custom keywords. */
-export const VrSettingsSheet: React.FC<{ open: boolean; onClose: () => void; ext?: ExtensionItem }> = ({ open, onClose, ext }) => {
+export const VrSettingsSheet: React.FC<{ open: boolean; onClose: () => void; onUninstall: () => void; ext?: ExtensionItem }> = ({ open, onClose, onUninstall, ext }) => {
   const tr = useT();
   const { settings, updateSettings } = useApp();
   const defaultFov = settings.vrDefaultFov && settings.vrDefaultFov >= 20 && settings.vrDefaultFov <= 165 ? Math.round(settings.vrDefaultFov) : 100;
@@ -103,7 +103,6 @@ export const VrSettingsSheet: React.FC<{ open: boolean; onClose: () => void; ext
         <SettingRow
           icon="tag"
           label={tr('settings.lab.vr.keywordsLabel')}
-          last
           control={
             <TextField
               mono
@@ -112,6 +111,16 @@ export const VrSettingsSheet: React.FC<{ open: boolean; onClose: () => void; ext
               onChange={(e) => saveKeywords(e.target.value)}
               placeholder={tr('settings.lab.vr.keywordsPlaceholder')}
             />
+          }
+        />
+        <SettingRow
+          icon="trash"
+          label={tr('settings.lab.vr.uninstallLabel')}
+          last
+          control={
+            <Button size="sm" variant="danger" onClick={onUninstall}>
+              {tr('common.uninstall')}
+            </Button>
           }
         />
       </div>

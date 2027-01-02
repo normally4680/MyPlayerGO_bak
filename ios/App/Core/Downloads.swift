@@ -228,6 +228,6 @@ extension AppModel {
     }
 
     /// What lies on a server the backend downloads from. Every way in asks here.
-    func canDownload(_ i: API.MediaItem) -> Bool { i.serverId != "local" && i.shortcutId.isEmpty && server(i.serverId).map { ServerKind.downloads.contains($0.protocol) } == true }
+    func canDownload(_ i: API.MediaItem) -> Bool { i.serverId != "local" && i.shortcutId.isEmpty && !i.isPointer && server(i.serverId).map { ServerKind.downloads.contains($0.protocol) } == true }
     func downloadable(_ items: [API.MediaItem]) -> [API.MediaItem] { items.filter(canDownload) }
 }

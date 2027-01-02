@@ -1,12 +1,12 @@
 #!/bin/bash
-# The iOS test lab's servers: lab.sh start|stop|status|restart [smb|labd|drives|online|jellyfin|emby]
+# The iOS test lab's servers: lab.sh start|stop|status|restart [smb|labd|drives|online|jellyfin|emby|parts]
 # Everything big is in $LAB (default ios/build/lab).
 # All servers listen on 127.0.0.1 only and are stopped by their own pid files.
 set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
 LAB="${LAB:-$(dirname "$HERE")/build/lab}"
 RUN="$LAB/run"
-ALL="smb labd drives online jellyfin emby"
+ALL="smb labd drives online jellyfin emby parts"
 mkdir -p "$RUN" "$LAB/media" "$LAB/keys" "$LAB/bin"
 
 # A pid file holds "pid start-time": a number that another process got
@@ -92,6 +92,10 @@ start_online() {
   (cd "$HERE" && go build -o "$LAB/bin/onlinelab" ./cmd/onlinelab) || exit 1
   launch online "$LAB/bin/onlinelab" -dir "$LAB/media"
 }
+start_parts() {
+  (cd "$HERE" && go build -o "$LAB/bin/partslab" ./cmd/partslab) || exit 1
+  launch parts "$LAB/bin/partslab"
+}
 start_jellyfin() {
   [ -x "$LAB/jellyfin/app/jellyfin" ] || { echo "jellyfin is not installed (jellyfin-setup.sh)"; return; }
   launch jellyfin "$HERE/mediaserver-run.sh" jellyfin "$LAB"
@@ -125,6 +129,7 @@ T
   row Danmaku labd 127.0.0.1 18900 "/ (弹弹play look-alike)"
   row Drives drives 127.0.0.1 18099 "look-alikes of the drives, /control?life=5s|cut=1|out=1|rate=20  /stats"
   row 飞牛影视 online 127.0.0.1 18666 "http, look-alike, /control?token=gone|reset=1  /stats"
+  row Parts parts 127.0.0.1 18198 "Emby with 千与千寻 in two parts, /control?mode=ok|broken|slow  /stats"
   row Control labd 127.0.0.1 18700 "/fail?proto=smb&mode=ok|slow|hang|drop|cut&kbps=  /status"
   echo
 }
@@ -134,5 +139,5 @@ case "${1:-}" in
   stop)    for p in ${2:-$ALL}; do halt "$p"; done ;;
   restart) for p in ${2:-$ALL}; do halt "$p"; "start_$p"; done; watch; r=$?; table; exit $r ;;
   status)  guard; r=$?; table; exit $r ;;
-  *) echo "usage: lab.sh start|stop|restart|status [smb|labd|drives|online|jellyfin|emby]"; exit 2 ;;
+  *) echo "usage: lab.sh start|stop|restart|status [smb|labd|drives|online|jellyfin|emby|parts]"; exit 2 ;;
 esac

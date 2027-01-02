@@ -4,7 +4,10 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -12,6 +15,7 @@ import (
 	"github.com/egoist/mygo"
 
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/fonts"
+	"github.com/WhiteBr1ck/MyPlayerGO/internal/i18n"
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/iptv"
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/mpv"
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/scrape"
@@ -301,5 +305,75 @@ func TestHostWritesNoNfo(t *testing.T) {
 	defer q.mu.Unlock()
 	if q.on() || q.st.On || len(q.st.Queue) > 0 || len(q.order) > 0 {
 		t.Errorf("%+v, %v", q.st, q.order)
+	}
+}
+
+// A .strm of a share is opened at the address in it, with what it says to
+// send; one on the phone may point to a file here.
+func TestHostStrm(t *testing.T) {
+	const target = "http://films.example/a%20film.mkv"
+	dav := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch filepath.Base(r.URL.Path) {
+		case "film.strm":
+			_, _ = w.Write([]byte("#EXTVLCOPT:http-user-agent=Box/2\n#EXTVLCOPT:http-referrer=http://films.example/\nhttp://films.example/a film.mkv\n"))
+		case "camera.strm":
+			_, _ = w.Write([]byte("rtsp://films.example/live"))
+		case "pc.strm":
+			_, _ = w.Write([]byte(`D:\films\a.mkv`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer dav.Close()
+	a, loads := hostApp(t)
+	u, _ := url.Parse(dav.URL)
+	port, _ := strconv.Atoi(u.Port())
+	if err := a.store.Update(func(st *store.State) {
+		st.Servers = append(st.Servers, store.MountServer{ID: "dav", Name: "dav", Protocol: "WebDAV", Scheme: "http", Host: u.Hostname(), Port: port, Path: "/"})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	opened := func(req mpv.PlayRequest) HostMedia {
+		t.Helper()
+		if err := a.HostPlay(req); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case m := <-loads:
+			return m
+		case <-time.After(4 * time.Second):
+			t.Fatal("the player wasn't asked to open anything")
+		}
+		return HostMedia{}
+	}
+	at := dav.URL + "/film.strm"
+	m := opened(mpv.PlayRequest{Path: at, ServerID: "dav"})
+	if m.Kind != "url" || m.URL != target || m.Headers["User-Agent"] != "Box/2" || m.Headers["Referer"] != "http://films.example/" {
+		t.Errorf("a share's .strm: %s %q %v", m.Kind, m.URL, m.Headers)
+	}
+	if m.Request.DisplayPath != at {
+		t.Errorf("the history would keep %q", m.Request.DisplayPath)
+	}
+	if err := a.HostPlay(mpv.PlayRequest{Path: dav.URL + "/pc.strm", ServerID: "dav"}); err == nil || !strings.Contains(err.Error(), i18n.T("vfs.err.strmNoVideo")) {
+		t.Errorf("a path of a PC: %v", err)
+	}
+	if err := a.HostPlay(mpv.PlayRequest{Path: dav.URL + "/camera.strm", ServerID: "dav"}); err == nil || !strings.Contains(err.Error(), i18n.T("vfs.err.strmUnsupported")) {
+		t.Errorf("a protocol the engine doesn't have: %v", err)
+	}
+
+	dir := t.TempDir()
+	film := filepath.Join(dir, "here.mp4")
+	_ = os.WriteFile(film, []byte("x"), 0o644)
+	_ = os.WriteFile(filepath.Join(dir, "a.strm"), []byte("here.mp4"), 0o644)
+	_ = os.WriteFile(filepath.Join(dir, "b.strm"), []byte(target), 0o644)
+	_ = os.WriteFile(filepath.Join(dir, "c.strm"), []byte("gone.mp4"), 0o644)
+	if m := opened(mpv.PlayRequest{Path: filepath.Join(dir, "a.strm"), ServerID: "local"}); m.Kind != "file" || m.Path != film {
+		t.Errorf("a file beside it: %s %q", m.Kind, m.Path)
+	}
+	if m := opened(mpv.PlayRequest{Path: filepath.Join(dir, "b.strm"), ServerID: "local"}); m.Kind != "url" || m.URL != target {
+		t.Errorf("an address in a file here: %s %q", m.Kind, m.URL)
+	}
+	if err := a.HostPlay(mpv.PlayRequest{Path: filepath.Join(dir, "c.strm"), ServerID: "local"}); err == nil || !strings.Contains(err.Error(), i18n.T("vfs.err.strmMissingTarget")) {
+		t.Errorf("a file that isn't there: %v", err)
 	}
 }

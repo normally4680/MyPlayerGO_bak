@@ -11,7 +11,7 @@
     <a href="https://github.com/WhiteBr1ck/MyPlayerGO/releases"><img src="https://img.shields.io/github/v/release/WhiteBr1ck/MyPlayerGO?label=Release&color=2563eb" height="20" alt="Release" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/github/license/WhiteBr1ck/MyPlayerGO?label=License&color=16a34a" height="20" alt="GPL-3.0 License" /></a>
     <img src="https://img.shields.io/badge/Core-mpv%20%2B%20libplacebo-0f172a" height="20" alt="mpv + libplacebo" />
-    <a href="https://github.com/WhiteBr1ck/MyPlayerGO/issues/28"><img src="https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20iOS-475569" height="20" alt="Windows | macOS | Linux | iOS" /></a>
+    <a href="https://github.com/WhiteBr1ck/MyPlayerGO/issues/28"><img src="https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20iOS%20%7C%20Apple%20TV-475569" height="20" alt="Windows | macOS | Linux | iOS | Apple TV" /></a>
     <a href="https://t.me/myplayergo"><img src="https://img.shields.io/badge/Telegram-%40myplayergo-26A5E4?logo=telegram&logoColor=white" height="20" alt="Telegram Group" /></a>
     <a href="https://awesomemygo.dev/apps/myplayergo"><img src="https://awesomemygo.dev/badge.svg" height="20" alt="Listed on Awesome MyGo" /></a>
     <a href="https://afdian.com/a/whitebr1ck"><img src="https://img.shields.io/badge/Afdian-Sponsor-946ce6" height="20" alt="Sponsor on Afdian" /></a>
@@ -47,8 +47,10 @@
 - **Network Protocols**: Local folders, SMB, WebDAV, NFS (built-in NFSv3 client—works on Windows Home with no OS setup), SFTP (password or private key), FTP / FTPS, and Jellyfin, Emby, Plex, and fnOS (Feiniu) Video media servers (with multi-version selection and progress sync).
 - **Cloud Drives**: With the Cloud Drives extension, sign in to Quark, 115, Baidu, Aliyun Drive, Tianyi, 123, and UC, then browse, scrape, and play like a network share; More Drives adds OneDrive, China Mobile Cloud, Thunder, and others. Sign-ins stay on this computer and are never synced.
 - **Poster Wall & Scraping**: Automatic artwork and metadata from TMDB, Bangumi, TVmaze, iTunes, and local NFO files (including romaji anime matching on TMDB), with manual rematch, lock, and match removal, saving next to the films as NFO files and posters, mirror addresses for TMDB and Bangumi, and [sources of your own](docs/scrape-source.en.md) (MetaTube or an open interface). Global search supports Pinyin, Simplified/Traditional Chinese, typo tolerance, year, `SxxExx`, and online TMDB lookup.
-- **Picture Enhancement**: Tunable HDR tone mapping; live HDR luminance stats with nit readouts right beside peak/min markers, CIE 1976 chromaticity scatter plot, luminance waveform, luminance false color, and gamut false color; optional Anime4K, SDR-to-HDR, NVIDIA RTX Video Super Resolution / RTX HDR, NVIDIA AI interpolation and XeSS interpolation.
+- **Picture Enhancement**: Tunable HDR tone mapping; live HDR luminance stats with nit readouts right beside peak/min markers, CIE 1976 chromaticity scatter plot, luminance waveform, luminance false color, and gamut false color; optional Anime4K, film upscaling, SDR-to-HDR, NVIDIA RTX Video Super Resolution / RTX HDR, NVIDIA AI interpolation and XeSS interpolation.
 - **Subtitles**: Internal and external ASS, SSA, SRT, VTT, PGS (SUP), and SUB+IDX, with automatic loading of sidecar subtitles next to videos on SMB, WebDAV, NFS, SFTP, and FTP shares; dual subtitles, style overrides, horizontal/vertical scaling, bitmap subtitle position protection, and HDR subtitle dimming. Load local `.ttf / .otf / .ttc / .otc` font folders directly for ASS rendering without installing fonts to the OS. Find subtitles online (Xunlei, ASSRT, OpenSubtitles) from a title's page or in the player, sync subtitles that are off with one click, or have them written live from the dialogue when there are none (extensions).
+- **VR Panorama**: 180° and 360° films on an ordinary screen, drag to look around (extension).
+- **STRM**: .strm files on local disks, network shares and media servers play directly.
 - **Pictures**: Open pictures from any folder in the player: JPEG, PNG, WebP, HEIC, AVIF and more, HDR ones included, with zoom, rotation, previous and next.
 - **Music & Lyrics**: A record player or the album cover, with lyrics that scroll line by line, from the .lrc beside the song, its tags, or LRCLIB; give songs a heart and play them from the favourites page.
 - **Live Comments (Danmaku)**: Matched automatically from your own danmu_api-compatible server; XML or ASS files named after the film load by themselves, others can be picked, with style, area, blocked words, and delay settings.
@@ -62,7 +64,7 @@
 - **Intro & Credits Skip**: Reads media server markers and chapter names to detect intros, recaps, credits, and previews, with one-click skip, auto-skip, and auto-play next episode.
 - **Offline Downloads**: Download files, matching external subtitles, whole seasons, or entire folders (including Blu-ray discs) from SMB, WebDAV, NFS, SFTP, FTP, Jellyfin, Emby, and Plex, with resume, speed limits, and concurrency control. Downloaded titles play from disk while keeping original library progress, with optional pause-while-playing and delete-after-watching.
 - **Live TV (IPTV)**: Remote or local M3U / M3U8 playlists and XMLTV EPG guides with channel groups, favorites, watch history, live Now / Up Next bars, custom User-Agent, and scheduled refresh.
-- **Accounts & Cloud Sync**: Local multi-profile switching and cross-device cloud sync stored in any SMB, WebDAV, SFTP, NFS, or FTP folder to sync watch history, favorites, servers, and settings across Windows, macOS, Linux, and iOS devices.
+- **Accounts & Cloud Sync**: Local multi-profile switching and cross-device cloud sync stored in any SMB, WebDAV, SFTP, NFS, or FTP folder to sync watch history, favorites, servers, and settings across Windows, macOS, Linux, iOS, and Apple TV devices.
 - **AI Integration**: Turn it on and paste the generated prompt into Claude Code, Codex, Cursor, or any script to search your library, play titles, switch audio/subtitle tracks, scrape metadata, or query watch stats.
 - **Network Proxy**: Follow the system's proxy or set your own (HTTP or SOCKS5); devices at home are always reached directly.
 - **Standalone Player Mode**: Works cleanly without building a library. Associate video or audio files to double-click or drag-and-drop directly into a standalone player window without opening the library shell, with optional multi-window playback.
@@ -182,7 +184,8 @@
 | Extension | Category | Size | Description |
 | --- | --- | --- | --- |
 | Blu-ray Menu | Interaction | ~45 MB | Full interactive BDMV / ISO Blu-ray menus (includes libbluray BD-J and runtime) |
-| Picture Enhancement | Quality | ~0.3 MB | Unlocks Anime4K, SDR-to-HDR, HDR-to-SDR tuning, and NVIDIA RTX / Intel upscaling |
+| Picture Enhancement | Quality | ~0.7 MB | Unlocks Anime4K, film upscaling (powered by CB1 NScale), SDR-to-HDR, HDR-to-SDR tuning, and NVIDIA RTX / Intel upscaling |
+| VR Panorama Playback | Interaction | ~4 KB | 180° and 360° films on an ordinary screen, drag to look around |
 | HDR Analysis | Pro | ~0.2 MB | Real-time luminance stats (with peak/min nit readouts), CIE 1976 gamut plot, waveform scope, luminance false color, and gamut false color |
 | Cloud Drives | Interaction | ~60 MB | Sign in to Quark, 115, Baidu, Aliyun, Tianyi, 123, UC and other drives and play from them (holds the official OpenList, which runs on this computer only) |
 | Auto-sync Subtitles | Interaction | ~11 MB | Corrects text subtitle timing from the dialogue, for local and network films (powered by LAPSE) |
@@ -222,43 +225,45 @@ The API listens on localhost only, never exposes server passwords or secrets by 
 
 ## Differences Between Versions
 
-The library, network shares, media servers, scraping, subtitles, danmaku, downloads, and cloud sync are on every platform. This table lists only what differs.
+The library, network shares, media servers, scraping, subtitles, danmaku, and cloud sync are on every platform. This table lists only what differs.
 
-| | Windows | macOS | Linux | iOS |
-| --- | --- | --- | --- | --- |
-| Packages | Installer, portable | dmg (Apple silicon, Intel) | deb, AppImage | Unsigned IPA, to sign yourself |
-| Requires | 64-bit Windows 10 or later | macOS 14 or later | glibc 2.35 or later, x86-64 | iOS 26 or later, iPhone and iPad |
-| Updates | Installer: automatic; portable: announced | Automatic | AppImage: automatic; deb: announced | Announced, installed by hand |
-| HDR output | Yes | Yes | On Wayland with KDE Plasma 6 or GNOME 48 and later | Yes |
-| Dolby Vision | Profiles 4 / 5 / 7 / 8, dual-layer FEL | As on Windows | As on Windows | Profiles 5 / 7 / 8, FEL played as 8.1 |
-| Native Dolby Vision | With the Dolby Vision extension of Windows, off by default | – | – | – |
-| Adjustable tone mapping | Yes | Yes | Yes | Done by the system |
-| Anime4K | Yes | Yes | Yes | – |
-| HDR analysis | Yes | Yes | Yes | – |
-| Third-party plugins | Yes | Yes | Yes | – |
-| Calendar, Trakt and Bangumi sync | Yes | Yes | Yes | Yes |
-| fnOS Video, scraping sources of your own | Yes | Yes | Yes | Yes |
-| Details saved next to films (NFO) | Yes | Yes | Yes | – |
-| HDR screenshots | JXR, AVIF | AVIF | – | – |
-| RTX Super Resolution / RTX HDR, Intel super resolution | Yes | – | – | – |
-| NVIDIA AI frame interpolation | RTX 40 / 50 series | – | – | – |
-| XeSS interpolation | 2x, most cards | – | – | – |
-| Interpolation on any GPU | About 2x, 4x or the display's rate | Up to the refresh rate | Up to the refresh rate | – |
-| Audio passthrough | AC3, E-AC3, DTS, DTS-HD, TrueHD | AC3, E-AC3, DTS | AC3, E-AC3, DTS, DTS-HD, TrueHD | –, E-AC3 Atmos goes out through the system |
-| Exclusive output | WASAPI | – | – | – |
-| Blu-ray menus | Yes | Yes | Yes | – |
-| Cloud drives | Yes | Yes | Yes | Yes, without an extension |
-| Automatic subtitle sync | Yes | Yes | Yes | – |
-| Live subtitles | Yes | Yes | Yes | – |
-| Picture viewer | Yes, JPEG XR too | Yes | Yes | Yes |
-| Stills | Yes | Yes | Yes | Yes |
-| Hover preview | Yes | Yes | Yes | – |
-| Keep on top | Yes | Yes | – | – |
-| Interface languages | Simplified and Traditional Chinese, English | As on Windows | As on Windows | As on Windows |
-| Volume leveling, A-B loop | Yes | Yes | Yes | – |
-| Custom shortcuts | Yes | Yes | Yes | – |
-| AI integration | Yes | Yes | Yes | – |
-| Film draw (a random film) | – | – | – | Pull the home page down |
+| | Windows | macOS | Linux | iOS | Apple TV |
+| --- | --- | --- | --- | --- | --- |
+| Packages | Installer, portable | dmg (Apple silicon, Intel) | deb, AppImage | Unsigned IPA, to sign yourself | Unsigned IPA, to sign yourself |
+| Requires | 64-bit Windows 10 or later | macOS 14 or later | glibc 2.35 or later, x86-64 | iOS 26 or later, iPhone and iPad | tvOS 26 or later |
+| Updates | Installer: automatic; portable: announced | Automatic | AppImage: automatic; deb: announced | Announced, installed by hand | Not announced, installed by hand |
+| HDR output | Yes | Yes | On Wayland with KDE Plasma 6 or GNOME 48 and later | Yes | Yes |
+| Dolby Vision | Profiles 4 / 5 / 7 / 8, dual-layer FEL | As on Windows | As on Windows | Profiles 5 / 7 / 8, FEL played as 8.1 | As on iOS |
+| Native Dolby Vision | With the Dolby Vision extension of Windows, off by default | – | – | – | – |
+| Adjustable tone mapping | Yes | Yes | Yes | Done by the system | Done by the system |
+| Anime4K, film upscaling | Yes | Yes | Yes | – | – |
+| VR panorama playback | Yes | Yes | Yes | – | – |
+| HDR analysis | Yes | Yes | Yes | – | – |
+| Third-party plugins | Yes | Yes | Yes | – | – |
+| Calendar, Trakt and Bangumi sync | Yes | Yes | Yes | Yes | Yes |
+| fnOS Video, scraping sources of your own | Yes | Yes | Yes | Yes | Yes |
+| Details saved next to films (NFO) | Yes | Yes | Yes | – | Read only |
+| HDR screenshots | JXR, AVIF | AVIF | – | – | – |
+| RTX Super Resolution / RTX HDR, Intel super resolution | Yes | – | – | – | – |
+| NVIDIA AI frame interpolation | RTX 40 / 50 series | – | – | – | – |
+| XeSS interpolation | 2x, most cards | – | – | – | – |
+| Interpolation on any GPU | About 2x, 4x or the display's rate | Up to the refresh rate | Up to the refresh rate | – | – |
+| Audio passthrough | AC3, E-AC3, DTS, DTS-HD, TrueHD | AC3, E-AC3, DTS | AC3, E-AC3, DTS, DTS-HD, TrueHD | –, E-AC3 Atmos goes out through the system | –, E-AC3 Atmos goes out through the system, DTS and TrueHD are converted |
+| Exclusive output | WASAPI | – | – | – | – |
+| Blu-ray menus | Yes | Yes | Yes | – | – |
+| Cloud drives | Yes | Yes | Yes | Yes, without an extension | Yes, without an extension |
+| Automatic subtitle sync | Yes | Yes | Yes | – | – |
+| Live subtitles | Yes | Yes | Yes | – | – |
+| Offline downloads | Yes | Yes | Yes | Yes | – |
+| Picture viewer | Yes, JPEG XR too | Yes | Yes | Yes | Yes |
+| Stills | Yes | Yes | Yes | Yes | Yes |
+| Hover preview | Yes | Yes | Yes | – | – |
+| Keep on top | Yes | Yes | – | – | – |
+| Interface languages | Simplified and Traditional Chinese, English | As on Windows | As on Windows | As on Windows | As on Windows |
+| Volume leveling, A-B loop | Yes | Yes | Yes | – | – |
+| Custom shortcuts | Yes | Yes | Yes | – | – |
+| AI integration | Yes | Yes | Yes | – | – |
+| Film draw (a random film) | – | – | – | Pull the home page down | – |
 
 ---
 
@@ -269,6 +274,15 @@ The library, network shares, media servers, scraping, subtitles, danmaku, downlo
 Download `MyPlayerGO-<version>-windows-x64-setup.exe` from the [website](https://myplayergo.whitebr1ck.com/en/#download) or [Releases](https://github.com/WhiteBr1ck/MyPlayerGO/releases) and finish the three-step installer (Options, Installing, Done). It installs per-user by default with no admin prompt, offers optional video/audio file associations, and launches a short first-run setup guide for appearance, account, and media servers.
 
 Prefer not to install? Get the portable `MyPlayerGO-<version>-windows-x64-portable.zip`: extract it to any writable folder (not Program Files) and open `MyPlayerGO.exe`. Settings and history stay in the `data` folder beside it. The portable version announces new versions but doesn't update itself: quit it and extract the new archive over the old folder, and `data` is left alone. It can't run at the same time as an installed copy. It makes no desktop or Start menu shortcuts; make your own if you like.
+
+You can also install the Windows x64 portable build from the [Lemon](https://github.com/hoilc/scoop-lemon) community bucket for [Scoop](https://scoop.sh/). If you already added Lemon, skip the first line and use your bucket name in place of `lemon` on the second line.
+
+```powershell
+scoop bucket add lemon https://github.com/hoilc/scoop-lemon
+scoop install lemon/myplayergo
+```
+
+Quit MyPlayerGO before running `scoop update myplayergo`. Scoop keeps your settings and playback history across updates.
 
 ### macOS
 
@@ -290,6 +304,10 @@ Download from the [website](https://myplayergo.whitebr1ck.com/en/#download) or [
 ### iOS
 
 Download `MyPlayerGO-<version>-ios-arm64-unsigned.ipa` from the [website](https://myplayergo.whitebr1ck.com/en/#download). It needs iOS 26 or later. Not every release has an iOS version: the website always offers the newest one; on [Releases](https://github.com/WhiteBr1ck/MyPlayerGO/releases), look for the one with an IPA. The package is unsigned: sign and install it with your own Apple ID and a sideloading tool, and again every 7 days with a free Apple ID.
+
+### Apple TV
+
+Download `MyPlayerGO-<version>-tvos-arm64-unsigned.ipa` from [Releases](https://github.com/WhiteBr1ck/MyPlayerGO/releases). It needs tvOS 26 or later. The package is unsigned: sign and install it with your own Apple ID and a sideloading tool that supports tvOS, and again every 7 days with a free Apple ID. Not every release has an Apple TV version: look for the one with this file.
 
 ### Updates
 
@@ -317,37 +335,32 @@ The full guides are in the **[documentation](https://myplayergo.whitebr1ck.com/e
 
 ## Changelog
 
-### v0.2.5
+### v0.2.6
 
 **Features**
-- **Native Dolby Vision** Mapped frame by frame by the Dolby Vision engine of Windows, FEL included; the display stays in Dolby Vision mode. Off by default (Windows)
-- **Shows** A whole show can be scraped again from its card's menu
-- **Home** After an episode, the big picture goes on with the next one (computers)
-- **WebDAV and cloud drives** Can be checked for new films at a set time, every 5 minutes at the most often (computers)
-- **iOS** The calendar can be filtered by region and laid out by time; a check for updates; the opacity of subtitles can be set
-- **iOS** Films without a poster show a picture of their own; a folder's title leads back to any folder above it
-
-**Playback Performance**
-
-On computers, 4K films take far less of the graphics card and play smoother on integrated graphics. 3D load on integrated graphics with a 4K display, compared with v0.2.4:
-- **4K 60 fps HDR10** Full screen 34% → 6%, in a window 39% → 7%
-- **4K 60 fps SDR** Full screen 18% → 4%, in a window 32% → 5%
-- **4K 24 fps Dolby Vision** Full screen 15% → 3%, in a window 16% → 12%
-
-Three changes behind it:
-- **Picture effects** Those not in use no longer take the graphics card's time
-- **HDR** The brightness is no longer measured where the result isn't needed (HDR displays)
-- **Scaling** 4K at high frame rates uses a lighter method; 24 and 30 fps films look as before
+- **Apple TV** The first version: network shares, media servers, cloud drives, live TV, music and pictures, with danmaku, online subtitles, the calendar, Trakt, Bangumi and cloud sync; scan a code with your phone to add servers. Needs tvOS 26; the package is unsigned, to sign yourself
+- **Film Upscaling** A little more detail when low-resolution films are enlarged, at the cost of a higher GPU load; off by default, Fast and High, on any graphics card, in the Picture Enhancement extension (computers)
+- **VR Panorama Playback** 180° and 360° films on an ordinary screen, drag to look around; comes as an extension (computers)
+- **STRM** .strm files on local disks, network shares and WebDAV play directly
+- **Films in parts on Emby** Choose a part of films split into CD1 and CD2; the next one follows by itself (computers)
+- **Media libraries** Can show wide pictures instead of posters, remembered for each library (computers)
+- **Audio track** A show or film uses the track chosen last time (computers)
+- **Player window** Can open in the middle of the screen and at the film's size; a click on the picture can pause (computers)
+- **Search** Recently Played can be left out (computers)
 
 **Improvements & Fixes**
-- **Fix match** No longer opens with the name of the film before
-- **Accounts** Fixed libraries mixing when switching accounts; two logins of one server no longer overwrite each other
-- **Downloads** Fixed a local copy playing in place of another version that was chosen
-- **Titles** The whole file name shows when scraped titles are off
-- **Guangya drive** Fixed the QR code not showing at some display scales
-- **Account sync** Addresses that contain a login are no longer synced
-- **iOS** Fixed reloading after coming back from the background, network speeds shown too high, and buttons left behind pop-ups
-- **iOS** Fixed downloads reported as done when they weren't, incomplete Blu-ray folder downloads, and missing pictures of Jellyfin episodes
+- **Updates** When a newer version comes out before a downloaded one is installed, the newest is installed at once
+- **Specials** S00E01 is no longer taken for episode 1 of season 1; earlier wrong matches are corrected by themselves
+- **Bangumi** Fixed episodes of later seasons being marked in the first one
+- **Scraping** Fixed a match being lost when matching again finds nothing, and wrong episode numbers when a title begins with a number
+- **Cloud drives** A film that fails to open is tried again, and the drive's own reason is shown
+- **Audio track** Fixed the next film opening with the track number of the one before
+- **Shortcuts** Fixed a held space bar pausing and playing over and over
+- **Online subtitles** Show the whole file name
+- **Live TV** Fixed request headers of some sources being ignored
+- **macOS** VP9 is decoded in software on Intel Macs, so that films no longer hang while loading
+- **Windows** Larger icons on the taskbar and in the notification area
+- **iOS** Live TV updates at once when the programme changes; dimming of HDR subtitles applies to HDR films only
 
 ---
 

@@ -93,7 +93,7 @@ func (sc *Scraper) Stills(ctx context.Context, kind string, id, season, episode 
 		Backdrops []tmdbImage `json:"backdrops"`
 	}
 	failed := false
-	if kind == "tv" && season > 0 && episode > 0 {
+	if kind == "tv" && season >= 0 && episode > 0 {
 		if c.get(ctx, fmt.Sprintf("/tv/%d/season/%d/episode/%d/images", id, season, episode), url.Values{}, &body) == nil {
 			add(body.Stills)
 		} else {

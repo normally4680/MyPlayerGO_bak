@@ -318,6 +318,18 @@ func TestAutoBangumiLaterSeason(t *testing.T) {
 	}
 }
 
+// The first season's entry has no special under that number, only the episode.
+func TestAutoSpecialElsewhere(t *testing.T) {
+	f := newFakeOpen(t)
+	for src, name := range map[string]string{"bangumi": "[Group] Shingeki no Kyojin S00E01 [1080p].mkv", "tvmaze": "Breaking.Bad.S00E01.1080p.mkv"} {
+		sc := newOpenScraper(f, t.TempDir(), src)
+		m, err := sc.Auto(context.Background(), "k", name)
+		if err != nil || m.Source != src || m.Season != 0 || m.Episode != 1 || m.EpisodeTitle != "" || m.Still != "" {
+			t.Errorf("%s: %v %+v", src, err, m)
+		}
+	}
+}
+
 func TestAutoTVmazeWithoutKey(t *testing.T) {
 	f := newFakeOpen(t)
 	sc := newOpenScraper(f, t.TempDir())

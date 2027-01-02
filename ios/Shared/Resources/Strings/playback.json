@@ -1,6 +1,7 @@
 {
 "playback.error.unreachable": ["连接不上服务器，请检查网络和服务器", "The server can't be reached. Check the network and the server.", "無法連接伺服器，請檢查網路和伺服器"],
 "playback.error.refused": ["服务器拒绝了请求，请检查登录信息和权限", "The server refused. Check the sign-in and permissions.", "伺服器拒絕了要求，請檢查登入資訊和權限"],
+"playback.error.missing": ["找不到这个视频，它可能已被移走或删除", "This video can't be found. It may have been moved or deleted.", "找不到這部影片，它可能已被移走或刪除"],
 "playback.error.rateLimited": ["服务器限制了请求次数，请稍后再试", "The server limits requests. Try again later.", "伺服器限制了要求次數，請稍後再試"],
 "playback.error.certificate": ["服务器的证书不受信任，可以在服务器设置里允许", "The server's certificate isn't trusted. It can be allowed in the server's settings.", "伺服器的憑證不受信任，可以在伺服器設定裡允許"],
 "playback.error.readFailed": ["读取中断，请检查网络后重试", "Reading stopped. Check the network and try again.", "讀取中斷，請檢查網路後重試"],

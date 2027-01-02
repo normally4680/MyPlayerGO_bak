@@ -30,6 +30,8 @@ import { useScreenLight } from './screenLight';
 import { isEpisode, usePlaylist } from '../../lib/playlist';
 import { useBarFit } from './barFit';
 import { chapterStep } from './chapterStep';
+import { wasDrag, type Point } from './clickDrag';
+import { heldOnly } from './keyRepeat';
 import { LiveBar, handleLiveKey, switchChannel } from './LiveBar';
 import { TicketCue } from '../ticket/TicketCue';
 import { cueHitAt, driveCue, useCue, useCueMaker, useCueRects } from '../ticket/cueState';
@@ -1146,6 +1148,10 @@ export const PlayerChrome: React.FC<{
         e.preventDefault();
         return;
       }
+      if (heldOnly(e.repeat, act, k)) {
+        e.preventDefault();
+        return;
+      }
       if (k === 'MediaPlayPause' && !c.snap.image) actions.togglePause();
       else if ((k === 'm' || k === 'M') && mod && (c.snap.discMenuMode || c.snap.hasBlurayMenu)) {
         if (c.snap.discMenuMode) {
@@ -1192,6 +1198,7 @@ export const PlayerChrome: React.FC<{
   const clickPause = useRef({ timer: 0, done: false });
   useEffect(() => () => window.clearTimeout(clickPause.current.timer), []);
   const suppressClickUntil = useRef(0);
+  const pressedAt = useRef<Point | null>(null);
   const lastNavMove = useRef(0);
   const pictureNorm = (e: React.MouseEvent | React.PointerEvent) => {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -1239,6 +1246,7 @@ export const PlayerChrome: React.FC<{
     window.addEventListener('pointercancel', done);
   };
   const onPicturePointerDown = (e: React.PointerEvent) => {
+    pressedAt.current = { x: e.clientX, y: e.clientY };
     if (ctlRef.current.snap.discMenuActive) return;
     if (statsHit(e.clientX, e.clientY)) return;
     // The popup layer's 生成观影票根 prompt, when the layer let a click through.
@@ -1267,6 +1275,8 @@ export const PlayerChrome: React.FC<{
     window.addEventListener('pointercancel', cleanup);
   };
   const onPictureClick = (e: React.MouseEvent) => {
+    const drag = wasDrag(pressedAt.current, e.clientX, e.clientY);
+    pressedAt.current = null;
     if (performance.now() < suppressClickUntil.current) return;
     const st = statsHit(e.clientX, e.clientY);
     if (st) {
@@ -1304,7 +1314,7 @@ export const PlayerChrome: React.FC<{
     window.clearTimeout(clickPause.current.timer);
     clickPause.current.done = false;
     if (card) setCard(null);
-    else if (ctlRef.current.prefs.clickPause && !ctlRef.current.snap.image) {
+    else if (ctlRef.current.prefs.clickPause && !ctlRef.current.snap.image && !drag) {
       clickPause.current.timer = window.setTimeout(() => {
         clickPause.current.done = true;
         actions.togglePause();

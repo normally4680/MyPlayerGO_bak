@@ -213,11 +213,15 @@ func (a *AppAPI) AccountCloudDisable(id string) (BackendStatePayload, error) {
 // 账户密码 needs it: a wrong one fails before anything is saved; with the
 // right one its servers sign in with the first sync.
 func (a *AppAPI) AccountAddFromCloud(loc store.LocalProfile, remoteID, pass string) (BackendStatePayload, error) {
+	return a.accountAdd(loc, remoteID, byPass(pass))
+}
+
+func (a *AppAPI) accountAdd(loc store.LocalProfile, remoteID string, open loginOpener) (BackendStatePayload, error) {
 	if err := a.accountsWritable(); err != nil {
 		return a.GetState(), err
 	}
 	loc = cloudLocation(loc)
-	r, key, err := a.cloudAccountFor(loc, remoteID, pass)
+	r, key, err := a.cloudAccountFor(loc, remoteID, open)
 	if err != nil {
 		return a.GetState(), err
 	}
@@ -275,7 +279,7 @@ func (a *AppAPI) AccountAddFromCloud(loc store.LocalProfile, remoteID, pass stri
 // adding it here, and opens its 账户密码 when it has one: the key file this
 // PC then keeps. A wrong password, an account already here or a file of a
 // newer version fail before anything changes.
-func (a *AppAPI) cloudAccountFor(loc store.LocalProfile, remoteID, pass string) (*remoteEntry, loginKeyFile, error) {
+func (a *AppAPI) cloudAccountFor(loc store.LocalProfile, remoteID string, open loginOpener) (*remoteEntry, loginKeyFile, error) {
 	fs, err := a.syncStoreOf(loc)
 	if err != nil {
 		return nil, loginKeyFile{}, err
@@ -303,16 +307,26 @@ func (a *AppAPI) cloudAccountFor(loc store.LocalProfile, remoteID, pass string) 
 	}
 	var key loginKeyFile
 	if r.doc.Logins != nil {
-		if pass == "" {
-			return nil, loginKeyFile{}, errors.New(i18n.T("svc.err.accountPassRequired"))
-		}
-		master, err := openHeader(r.doc.Logins, pass)
+		master, err := open(r.doc.Logins)
 		if err != nil {
 			return nil, loginKeyFile{}, err
 		}
 		key = loginKeyFile{Header: r.doc.Logins, Key: base64.RawStdEncoding.EncodeToString(master), Seen: true}
 	}
 	return r, key, nil
+}
+
+// loginOpener gives the key of an account's logins.
+type loginOpener func(h *loginHeader) ([]byte, error)
+
+// byPass opens them with the 账户密码.
+func byPass(pass string) loginOpener {
+	return func(h *loginHeader) ([]byte, error) {
+		if pass == "" {
+			return nil, errors.New(i18n.T("svc.err.accountPassRequired"))
+		}
+		return openHeader(h, pass)
+	}
 }
 
 /* ---------- 登录云端账户 ---------- */
@@ -334,6 +348,10 @@ type SignInResult struct {
 // added as another account (从云端添加), which is also what a cloud account
 // being active means. A wrong 账户密码 fails before anything else.
 func (a *AppAPI) AccountSignIn(loc store.LocalProfile, remoteID, pass, mode string) (SignInResult, error) {
+	return a.accountSignIn(loc, remoteID, byPass(pass), mode)
+}
+
+func (a *AppAPI) accountSignIn(loc store.LocalProfile, remoteID string, open loginOpener, mode string) (SignInResult, error) {
 	fail := func(err error) (SignInResult, error) { return SignInResult{BackendStatePayload: a.GetState()}, err }
 	if err := a.accountsWritable(); err != nil {
 		return fail(err)
@@ -346,11 +364,11 @@ func (a *AppAPI) AccountSignIn(loc store.LocalProfile, remoteID, pass, mode stri
 		return fail(errors.New("bad mode"))
 	}
 	if mode == cloudNew || prof.SyncID != "" || (prof.SyncEnabled && hasSyncLocation(prof)) {
-		st, err := a.AccountAddFromCloud(loc, remoteID, pass)
+		st, err := a.accountAdd(loc, remoteID, open)
 		return SignInResult{BackendStatePayload: st}, err
 	}
 	loc = cloudLocation(loc)
-	r, key, err := a.cloudAccountFor(loc, remoteID, pass)
+	r, key, err := a.cloudAccountFor(loc, remoteID, open)
 	if err != nil {
 		return fail(err)
 	}

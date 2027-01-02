@@ -34,10 +34,28 @@ func TestTable(t *testing.T) {
 }
 
 func TestFind(t *testing.T) {
-	eps := []Episode{{ID: 1, Ep: 1, Sort: 29}, {ID: 2, Ep: 2, Sort: 30}}
-	for n, want := range map[int]int{1: 0, 2: 1, 29: 0, 30: 1, 3: -1} {
-		if got := Find(eps, n); got != want {
-			t.Errorf("%d: %d, want %d", n, got, want)
+	for _, tc := range []struct {
+		name         string
+		eps          []Episode
+		n, find, nth int
+	}{
+		{"local", []Episode{{Ep: 1, Sort: 29}, {Ep: 2, Sort: 30}}, 2, 1, 1},
+		{"cumulative", []Episode{{Ep: 1, Sort: 29}, {Ep: 2, Sort: 30}}, 29, 0, -1},
+		{"prefer local", []Episode{{Ep: 1, Sort: 2}, {Ep: 2, Sort: 3}}, 2, 1, 1},
+		{"special only", []Episode{{Type: 1, Ep: 1, Sort: 1}}, 1, -1, -1},
+		{"special alongside regular", []Episode{{Type: 1, Ep: 1}, {Ep: 1}}, 1, 1, 1},
+		{"no number", []Episode{{}, {}}, 1, -1, -1},
+		{"invalid request", []Episode{{}}, 0, -1, -1},
+		{"duplicate ep", []Episode{{Ep: 5, Sort: 5}, {Ep: 5, Sort: 6}}, 5, -1, -1},
+		{"duplicate sort", []Episode{{Sort: 2}, {Sort: 2}}, 2, -1, -1},
+		{"offset sort", []Episode{{Sort: 2}, {Sort: 3}, {Sort: 4}, {Sort: 5}, {Sort: 6}}, 5, 3, 3},
+		{"missing local", []Episode{{Ep: 1, Sort: 1}, {Sort: 2}}, 2, 1, -1},
+	} {
+		if got := Find(tc.eps, tc.n); got != tc.find {
+			t.Errorf("%s: Find = %d, want %d", tc.name, got, tc.find)
+		}
+		if got := Nth(tc.eps, tc.n); got != tc.nth {
+			t.Errorf("%s: Nth = %d, want %d", tc.name, got, tc.nth)
 		}
 	}
 }

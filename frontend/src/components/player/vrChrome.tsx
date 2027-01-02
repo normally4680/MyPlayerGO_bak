@@ -7,7 +7,7 @@ import type { ChromeSurface } from './PlayerChrome';
 import { primaryKbd } from '../../lib/shortcuts';
 import { t, useT } from '../../i18n';
 import type { VrMode } from '../../types/app';
-import { vrActionAllowed, vrEscapeAction, vrFreeLookShouldExitOnFullscreen, vrInteractive, vrWantsMouseSpec, vrWantsPointerDown, vrWantsWheel, type VrInputSnap } from './vrInput';
+import { vrActionAllowed, vrEscapeAction, vrFreeLookShouldExitOnFullscreen, vrInteractive, vrWantsMouseSpec, vrWantsPointerDown, vrWantsWheel, type VrInputSnap, vrSwitched } from './vrInput';
 import { EMPTY_VR_MODE, VR_WHEEL_FOV_STEP, VR_WHEEL_ROLL_STEP, nextVrPreset, useVrView, vrBadge, vrSummary } from './vrView';
 
 function plainRect(r: DOMRect): TipRect {
@@ -160,9 +160,7 @@ export function useVrChrome(ctl: PlayerController, ctlRef: React.MutableRefObjec
       case 'vrToggle': {
         if (!canUse) return false;
         const cur = c.snap.vr ?? EMPTY_VR_MODE;
-        const next = cur.enabled
-          ? { ...cur, enabled: false, geometry: 'flat' as const }
-          : { ...cur, enabled: true, geometry: cur.geometry === 'flat' ? ('180' as const) : cur.geometry, stereo: cur.geometry === 'flat' ? ('sbs' as const) : cur.stereo };
+        const next = vrSwitched(cur, !cur.enabled);
         c.setVrMode(next, true);
         optsRef.current.flash(vrSummary(next), 'globe');
         return true;

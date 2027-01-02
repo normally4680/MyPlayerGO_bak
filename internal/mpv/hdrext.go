@@ -27,7 +27,8 @@ func HDRAnalysisDir(dataDir string) string {
 	return filepath.Join(dataDir, "extensions", "hdr-analysis")
 }
 
-// HDRAnalysisStamp is the extension's stamp file.
+// HDRAnalysisStamp is the stamp file of an extension that is a shader (VR
+// 全景播放 has one, too).
 type HDRAnalysisStamp struct {
 	ABI int `json:"abi"`
 }
@@ -36,12 +37,17 @@ type HDRAnalysisStamp struct {
 // load), "outdated" (a shader stamped with another ABI: it needs the
 // extension's update) or "" (none).
 func HDRAnalysisState(dir string) string {
-	if !filesPresent(dir, []string{shaders.HDRAnalysisFile, shaders.HDRAnalysisStamp}) {
+	return stampedState(dir, shaders.HDRAnalysisFile, shaders.HDRAnalysisStamp, shaders.HDRAnalysisABI)
+}
+
+// stampedState is that for any extension that is one shader with a stamp.
+func stampedState(dir, file, stamp string, abi int) string {
+	if !filesPresent(dir, []string{file, stamp}) {
 		return ""
 	}
 	var st HDRAnalysisStamp
-	raw, err := os.ReadFile(filepath.Join(dir, shaders.HDRAnalysisStamp))
-	if err != nil || json.Unmarshal(raw, &st) != nil || st.ABI != shaders.HDRAnalysisABI {
+	raw, err := os.ReadFile(filepath.Join(dir, stamp))
+	if err != nil || json.Unmarshal(raw, &st) != nil || st.ABI != abi {
 		return "outdated"
 	}
 	return "ok"

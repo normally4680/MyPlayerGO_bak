@@ -2,12 +2,14 @@
 // extensions.json, the assets of the "extensions" release
 // (scripts/build-extensions.ps1 runs it; see scripts/README.md).
 //
-//	go run ./build/tools/extpack -out dist/extensions -bdj <runtime folder> -nvidia <folder> -xess <folder> -cloud <folder> [-anime4k <folder>|download] [-only ext-bdj-menu] [-v ext-bdj-menu=1.5.2] [-min-app 0.0.1]
+//	go run ./build/tools/extpack -out dist/extensions -bdj <runtime folder> -nvidia <folder> -xess <folder> -cloud <folder> [-anime4k <folder>|download] [-nscale <folder>|download] [-only ext-bdj-menu] [-v ext-bdj-menu=1.5.2] [-min-app 0.0.1]
 //
 // A zip holds what goes into <data>\extensions\<dir>: the BD-J runtime
 // folder as it is (libbluray's jars and jre\); 画面增强's Anime4K shaders
-// with LICENSE.txt; HDR 分析's shader, generated from internal/shaders,
-// with its ABI stamp; the folders scripts/build-nvidia-interp.ps1 and
+// with LICENSE.txt, and CB1 NScale's as they were published, with their
+// licence, in nscale\; HDR 分析's shader, generated from internal/shaders,
+// with its ABI stamp, and VR 全景播放's likewise; the folders
+// scripts/build-nvidia-interp.ps1 and
 // scripts/build-cloud-drives.ps1 (one for each platform) made.
 // Packages left out with -only keep their entry from the manifest already
 // in -out (as does the ext-anime4k entry builds up to 0.0.2 download).
@@ -34,8 +36,10 @@ import (
 
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/extcat"
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/mpv"
+	"github.com/WhiteBr1ck/MyPlayerGO/internal/nscale"
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/shaders"
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/speech"
+	"github.com/WhiteBr1ck/MyPlayerGO/internal/store"
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/subsync"
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/subtrans"
 )
@@ -54,6 +58,7 @@ func main() {
 	lapse := flag.String("lapse", "", "字幕自动对轴's folder, with one for each platform in it (scripts/build-subtitle-sync.ps1)")
 	voice := flag.String("speech", "", "实时生成字幕's folder, with one for each platform in it (scripts/build-speech-subtitles.ps1)")
 	a4k := flag.String("anime4k", "download", "a folder with Anime4K's shaders, or \"download\" (the official release, checked)")
+	ns := flag.String("nscale", "download", "a folder with CB1 NScale (a clone of it), or \"download\"; checked either way")
 	only := flag.String("only", "", "comma-separated package ids to build (default: all)")
 	minApp := flag.String("min-app", "", "oldest app version the built packages need")
 	platform := flag.String("platform", "", "target platform (<os>-<arch>) for platform-specific packages (e.g. darwin-arm64; empty keeps legacy Windows entry)")
@@ -61,13 +66,13 @@ func main() {
 	flag.Var(&versions, "v", "id=version, to publish a package version other than the app's (repeatable)")
 	flag.Parse()
 
-	if err := run(*out, *bdj, *nvidia, *xess, *cloud, *lapse, *voice, *a4k, *only, *minApp, strings.TrimSpace(*platform), versions); err != nil {
+	if err := run(*out, *bdj, *nvidia, *xess, *cloud, *lapse, *voice, *a4k, *ns, *only, *minApp, strings.TrimSpace(*platform), versions); err != nil {
 		fmt.Fprintln(os.Stderr, "extpack:", err)
 		os.Exit(1)
 	}
 }
 
-func run(out, bdj, nvidia, xess, cloud, lapse, voice, a4k, only, minApp, platform string, versions []string) error {
+func run(out, bdj, nvidia, xess, cloud, lapse, voice, a4k, ns, only, minApp, platform string, versions []string) error {
 	ver := map[string]string{}
 	for _, v := range versions {
 		id, n, ok := strings.Cut(v, "=")
@@ -115,7 +120,7 @@ func run(out, bdj, nvidia, xess, cloud, lapse, voice, a4k, only, minApp, platfor
 		if (p.ID == "ext-nvidia-interp" || p.ID == "ext-xess-interp") && plat != "" && plat != extcat.DefaultWindowsPlatform {
 			continue // Windows only
 		}
-		files, err := sources(p, bdj, nvidia, xess, cloud, lapse, voice, a4k, plat)
+		files, err := sources(p, bdj, nvidia, xess, cloud, lapse, voice, a4k, ns, plat)
 		if err != nil {
 			return fmt.Errorf("%s: %w", p.ID, err)
 		}
@@ -128,6 +133,9 @@ func run(out, bdj, nvidia, xess, cloud, lapse, voice, a4k, only, minApp, platfor
 		e := extcat.Entry{ID: p.ID, Version: v, Category: p.Category, Platform: plat, Size: size, SHA256: sum, URL: name, MinApp: minApp}
 		if p.ID == "ext-hdr-falsecolor" {
 			e.ABI = shaders.HDRAnalysisABI
+		}
+		if p.ID == store.VrExtensionID {
+			e.ABI = shaders.VrABI
 		}
 		man.Extensions = slices.DeleteFunc(man.Extensions, func(x extcat.Entry) bool { return x.ID == p.ID && x.Platform == plat })
 		man.Extensions = append(man.Extensions, e)
@@ -162,7 +170,7 @@ type file struct {
 	data []byte
 }
 
-func sources(p extcat.Package, bdj, nvidia, xess, cloud, lapse, voice, a4k, platform string) ([]file, error) {
+func sources(p extcat.Package, bdj, nvidia, xess, cloud, lapse, voice, a4k, ns, platform string) ([]file, error) {
 	switch p.ID {
 	case subsync.ID:
 		if platform == "" {
@@ -191,6 +199,10 @@ func sources(p extcat.Package, bdj, nvidia, xess, cloud, lapse, voice, a4k, plat
 		}
 		return walk(bdj)
 	case "ext-enhance":
+		films, err := nscaleFiles(ns)
+		if err != nil {
+			return nil, err
+		}
 		if a4k != "download" {
 			if !mpv.Anime4KValid(a4k) {
 				return nil, fmt.Errorf("%s lacks Anime4K's shaders", a4k)
@@ -199,9 +211,10 @@ func sources(p extcat.Package, bdj, nvidia, xess, cloud, lapse, voice, a4k, plat
 			for _, n := range mpv.Anime4KFiles() {
 				list = append(list, file{name: n, path: filepath.Join(a4k, n)})
 			}
-			return append(list, file{name: "LICENSE.txt", data: []byte(mpv.Anime4KLicense)}), nil
+			return append(append(list, file{name: "LICENSE.txt", data: []byte(mpv.Anime4KLicense)}), films...), nil
 		}
-		return anime4kUpstream()
+		drawings, err := anime4kUpstream()
+		return append(drawings, films...), err
 	case "ext-hdr-falsecolor":
 		stamp, err := json.MarshalIndent(mpv.HDRAnalysisStamp{ABI: shaders.HDRAnalysisABI}, "", "  ")
 		if err != nil {
@@ -211,6 +224,17 @@ func sources(p extcat.Package, bdj, nvidia, xess, cloud, lapse, voice, a4k, plat
 			{name: shaders.HDRAnalysisFile, data: []byte(shaders.HDRAnalysisGLSL())},
 			{name: shaders.HDRAnalysisStamp, data: append(stamp, '\n')},
 			{name: "LICENSE.txt", data: []byte(hdrAnalysisLicense)},
+		}, nil
+	}
+	if p.ID == store.VrExtensionID {
+		stamp, err := json.MarshalIndent(mpv.HDRAnalysisStamp{ABI: shaders.VrABI}, "", "  ")
+		if err != nil {
+			return nil, err
+		}
+		return []file{
+			{name: shaders.VrFile, data: []byte(shaders.VrProjectionGLSL())},
+			{name: shaders.VrStamp, data: append(stamp, '\n')},
+			{name: "LICENSE.txt", data: []byte(shaders.VrLicense)},
 		}, nil
 	}
 	if p.ID == "ext-nvidia-interp" {
@@ -292,15 +316,7 @@ func walk(root string) ([]file, error) {
 // anime4kUpstream downloads Anime4K's release and takes the shaders the app
 // uses out of it.
 func anime4kUpstream() ([]file, error) {
-	resp, err := http.Get(mpv.Anime4KUpstreamURL)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("%s: HTTP %d", mpv.Anime4KUpstreamURL, resp.StatusCode)
-	}
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
+	raw, err := get(mpv.Anime4KUpstreamURL)
 	if err != nil {
 		return nil, err
 	}
@@ -338,6 +354,41 @@ func anime4kUpstream() ([]file, error) {
 		out = append(out, file{name: n, data: got[n]})
 	}
 	return append(out, file{name: "LICENSE.txt", data: []byte(mpv.Anime4KLicense)}), nil
+}
+
+// nscaleFiles are CB1 NScale's files from a clone of it, or downloaded, each
+// checked: its licence only allows them unchanged.
+func nscaleFiles(from string) ([]file, error) {
+	var out []file
+	for _, name := range nscale.Files() {
+		var raw []byte
+		var err error
+		if from != "download" {
+			raw, err = os.ReadFile(filepath.Join(from, filepath.FromSlash(name)))
+		} else {
+			raw, err = get(nscale.Source(name))
+		}
+		if err == nil {
+			err = nscale.Check(name, raw)
+		}
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, file{name: "nscale/" + name, data: raw})
+	}
+	return out, nil
+}
+
+func get(url string) ([]byte, error) {
+	resp, err := http.Get(url)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("%s: HTTP %d", url, resp.StatusCode)
+	}
+	return io.ReadAll(io.LimitReader(resp.Body, 32<<20))
 }
 
 // writeZip writes files to dst (via a temporary file) and returns its size

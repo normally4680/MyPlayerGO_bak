@@ -9,7 +9,7 @@ enum PlaybackText {
         if let server, !server.isEmpty, !server.contains("file not open"), f.code == .sourceReadFailed || f.code == .sourceUnreachable { return server }
         let key = switch f.code {
         case .sourceUnreachable: "unreachable"
-        case .sourceRefused: "refused"
+        case .sourceRefused: [404, 410].contains(f.httpStatus) ? "missing" : "refused"
         case .sourceRateLimited: "rateLimited"
         case .certificateRejected: "certificate"
         case .sourceReadFailed: "readFailed"

@@ -16,7 +16,13 @@ func init() {
 	sizeBounds = pageBounds
 	sizeSetBounds = func(w *mygo.Window, r mygo.Rectangle) {
 		if was := pageBounds(w); was.Width != r.Width || was.Height != r.Height {
-			w.SetBounds(r)
+			mygo.RunOnMain(func() {
+				// mygo takes the smallest size for one without the shadow, and
+				// would make a small window larger by it.
+				w.SetMinimumSize(playerMinW, playerMinH)
+				w.SetBounds(r)
+				playerSmallest(w)
+			})
 			sizeSettled(w, was)
 		}
 	}

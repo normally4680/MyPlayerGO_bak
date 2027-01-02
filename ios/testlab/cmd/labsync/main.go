@@ -10,6 +10,7 @@
 //	play <path> <seconds>       a film of the NAS was watched up to there
 //	fav <id> | unfav <id>       a favourite
 //	set accent|theme|bluray <value>
+//	set pc <word>               what only a PC has: the words VR films are known by, a click pauses
 //	shortcut <path>             a folder of this PC
 //	lines                       a Jellyfin server with two addresses, the second in use, and two songs with a heart
 //	unlines                     that server has only its first address again
@@ -169,6 +170,9 @@ func main() {
 				s.Settings.Theme = arg(2)
 			case "bluray":
 				s.Settings.BlurayMenuEnabled = arg(2) == "on"
+			case "pc":
+				s.Settings.VrKeywords, s.Settings.ClickPause = []string{arg(2)}, true
+				s.SetVrMemory("smb://127.0.0.1/media/vr.mp4", &store.VrSavedMode{Enabled: true, Geometry: "180"})
 			}
 		}))
 	case "shortcut":
@@ -212,7 +216,8 @@ func main() {
 		Home       []string `json:"home"`
 	}
 	s := st.Snapshot()
-	out := map[string]any{"accent": s.Settings.Accent, "theme": s.Settings.Theme, "language": s.Settings.Language, "bluray": s.Settings.BlurayMenuEnabled, "favorites": s.FavoriteIDs}
+	out := map[string]any{"accent": s.Settings.Accent, "theme": s.Settings.Theme, "language": s.Settings.Language, "bluray": s.Settings.BlurayMenuEnabled, "favorites": s.FavoriteIDs,
+		"schema": s.SchemaVersion, "pc": append(slices.Clone(s.Settings.VrKeywords), fmt.Sprint(s.Settings.ClickPause, " ", len(s.VrMemory)))}
 	films, servers, folders, tv := []film{}, []server{}, []string{}, []string{}
 	for _, h := range s.History {
 		films = append(films, film{h.Path, h.PositionSec, time.UnixMilli(h.PlayedAt).Format("15:04:05")})

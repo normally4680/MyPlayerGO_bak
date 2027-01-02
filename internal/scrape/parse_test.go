@@ -139,6 +139,15 @@ func TestParsePath(t *testing.T) {
 		{`D:\Movies\火星救援 (2015)\The.Martian.1080p.mkv`, want{Title: "The Martian", AltTitle: "火星救援", Year: 2015, Kind: "movie"}},
 		{`D:\Movies\Inception (2010)\movie.mkv`, want{Title: "Inception", Year: 2010, Kind: "movie"}},
 		{"https://dav.example.com/dav/Movies/Up%20(2009)/Up.mkv", want{Title: "Up", Year: 2009, Kind: "movie"}},
+		// Season 0 is the specials, in the name or the folder's.
+		{"smb://nas/video/Show Name/Season 1/Show.Name.S00E01.1080p.mkv", want{Title: "Show Name", Episode: 1, Kind: "tv"}},
+		{"smb://nas/video/Show Name/Specials/S00E02.mkv", want{Title: "Show Name", Episode: 2, Kind: "tv"}},
+		{"smb://nas/video/Show Name/Specials/07.mkv", want{Title: "Show Name", Episode: 7, Kind: "tv"}},
+		{"smb://nas/video/Specials/Some Film (2015).mkv", want{Title: "Some Film", Year: 2015, Kind: "movie"}},
+		{"smb://nas/video/Show Name/Season 0/03.mkv", want{Title: "Show Name", Episode: 3, Kind: "tv"}},
+		{"smb://nas/video/Show Name/Season 00/Show.Name.S01E04.mkv", want{Title: "Show Name", Season: 1, Episode: 4, Kind: "tv"}},
+		{"smb://nas/video/Show.Name.S02.1080p/S00E05.mkv", want{Title: "Show Name", Episode: 5, Kind: "tv"}},
+		{"smb://nas/video/剧集/【某剧】S00E06.mkv", want{Title: "某剧", Episode: 6, Kind: "tv"}},
 		// An episode in a folder named in the other script: the folder is
 		// the show's other name.
 		{"/local/Media/3 Anime/安达与岛村/[Airota&Nekomoe kissaten&LoliHouse] Adachi to Shimamura - 01 [BDRip 1080p HEVC-10bit FLAC].mkv", want{Title: "Adachi to Shimamura", AltTitle: "安达与岛村", Season: 1, Episode: 1, Kind: "tv"}},

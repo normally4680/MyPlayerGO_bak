@@ -762,7 +762,7 @@ export function useSimPlayer(d: SimDeps): PlayerController {
     setMusicStyle: () => {},
     prefs: { ...PREVIEW_PREFS, vrInvertMouse: simVrInvert, vrSensitivity: simVrSens },
     setAspect,
-    setVrMode: (mode) => setSimVr((v) => ({ ...mode, detected: mode.enabled || v.detected })),
+    setVrMode: (mode) => setSimVr((v) => ({ ...mode, detected: mode.enabled || v.detected, last: mode.enabled ? { geometry: mode.geometry, stereo: mode.stereo, eye: mode.eye } : v.last })),
     setVrCamera: (cam) => {
       if (cam.fov > 0) setSimVr((v) => ({ ...v, fov: cam.fov }));
     },

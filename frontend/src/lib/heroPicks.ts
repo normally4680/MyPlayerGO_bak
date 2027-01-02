@@ -1,5 +1,5 @@
 import type { HistoryEntry, MediaItem } from '../types/app';
-import { nextUp } from './nextUp';
+import { isSpecialFile, nextUp } from './nextUp';
 import type { ShelfUnit } from './shelf';
 
 /* The home's big picture: works picked at random once a run. */
@@ -26,7 +26,7 @@ export function heroFiles(u: ShelfUnit, playedAt: Map<string, number>, watched: 
     if ((playedAt.get(e.path) ?? 0) > (last ? playedAt.get(last.path)! : 0)) last = e;
     if ((e.modTime ?? 0) > (newest.modTime ?? 0)) newest = e;
   }
-  const next = eps[nextUp(eps.map(watched), (i) => playedAt.get(eps[i].path) ?? 0)];
+  const next = eps[nextUp(eps.map(watched), (i) => playedAt.get(eps[i].path) ?? 0, (i) => isSpecialFile(eps[i].path))];
   return [...new Set([next, last, eps[0], newest])].filter((e): e is MediaItem => Boolean(e));
 }
 

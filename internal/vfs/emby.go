@@ -143,7 +143,8 @@ func mbSignIn(srv store.MountServer, good func(mbSession) bool) (_ mbSession, fa
 	defer func() { mbNoteFailed(key, failed) }()
 	base := mbBase(srv)
 	if srv.Username == "" && srv.Password != "" {
-		// An API key: find a user to browse as.
+		// An API key: find a user to browse as. A token of Jellyfin's Quick
+		// Connect is some user's own already.
 		s = mbSession{token: srv.Password, at: time.Now()}
 		var users []struct {
 			ID     string `json:"Id"`
@@ -151,8 +152,18 @@ func mbSignIn(srv store.MountServer, good func(mbSession) bool) (_ mbSession, fa
 				IsAdministrator bool `json:"IsAdministrator"`
 			} `json:"Policy"`
 		}
-		if err := mbGetJSON(srv, s, base+"/Users", &users); err != nil {
-			return mbSession{}, err
+		if srv.Protocol == "Jellyfin" {
+			var me struct {
+				ID string `json:"Id"`
+			}
+			if mbGetJSON(srv, s, base+"/Users/Me", &me) == nil {
+				s.userID = me.ID
+			}
+		}
+		if s.userID == "" {
+			if err := mbGetJSON(srv, s, base+"/Users", &users); err != nil {
+				return mbSession{}, err
+			}
 		}
 		for _, u := range users {
 			if s.userID == "" || u.Policy.IsAdministrator {

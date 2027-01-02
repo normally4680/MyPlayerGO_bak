@@ -171,6 +171,7 @@ func (c *Client) Collections(ctx context.Context, token, user string, kind int) 
 // Episode is one of a subject's, in its order.
 type Episode struct {
 	ID   int     `json:"id"`
+	Type int     `json:"type,omitempty"`
 	Ep   float64 `json:"ep"`   // counted in the subject
 	Sort float64 `json:"sort"` // counted on from the seasons before
 	Air  string  `json:"airdate"`
@@ -267,35 +268,47 @@ func pause(ctx context.Context) error {
 	}
 }
 
-// Find is the place of episode number n among a subject's: by its number in
-// the subject, else by the one counted on from the seasons before; -1 if
-// there is none.
+// Find prefers an episode's local number, then its cumulative number.
 func Find(eps []Episode, n int) int {
-	for i, e := range eps {
-		if e.Ep == float64(n) {
-			return i
-		}
-	}
-	for i, e := range eps {
-		if e.Sort == float64(n) {
-			return i
-		}
-	}
-	return -1
+	return findNumber(eps, n, true)
 }
 
-// Nth is the place of a subject's episode n, by its number in the subject
-// only (what Table.Show gives); -1 if it has none.
+// Nth takes a season-local number (as returned by Table.Show). Only use
+// cumulative numbers if the subject has no local numbers at all.
 func Nth(eps []Episode, n int) int {
+	return findNumber(eps, n, false)
+}
+
+// Missing episodes and specials can leave gaps. Never infer a number from
+// slice position or break a tie by choosing the first result.
+func findNumber(eps []Episode, n int, loose bool) int {
+	if n <= 0 {
+		return -1
+	}
+	idx := -1
 	numbered := false
 	for i, e := range eps {
-		if e.Ep == float64(n) {
-			return i
+		if e.Type != 0 {
+			continue
 		}
 		numbered = numbered || e.Ep > 0
+		if e.Ep == float64(n) {
+			if idx >= 0 {
+				return -1
+			}
+			idx = i
+		}
 	}
-	if !numbered && n > 0 && n <= len(eps) {
-		return n - 1
+	if idx >= 0 || (numbered && !loose) {
+		return idx
 	}
-	return -1
+	for i, e := range eps {
+		if e.Type == 0 && e.Sort == float64(n) {
+			if idx >= 0 {
+				return -1
+			}
+			idx = i
+		}
+	}
+	return idx
 }

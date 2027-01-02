@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -59,23 +58,6 @@ type bgmAccount struct {
 	Lost      bool   `json:"lost,omitempty"`
 	NoServers bool   `json:"noServers,omitempty"`
 	Synced    int64  `json:"synced,omitempty"`
-}
-
-// bgmRef is an episode of a subject, or a film (Ep 0). Loose: the number may
-// be one counted on from the seasons before.
-type bgmRef struct {
-	Subject int  `json:"subject"`
-	Ep      int  `json:"ep,omitempty"`
-	Loose   bool `json:"loose,omitempty"`
-}
-
-func (r bgmRef) key() string { return fmt.Sprintf("%d/%d", r.Subject, r.Ep) }
-
-func (r bgmRef) find(eps []bangumi.Episode) int {
-	if r.Loose {
-		return bangumi.Find(eps, r.Ep)
-	}
-	return bangumi.Nth(eps, r.Ep)
 }
 
 // bgmSeen is what the user has watched of the subjects that files here are of.
@@ -284,55 +266,6 @@ func (a *AppAPI) BangumiServers(on bool) {
 	a.bgmTell()
 }
 
-/* ---------- Which episode it is ---------- */
-
-func (b *bgmService) ofMeta(m scrape.Meta) (bgmRef, bool) {
-	if m.ID <= 0 {
-		return bgmRef{}, false
-	}
-	switch m.Source {
-	case "bangumi":
-		if m.Kind == "tv" {
-			return bgmRef{Subject: m.ID, Ep: m.Episode, Loose: true}, m.Episode > 0
-		}
-		return bgmRef{Subject: m.ID}, true
-	case "tmdb", "nfo":
-		return b.ofTMDB(m.Kind == "tv", m.ID, m.Season, m.Episode)
-	}
-	return bgmRef{}, false
-}
-
-func (b *bgmService) ofTMDB(tv bool, id, season, episode int) (bgmRef, bool) {
-	if !tv {
-		s := b.tables.Get().Film(id)
-		return bgmRef{Subject: s}, s > 0
-	}
-	if episode <= 0 {
-		return bgmRef{}, false
-	}
-	s, n := b.tables.Get().Show(id, season, episode)
-	return bgmRef{Subject: s, Ep: n}, s > 0
-}
-
-func (b *bgmService) ofServer(o vfs.OutsideItem) (bgmRef, bool) {
-	id := func(m map[string]string, k string) int { n, _ := strconv.Atoi(m[k]); return max(n, 0) }
-	switch o.Type {
-	case "Movie":
-		if s := id(o.IDs, "bangumi"); s > 0 {
-			return bgmRef{Subject: s}, true
-		}
-		return b.ofTMDB(false, id(o.IDs, "tmdb"), 0, 0)
-	case "Episode":
-		if r, ok := b.ofTMDB(true, id(o.Show, "tmdb"), o.Season, o.Episode); ok {
-			return r, true
-		}
-		// A show's Bangumi ID is its first season's.
-		s := id(o.Show, "bangumi")
-		return bgmRef{Subject: s, Ep: o.Episode}, s > 0 && o.Season == 1 && o.Episode > 0
-	}
-	return bgmRef{}, false
-}
-
 /* ---------- Watched here ---------- */
 
 // bgmWatched marks what req played, once its end was reached. It is counted
@@ -354,6 +287,7 @@ func (a *AppAPI) bgmWatched(req mpv.PlayRequest) {
 			b.mu.Unlock()
 		}()
 		var r bgmRef
+		var matched bool
 		if srv, ok := a.serverByID(req.ServerID); ok && vfs.IsMediaServer(srv.Protocol) {
 			if acc.NoServers || req.ReportItemID == "" {
 				return
@@ -362,17 +296,17 @@ func (a *AppAPI) bgmWatched(req mpv.PlayRequest) {
 			if err != nil {
 				return
 			}
-			r, _ = b.ofServer(o)
+			r, matched = b.ofServer(bgmWithSeason(srv, o))
 		} else {
 			p := req.Path
 			if req.DisplayPath != "" {
 				p = req.DisplayPath
 			}
 			if m, ok := a.meta().store.Get(req.ServerID + "|" + p); ok {
-				r, _ = b.ofMeta(m)
+				r, matched = b.ofMeta(m)
 			}
 		}
-		if r.Subject > 0 {
+		if matched && r.Subject > 0 {
 			a.bgmMark(dir, []bgmRef{r}, true)
 		}
 	}()
@@ -482,7 +416,7 @@ func (a *AppAPI) bgmSendKept(dir string) error {
 			b.lost(dir, acc.Token)
 			return errBgmLost
 		}
-		if bangumi.Again(err) {
+		if err != errBgmUnmatched && bangumi.Again(err) {
 			return err
 		}
 		if err != nil {
@@ -507,6 +441,8 @@ func (b *bgmService) lost(dir, token string) {
 	b.change(dir, func(acc *bgmAccount) { acc.Lost = acc.Lost || acc.Token == token })
 }
 
+var errBgmUnmatched = errors.New("bangumi: no matching episode")
+
 // send makes one change. The subject has to be in the collection before its
 // episodes can be marked, and is finished with its last one.
 func (b *bgmService) send(ctx context.Context, acc bgmAccount, c bgmChange) error {
@@ -529,11 +465,20 @@ func (b *bgmService) send(ctx context.Context, acc bgmAccount, c bgmChange) erro
 		return err
 	}
 	var ids []int
+	matched := false
 	for _, r := range c.Refs {
-		if i := r.find(eps); i >= 0 && eps[i].Seen != c.On {
+		i := r.find(eps)
+		if i < 0 || eps[i].ID <= 0 {
+			continue
+		}
+		matched = true
+		if eps[i].Seen != c.On {
 			ids = append(ids, eps[i].ID)
 			eps[i].Seen = c.On
 		}
+	}
+	if !matched {
+		return errBgmUnmatched
 	}
 	if len(ids) == 0 {
 		return nil

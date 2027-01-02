@@ -102,13 +102,23 @@ nonisolated enum Works {
         }
         for n in out.indices where out[n].isShow {
             out[n].files.sort { a, b in
-                let x = matches[fileKey(a)], y = matches[fileKey(b)]
+                let x = matches[fileKey(a)], y = matches[fileKey(b)], last = (isSpecial(a, x), isSpecial(b, y))
+                if last.0 != last.1 { return last.1 }
                 if let x, let y, (x.season, x.episode) != (y.season, y.episode) { return order(x) < order(y) }
                 return a.path.localizedStandardCompare(b.path) == .orderedAscending
             }
             out[n].folders.sort { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
         }
         return out
+    }
+
+    /// An episode of season 0. Without a number in the match, 0 only means that
+    /// nothing is known: then the file's name says it, or its folder's.
+    static func isSpecial(_ i: API.MediaItem, _ m: Match?) -> Bool {
+        if let m, m.episode > 0 { return m.season == 0 }
+        let parts = (i.path.removingPercentEncoding ?? i.path).split(separator: "/")
+        if let n = parts.last?.firstMatch(of: /(?i)(?:^|[^a-z0-9])s(\d{1,2})[ ._-]?e\d/) { return Int(n.1) == 0 }
+        return parts.dropLast().last?.wholeMatch(of: /(?i)specials?|sps?|ovas?|season[ ._-]*0{1,2}|s0{1,2}|特别篇|特別篇|番外篇?/) != nil
     }
 
     /// Specials after the seasons.

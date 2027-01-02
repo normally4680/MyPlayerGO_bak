@@ -39,8 +39,8 @@ import (
 /*
  * Extensions (Settings › 扩展插件). None ship with the app: 蓝光菜单 (the
  * BD-J runtime), 画面增强 (Anime4K's shaders; installing it turns the
- * whole feature on), HDR 分析 (its shader, stamped with the ABI this build
- * expects) are fetched on request from
+ * whole feature on), HDR 分析 and VR 全景播放 (a shader each, stamped with the
+ * ABI this build expects) are fetched on request from
  * the extension catalogue (package extcat: one "extensions" release of the
  * app's repository with a zip per package and extensions.json; a snapshot
  * of that built into the app stands in when it can't be read), checked
@@ -62,7 +62,8 @@ import (
  */
 
 const (
-	// extEnhance is 画面增强: Anime4K's shaders, and with them the feature.
+	// extEnhance is 画面增强: Anime4K's shaders and, from 1.1, CB1 NScale's,
+	// and with them the feature.
 	extEnhance = store.EnhanceExtensionID
 	// extAnime4K is what builds up to 0.0.2 called 画面增强's download;
 	// a request for it is one for extEnhance.
@@ -130,7 +131,7 @@ var extSources = map[string]extSource{
 		SHA256:    mpv.Anime4KUpstreamSHA256,
 		Size:      mpv.Anime4KUpstreamSize,
 		MaxSize:   16 << 20,
-		Version:   "1.0",
+		Version:   "1.0", // what the fallback installs: Anime4K alone
 		Files:     mpv.Anime4KFiles(),
 		Notes:     map[string]string{"LICENSE.txt": mpv.Anime4KLicense},
 		Dir:       mpv.Anime4KDir,
@@ -145,6 +146,15 @@ var extSources = map[string]extSource{
 		Valid:     mpv.HDRAnalysisValid,
 		Outdated:  func(root string) bool { return mpv.HDRAnalysisState(mpv.HDRAnalysisDir(root)) == "outdated" },
 		ABI:       shaders.HDRAnalysisABI,
+	},
+	store.VrExtensionID: {
+		ID:        store.VrExtensionID,
+		Version:   "1.0",
+		Dir:       mpv.VrDir,
+		Installed: func(root string) bool { return mpv.VrExtState(mpv.VrDir(root)) != "" },
+		Valid:     func(dir string) bool { return mpv.VrExtState(dir) != "" },
+		Outdated:  func(root string) bool { return mpv.VrExtState(mpv.VrDir(root)) == "outdated" },
+		ABI:       shaders.VrABI,
 	},
 	subsync.ID: {
 		ID:        subsync.ID,
@@ -357,6 +367,9 @@ func (a *AppAPI) startExtJob(id string, install func(context.Context, func(Exten
 			err = a.store.Update(func(st *store.State) {
 				setExtInstalled(st.Extensions, id, true)
 				setExtVersion(st.Extensions, id, src.Version)
+				if i := slices.IndexFunc(st.Extensions, func(e store.ExtensionItem) bool { return e.ID == extEnhance }); id == extEnhance && i >= 0 {
+					setNScale(&st.Extensions[i], mpv.NScaleInstalled(a.store.DataDir))
+				}
 			})
 		}
 		if err != nil && ctx.Err() != nil {
@@ -410,6 +423,9 @@ func (a *AppAPI) ExtensionUninstall(id string) ([]store.ExtensionItem, error) {
 	}
 	// mpv lets go of the shaders first, and OpenList ends.
 	a.reapplyEnhance()
+	if id == store.VrExtensionID {
+		a.vrExtensionChanged()
+	}
 	if id == extDrives {
 		stopDrives()
 	}
@@ -547,6 +563,8 @@ func setExtInstalled(exts []store.ExtensionItem, id string, on bool) {
 			f.Anime4KInstalled = on
 			if on {
 				f.Anime4K = true
+			} else {
+				f.NScaleInstalled = false
 			}
 		}
 	}
@@ -567,6 +585,20 @@ func enhanceParts(e *store.ExtensionItem) *store.EnhanceFeatures {
 		e.Enhance = store.EnhanceExtension().Enhance
 	}
 	return e.Enhance
+}
+
+// setNScale has 画面增强's 影视放大 follow the disk. The part is switched on
+// when its files come: with an update of an extension that had none.
+func setNScale(e *store.ExtensionItem, installed bool) bool {
+	if e.Enhance != nil && e.Enhance.NScaleInstalled == installed {
+		return false
+	}
+	f := enhanceParts(e)
+	f.NScaleInstalled = installed
+	if installed {
+		f.NScale = true
+	}
+	return true
 }
 
 // extInstalled says the download id is on disk: in the data folder, or the
@@ -645,11 +677,11 @@ func (a *AppAPI) syncExtensions() bool {
 				e.Version, changed = v, true
 			}
 		}
-		if e.ID == store.VrExtensionID && (!e.Installed || e.Kind != "builtin") {
-			e.Installed, e.Kind, changed = true, "builtin", true
-		}
 		if a4k := installed[extEnhance]; e.ID == extEnhance && (e.Enhance == nil || e.Enhance.Anime4KInstalled != a4k) {
 			enhanceParts(e).Anime4KInstalled, changed = a4k, true
+		}
+		if e.ID == extEnhance && setNScale(e, installed[extEnhance] && mpv.NScaleInstalled(a.store.DataDir)) {
+			changed = true
 		}
 		return changed
 	}
@@ -681,7 +713,7 @@ func (a *AppAPI) saveExtensions(exts []store.ExtensionItem) error {
 		seen[e.ID] = true
 	}
 	for _, e := range prev {
-		if (extSources[e.ID].Dir != nil || e.ID == store.VrExtensionID) && !seen[e.ID] {
+		if extSources[e.ID].Dir != nil && !seen[e.ID] {
 			exts = append(exts, e)
 		}
 	}
@@ -719,11 +751,14 @@ func enhanceOn(exts []store.ExtensionItem) store.EnhanceFeatures {
 // gateEnhance takes out of e what the extensions don't allow: a stale
 // setup in a page's storage can't turn on what is switched off or gone.
 // A part applies only while 画面增强 is on and the part is switched on
-// (Anime4K: and downloaded).
+// (Anime4K and NScale: and downloaded).
 func gateEnhance(e mpv.Enhance, exts []store.ExtensionItem, root string) mpv.Enhance {
 	f := enhanceOn(exts)
 	if !f.Anime4K || !f.Anime4KInstalled || !mpv.Anime4KInstalled(root) {
 		e.Anime4K, e.Anime4KHQ = "", false
+	}
+	if !f.NScale || !f.NScaleInstalled || !mpv.NScaleInstalled(root) {
+		e.NScale = ""
 	}
 	if !f.SdrToHdr {
 		e.SdrToHdr, e.SdrToHdrPeak = false, 0

@@ -52,3 +52,38 @@ func TestFilmFit(t *testing.T) {
 		t.Errorf("a very tall one, too: %v", k)
 	}
 }
+
+func TestFittedWindow(t *testing.T) {
+	type size struct{ w, h int }
+	for _, c := range []struct {
+		name   string
+		b      mygo.Rectangle // the window now
+		area   mygo.Rectangle
+		scale  float64
+		hw, hh float64 // its picture
+		films  map[[2]float64]size
+	}{
+		{"MacBook", mygo.Rectangle{X: 107, Y: 45, Width: 1521, Height: 998}, mygo.Rectangle{Y: 45, Width: 1736, Height: 998}, 2, 3042, 1711, map[[2]float64]size{
+			{1920, 1080}: {960, 682},
+			{1080, 1920}: {playerMinW, 998},
+			{1000, 2000}: {playerMinW, 998},
+			{400, 4000}:  {playerMinW, 998},
+			{4000, 400}:  {1736, playerMinH},
+		}},
+		{"4K at 150 %", mygo.Rectangle{X: 600, Y: 300, Width: 1280, Height: 780}, mygo.Rectangle{Width: 2560, Height: 1400}, 1.5, 1920, 924, map[[2]float64]size{
+			{1920, 1080}: {1280, 884},
+			{1080, 1920}: {playerMinW, 1400},
+		}},
+		{"1080p at 100 %", mygo.Rectangle{X: 300, Y: 100, Width: 1280, Height: 884}, mygo.Rectangle{Width: 1920, Height: 1040}, 1, 1280, 720, map[[2]float64]size{
+			{1080, 1920}: {playerMinW, 1040},
+			{640, 360}:   {playerMinW, 591},
+		}},
+	} {
+		for f, want := range c.films {
+			r, w, h, ok := fittedWindow(c.b, c.area, c.scale, c.hw, c.hh, f[0], f[1])
+			if !ok || r.Width != want.w || r.Height != want.h {
+				t.Errorf("%s, %v: %+v (picture %v × %v) %v, want %v", c.name, f, r, w, h, ok, want)
+			}
+		}
+	}
+}

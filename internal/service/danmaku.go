@@ -239,6 +239,7 @@ func (a *AppAPI) dmIdentify(req mpv.PlayRequest, dur float64) dmFilm {
 			f.title, f.year = d.SeriesName, 0
 			if m := reSxxExx.FindStringSubmatch(d.EpisodeLabel); m != nil {
 				f.season, _ = strconv.Atoi(m[1])
+				f.season = max(1, f.season) // 0: a special, or the server doesn't know
 				f.episode, _ = strconv.Atoi(m[2])
 			}
 		}
@@ -261,7 +262,7 @@ func (a *AppAPI) dmIdentify(req mpv.PlayRequest, dur float64) dmFilm {
 		}
 	}
 	if f.episode > 0 {
-		f.show = fmt.Sprintf("show|%s|%d", strings.ToLower(f.title), max(1, f.season))
+		f.show = fmt.Sprintf("show|%s|%d", strings.ToLower(f.title), f.season)
 		f.year = 0
 	}
 	return f
@@ -284,7 +285,7 @@ func (f dmFilm) matchName() string {
 	case f.title == "":
 		return strings.TrimSuffix(f.name, extOf(f.name))
 	case f.episode > 0:
-		return fmt.Sprintf("%s S%02dE%02d", f.title, max(1, f.season), f.episode)
+		return fmt.Sprintf("%s S%02dE%02d", f.title, f.season, f.episode)
 	case f.year > 0:
 		return fmt.Sprintf("%s (%d)", f.title, f.year)
 	}

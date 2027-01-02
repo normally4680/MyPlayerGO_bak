@@ -100,7 +100,7 @@ export const SubRows: React.FC<{
   /** Uses one (save: keeps it too). */
   onPick: (x: OnlineSub, save: boolean) => Promise<void>;
   onError: (text: string) => void;
-  /** Narrow (the player): the whole row uses it, the name takes two lines. */
+  /** Narrow (the player): the whole row uses it. */
   compact?: boolean;
 }> = ({ s, filmSec, picked, onPick, onError, compact }) => {
   const t = useT();

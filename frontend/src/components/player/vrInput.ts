@@ -1,3 +1,5 @@
+import type { VrMode } from '../../types/app';
+
 /**
  * Pure VR input / Escape / fullscreen transition guards shared by vrChrome
  * and unit-tested directly under Node (src/lib/test/ui.test.ts).
@@ -90,4 +92,14 @@ export function splitKeywords(raw: string): string[] {
   }
   end();
   return out;
+}
+
+/** The film with VR switched off, or on again as it was; 180° side by side
+ * when nothing is known of it. */
+export function vrSwitched(cur: VrMode, on: boolean): VrMode {
+  if (!on) return { ...cur, enabled: false, geometry: 'flat' };
+  if (cur.geometry !== 'flat') return { ...cur, enabled: true };
+  const was = cur.last;
+  if (!was?.geometry || was.geometry === 'flat') return { ...cur, enabled: true, geometry: '180', stereo: 'sbs' };
+  return { ...cur, enabled: true, geometry: was.geometry, stereo: was.stereo || cur.stereo, eye: was.eye || cur.eye };
 }

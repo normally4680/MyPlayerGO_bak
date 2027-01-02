@@ -6,6 +6,11 @@ param(
     # release, checked against its pinned SHA-256). Default: the portable
     # folder's downloaded copy, else 'download'.
     [string]$Anime4KSource = '',
+    # A folder with CB1 NScale (画面增强's 影视放大: a clone of
+    # github.com/CroqueMr/CB1-NScale), or 'download' (the published files);
+    # each file is checked against its pinned SHA-256. Default: the portable
+    # folder's downloaded copy, else 'download'.
+    [string]$NScaleSource = '',
     # NVIDIA AI 插帧's folder. Default: dist\nvidia-interp, which
     # build-nvidia-interp.ps1 makes.
     [string]$NvidiaSource = '',
@@ -53,6 +58,10 @@ if (-not $Anime4KSource) {
     $Anime4KSource = Join-Path $Portable 'data\extensions\anime4k'
     if (-not (Test-Path -LiteralPath (Join-Path $Anime4KSource 'Anime4K_Clamp_Highlights.glsl'))) { $Anime4KSource = 'download' }
 }
+if (-not $NScaleSource) {
+    $NScaleSource = Join-Path $Portable 'data\extensions\anime4k\nscale'
+    if (-not (Test-Path -LiteralPath (Join-Path $NScaleSource 'LICENSE'))) { $NScaleSource = 'download' }
+}
 
 if (-not $CloudSource) { $CloudSource = Join-Path $Root 'dist\cloud-drives' }
 if (-not $LapseSource) { $LapseSource = Join-Path $Root 'dist\subtitle-sync' }
@@ -60,7 +69,7 @@ if (-not $SpeechSource) { $SpeechSource = Join-Path $Root 'dist\speech-subtitles
 if (-not $NvidiaSource) { $NvidiaSource = Join-Path $Root 'dist\nvidia-interp' }
 if (-not $XessSource) { $XessSource = Join-Path $Root 'dist\xess-interp' }
 
-$ArgsList = @('run', './build/tools/extpack', '-out', $Out, '-anime4k', $Anime4KSource, '-nvidia', $NvidiaSource, '-xess', $XessSource, '-cloud', $CloudSource, '-lapse', $LapseSource, '-speech', $SpeechSource)
+$ArgsList = @('run', './build/tools/extpack', '-out', $Out, '-anime4k', $Anime4KSource, '-nscale', $NScaleSource, '-nvidia', $NvidiaSource, '-xess', $XessSource, '-cloud', $CloudSource, '-lapse', $LapseSource, '-speech', $SpeechSource)
 if ($Platform) { $ArgsList += @('-platform', $Platform) }
 if ($BdjSource) { $ArgsList += @('-bdj', $BdjSource) }
 if ($Only.Count -gt 0) { $ArgsList += @('-only', ($Only -join ',')) }
@@ -69,6 +78,7 @@ if ($MinApp) { $ArgsList += @('-min-app', $MinApp) }
 
 Write-Host "BD-J runtime: $(if ($BdjSource) { $BdjSource } else { '(not found: pass -BdjSource)' })"
 Write-Host "Anime4K:      $Anime4KSource"
+Write-Host "CB1 NScale:   $NScaleSource"
 Write-Host "NVIDIA:       $NvidiaSource"
 Write-Host "XeSS:         $XessSource"
 & go @ArgsList

@@ -949,8 +949,8 @@ func (c *Controller) syncShaders() error {
 	// real and is gone; a setting saved on still does nothing.
 	_ = split
 	list := []string{}
-	if vrOn && sp.VrProjection != "" {
-		list = append(list, sp.VrProjection)
+	if vr := c.vrShader(); vrOn && vr != "" {
+		list = append(list, vr)
 	}
 	if sp.ToneAdjust != "" {
 		list = append(list, sp.ToneAdjust)
@@ -970,11 +970,6 @@ func (c *Controller) syncShaders() error {
 	key := strings.Join(list, "|")
 	if key == prev {
 		return nil
-	}
-	if vrOn {
-		if err := sp.EnsureVrProjection(); err != nil {
-			return err
-		}
 	}
 	if len(plugins) > 0 {
 		c.hearShaders()

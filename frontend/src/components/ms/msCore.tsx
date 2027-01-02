@@ -302,7 +302,7 @@ export function useMSActions() {
   playerRunning(); // starts watching, so that the first menu knows
 
   const play = useCallback(
-    async (item: MSItem, opts?: { fromStart?: boolean; source?: MSSource; blurayMenu?: boolean }) => {
+    async (item: MSItem, opts?: { fromStart?: boolean; source?: MSSource; blurayMenu?: boolean; moviePartId?: string }) => {
       try {
         let target: MSItem | null = item;
         if (item.type === 'Series') {
@@ -324,7 +324,7 @@ export function useMSActions() {
         const src = opts?.source;
         const m: MediaItem =
           src?.streamUrl && target === item ? { ...base, streamUrl: src.streamUrl, hasBlurayMenu: Boolean(src.disc), container: (src.disc ? 'ISO' : (src.container || base.container).toUpperCase()) as MediaItem['container'] } : base;
-        playItem(m, { fromStart: opts?.fromStart, serverResume: true, blurayMenu: opts?.blurayMenu });
+        playItem(m, { fromStart: opts?.fromStart, serverResume: true, blurayMenu: opts?.blurayMenu, moviePartId: opts?.moviePartId });
       } catch (e) {
         showToast(errorMessage(e));
       }

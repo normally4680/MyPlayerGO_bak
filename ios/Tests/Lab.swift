@@ -23,6 +23,7 @@ enum Lab {
         case "SFTP": s.port = 12022; s.path = "/media"
         case "FTP": s.port = 12021; s.path = "/"; s.scheme = "ftp"
         case "Jellyfin": s.port = 18096; s.scheme = "http"
+        case "Parts": s.protocol = "Emby"; s.port = 18198; s.scheme = "http"
         default: break
         }
         return s

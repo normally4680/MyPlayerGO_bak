@@ -16,7 +16,7 @@ import { useImmersive } from './ms/msCore';
 import { useFullBackdrop } from '../lib/backdrop';
 import { useLogo } from '../lib/logo';
 import { metaKey, ownTitle, showsScrapedTitle, useMeta, withMeta } from '../lib/meta';
-import { nextUp, WATCHED } from '../lib/nextUp';
+import { bySeason, nextUp, WATCHED } from '../lib/nextUp';
 import { resumeSec } from '../lib/resume';
 import { openLocalDetail, useLocalDetail } from '../lib/detail';
 import { workKey } from '../lib/workKey';
@@ -43,7 +43,7 @@ export interface LocalSeriesGroup {
 
 /** The series a match is an episode of, or "" (a film, a show's page). */
 export function seriesKey(m: MetaView | null | undefined): string {
-  if (!m || m.kind !== 'tv' || !m.season || !m.episode) return '';
+  if (!m || m.kind !== 'tv' || !m.episode) return '';
   return workKey(m);
 }
 
@@ -66,7 +66,7 @@ export function groupEpisodes(files: MediaItem[], metas: (MetaView | null)[]): {
   const of = new Map<string, string>();
   for (const [key, g] of all) {
     if (g.episodes.length < 2) continue;
-    g.episodes.sort((a, b) => (a.meta.season ?? 0) - (b.meta.season ?? 0) || (a.meta.episode ?? 0) - (b.meta.episode ?? 0) || a.item.path.localeCompare(b.item.path, 'zh-CN', { numeric: true }));
+    g.episodes.sort((a, b) => bySeason(a.meta.season ?? 0, b.meta.season ?? 0) || (a.meta.episode ?? 0) - (b.meta.episode ?? 0) || a.item.path.localeCompare(b.item.path, 'zh-CN', { numeric: true }));
     // The show's details from an episode that has them (the first may be a
     // bare custom entry).
     g.meta = g.episodes.find((e) => e.meta.posterUrl)?.meta ?? g.episodes[0].meta;
@@ -112,7 +112,7 @@ function useSeriesState(g: LocalSeriesGroup) {
   return useMemo(() => {
     const p = g.episodes.map((e) => watched(e.item));
     const done = p.filter((x) => x >= DONE).length;
-    const next = nextUp(p, (i) => history.find((h) => h.path === g.episodes[i].item.path)?.playedAt ?? 0);
+    const next = nextUp(p, (i) => history.find((h) => h.path === g.episodes[i].item.path)?.playedAt ?? 0, (i) => !g.episodes[i].meta.season);
     return { progress: p, done, next, resume: p[next] > 0.02 && p[next] < DONE ? p[next] : 0 };
   }, [g, history, watched]);
 }
@@ -265,7 +265,7 @@ export const SeriesRow: React.FC<{ group: LocalSeriesGroup; index?: number; onOp
   const nextEp = group.episodes[st.next];
   const playNext = () => playItem(withMeta(nextEp.item, nextEp.meta));
   const nextLabel = st.resume > 0 ? t('detail.series.continueEp', { code: episodeCode(nextEp.meta) }) : t('detail.series.playEp', { code: episodeCode(nextEp.meta) });
-  const seasons = new Set(group.episodes.map((e) => e.meta.season ?? 0)).size;
+  const seasons = new Set(group.episodes.map((e) => e.meta.season ?? 0).filter((s) => s > 0)).size;
   const hint = st.resume > 0 ? t('detail.series.watchedTo', { code: episodeCode(nextEp.meta) }) : st.done >= n ? t('detail.series.allWatched') : st.done > 0 ? t('detail.series.watchedCount', { count: st.done }) : '';
   const sub = [seasons > 1 ? t('detail.series.seasonsAndEpisodes', { seasons, episodes: n }) : t('detail.series.episodesCount', { count: n }), hint].filter(Boolean).join('\u3000');
   const onContextMenu = (e: React.MouseEvent) =>
@@ -334,9 +334,9 @@ export const LocalSeriesPage: React.FC<{ group: LocalSeriesGroup; onBack: () => 
   const m = group.meta;
   const [heroLoaded, setHeroLoaded] = useState(false);
 
-  const seasons = useMemo(() => [...new Set(group.episodes.map((e) => e.meta.season ?? 0))].sort((a, b) => a - b), [group]);
+  const seasons = useMemo(() => [...new Set(group.episodes.map((e) => e.meta.season ?? 0))].sort(bySeason), [group]);
   const nextEp = group.episodes[st.next];
-  const [season, setSeason] = useState<number>(() => nextEp.meta.season ?? seasons[0]);
+  const [season, setSeason] = useState<number>(() => nextEp.meta.season ?? 0);
   useEffect(() => {
     if (!seasons.includes(season)) setSeason(seasons[0]);
   }, [seasons, season]);
@@ -444,7 +444,7 @@ export const LocalSeriesPage: React.FC<{ group: LocalSeriesGroup; onBack: () => 
                 );
               })
             ) : (
-              <h2 className="t-lg mr-1 font-semibold">{season > 0 ? t('detail.series.seasonN', { n: season }) : t('detail.series.episodesHeading')}</h2>
+              <h2 className="t-lg mr-1 font-semibold">{season > 0 ? t('detail.series.seasonN', { n: season }) : t('detail.series.specials')}</h2>
             )}
             <span className="t-xs t-num ml-1" style={{ color: 'var(--ink-3)' }}>
               {t('detail.series.watchedOf', { done: shown.filter((e) => st.progress[e.i] >= DONE).length, total: shown.length })}

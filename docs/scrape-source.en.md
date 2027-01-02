@@ -61,7 +61,7 @@ One entry, with these besides the fields above:
 
 ### `/episode?id=<id>&season=1&episode=2&lang=<language>`
 
-For series only; answer `404` without one.
+For series only; answer `404` without one. Specials have `season=0`.
 
 ```json
 { "title": "…", "overview": "…", "still": "pics/s1e2.jpg", "runtime": 41 }

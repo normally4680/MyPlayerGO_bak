@@ -74,7 +74,7 @@ struct FileFilmScreen: View {
             VStack(alignment: center ? .center : .leading, spacing: 3) {
                 // By its whole name it is the page's title already.
                 if f.rawName == nil { Text(verbatim: m.episodeTitle.isEmpty || !model.settings.showScrapedTitle ? f.title : m.episodeTitle).font(.system(.title3, weight: .semibold)).foregroundStyle(.white).multilineTextAlignment(center ? .center : .leading) }
-                Text(verbatim: L("detail.seasonEpisode", ["season": m.season, "episode": m.episode])).font(.system(.subheadline, weight: .medium)).foregroundStyle(.white.opacity(0.7))
+                Text(verbatim: m.season > 0 ? L("detail.seasonEpisode", ["season": m.season, "episode": m.episode]) : L("detail.specialN", ["n": m.episode])).font(.system(.subheadline, weight: .medium)).foregroundStyle(.white.opacity(0.7))
             }
         }
         FactsAndScores(isWide: l.isWide) {

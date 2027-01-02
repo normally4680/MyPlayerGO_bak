@@ -209,7 +209,7 @@ extension API.MediaItem {
         if m.year > 0 { i.year = m.year }
         if m.kind == "tv" {
             i.kind = "series"
-            if m.season > 0, m.episode > 0 { i.episodeLabel = String(format: "S%02dE%02d", m.season, m.episode) }
+            if m.episode > 0 { i.episodeLabel = String(format: "S%02dE%02d", m.season, m.episode) }
         }
         // What the user chose, then what lies beside the file, then the source's.
         if i.posterUrl.isEmpty || m.custom && !m.posterUrl.isEmpty { i.posterUrl = m.posterUrl }

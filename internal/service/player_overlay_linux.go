@@ -88,10 +88,7 @@ func roundWindow(w *mygo.Window, window string, titleBarHeight int32) {
 	mygo.RunOnMain(func() {
 		winx.RoundWindow(w.NativeHandle(), window, restored, window != "player" || !playerTransparent)
 		if window == "player" {
-			// GTK counts the shadow in: the page, with all its buttons, would
-			// get narrower than it may.
-			fw, fh := winx.FrameRoom(w.NativeHandle())
-			w.SetMinimumSize(playerMinW+int(fw), playerMinH+int(fh))
+			playerSmallest(w)
 		}
 		winx.OwnTitleButtons(w.NativeHandle(), titleBarHeight, func(start, end int32) {
 			// As mygo tells the page of its own, which are none here.
@@ -103,6 +100,14 @@ func roundWindow(w *mygo.Window, window string, titleBarHeight int32) {
 	if window == "player" {
 		sideButtons(w, true)
 	}
+}
+
+// playerSmallest sets the player's smallest size. GTK counts the shadow in:
+// without its room the page, with all its buttons, would get narrower than it
+// may. UI thread.
+func playerSmallest(w *mygo.Window) {
+	fw, fh := winx.FrameRoom(w.NativeHandle())
+	w.SetMinimumSize(playerMinW+int(fw), playerMinH+int(fh))
 }
 
 // WindowKey is the StateKey of a window. On Wayland it has its own: a place is

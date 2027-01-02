@@ -1,6 +1,5 @@
 {
   "onboarding.createLocalDesc": ["保存在这台设备上，之后可以开启云同步", "Kept on this device; cloud sync can be turned on later", "儲存在這部裝置上，之後可以開啟雲端同步"],
   "tv.guide.sources": ["影片在哪里", "Where Are Your Films?", "影片在哪裡"],
-  "tv.guide.account": ["账户", "Account", "帳號"],
-  "tv.guide.line": ["网络共享、媒体服务器和直播，一个播放器", "Network shares, media servers and live TV, in one player", "網路共用、媒體伺服器和直播，一個播放器"]
+  "tv.guide.account": ["账户", "Account", "帳號"]
 }

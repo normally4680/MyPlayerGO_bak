@@ -13,6 +13,7 @@ package mpv
 import (
 	"errors"
 	"io"
+	"math"
 )
 
 // DoviInfo is what a stream's RPUs say.
@@ -20,6 +21,10 @@ type DoviInfo struct {
 	Profile int    // 4, 5, 7, 8; 0 when no RPU was read
 	EL      string // "FEL" or "MEL" (profile 7 only)
 	RPUs    int    // RPUs parsed
+	// PQBase: the base layer is an HDR10 picture. Profile 7's always is;
+	// profile 8 can stand on HLG or SDR as well, which its RPUs then bend to
+	// PQ, while they leave the brightness of an HDR10 one as it is.
+	PQBase bool
 }
 
 // doviScanBytes is how much of a source is read to find its RPUs: a 4K
@@ -34,7 +39,7 @@ func ScanDovi(r io.Reader, limit int64) (DoviInfo, error) {
 		return DoviInfo{}, err
 	}
 	var info DoviInfo
-	fel, mel := 0, 0
+	fel, mel, straight, bent := 0, 0, 0, 0
 	for _, es := range tsStreams(buf) {
 		for i := 0; i+3 <= len(es); i++ {
 			// NAL header of UNSPEC62 (0x7C 0x01) then rpu_nal_prefix 25.
@@ -51,6 +56,12 @@ func ScanDovi(r io.Reader, limit int64) (DoviInfo, error) {
 			}
 			info.Profile = rpu.profile
 			info.RPUs++
+			switch rpu.luma {
+			case lumaStraight:
+				straight++
+			case lumaBent:
+				bent++
+			}
 			switch rpu.el {
 			case "FEL":
 				fel++
@@ -69,6 +80,7 @@ func ScanDovi(r io.Reader, limit int64) (DoviInfo, error) {
 	if info.RPUs < 2 {
 		return DoviInfo{}, nil
 	}
+	info.PQBase = info.Profile == 7 || info.Profile == 8 && straight > 0 && bent == 0
 	if info.Profile == 7 {
 		// Any frame with a residual makes it a FEL (dovi_tool's is_mel is
 		// per frame; a MEL has none anywhere).
@@ -162,7 +174,17 @@ func unescapeRBSP(b []byte) []byte {
 type rpuSummary struct {
 	profile int
 	el      string // "FEL"/"MEL" when the RPU carries NLQ data
+	luma    lumaCurve
 }
+
+// lumaCurve is what an RPU does to the base layer's brightness.
+type lumaCurve int
+
+const (
+	lumaUnknown  lumaCurve = iota // it doesn't say (the last one's goes on)
+	lumaStraight                  // nothing
+	lumaBent
+)
 
 var errRPU = errors.New("not a Dolby Vision RPU")
 
@@ -252,12 +274,15 @@ func parseRPU(b []byte) (rpuSummary, error) {
 	}
 	r.ue() // num_x_partitions_minus1
 	r.ue() // num_y_partitions_minus1
-	coef := func() {
+	// coef reads a coefficient and says whether it is the whole number n.
+	coef := func(n int64) bool {
 		if coefType == 0 {
-			r.se()
+			whole := r.se()
+			return r.bits(int(denom)) == 0 && whole == n
 		}
-		r.bits(int(denom))
+		return r.bits(int(denom)) == uint64(math.Float32bits(float32(n)))
 	}
+	straight := true
 	for c := range 3 {
 		for range pieces[c] {
 			switch r.ue() { // mapping_idc
@@ -269,17 +294,26 @@ func parseRPU(b []byte) (rpuSummary, error) {
 				if order == 0 && r.flag() {
 					return s, errRPU // linear interpolation: never seen in the wild
 				}
-				for range order + 2 {
-					coef()
+				for i := range order + 2 {
+					n := int64(0)
+					if i == 1 {
+						n = 1 // y = 0 + 1x (+ 0x²)
+					}
+					if !coef(n) && c == 0 {
+						straight = false
+					}
 				}
 			case 1: // MMR
 				order := r.bits(2)
 				if order > 2 {
 					return s, errRPU
 				}
-				coef() // mmr_constant
+				coef(0) // mmr_constant
 				for range (order + 1) * 7 {
-					coef()
+					coef(0)
+				}
+				if c == 0 {
+					straight = false
 				}
 			default:
 				return s, errRPU
@@ -288,6 +322,10 @@ func parseRPU(b []byte) (rpuSummary, error) {
 				return s, r.err
 			}
 		}
+	}
+	s.luma = lumaBent
+	if straight {
+		s.luma = lumaStraight
 	}
 	if !nlq {
 		return s, r.err

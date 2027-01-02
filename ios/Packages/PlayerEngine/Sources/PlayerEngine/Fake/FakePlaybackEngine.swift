@@ -146,7 +146,11 @@ public final class FakePlaybackEngine: PlaybackEngine {
         }
     }
 
-    public func stop() {
+    /// How the last film was stopped, for tests.
+    public private(set) var keptDisplay = false
+
+    public func stop(keepsDisplay: Bool) {
+        keptDisplay = keepsDisplay
         end()
         request = nil
         state = .idle

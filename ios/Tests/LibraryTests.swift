@@ -119,6 +119,22 @@ final class WorksTests: XCTestCase {
         XCTAssertEqual(Works.group(files, matches: [:]).count, 2)
     }
 
+    /// By their match, by their name, and with only some of them matched.
+    func testSpecialsStandLast() {
+        let files = ["/tv/Show/Show.S00E01.mkv", "/tv/Show/Show.S01E01.mkv", "/tv/Show/Show.S01E02.mkv", "/tv/Show/Show.S02E01.mkv", "/tv/Show/Show.S00E02.mkv"].map { file($0, show: "/tv/Show") }
+        let numbers = [(0, 1), (1, 1), (1, 2), (2, 1), (0, 2)], sorted = [1, 2, 3, 0, 4].map { files[$0].path }
+        for known in [[], [0, 1, 2, 3, 4], [1], [0, 2]] {
+            let m = Dictionary(uniqueKeysWithValues: known.map { (Works.fileKey(files[$0]), Match(key: "tmdb|1", isShow: true, season: numbers[$0].0, episode: numbers[$0].1)) })
+            let w = Works.group(files, matches: m)
+            XCTAssertEqual(w.count, 1)
+            XCTAssertEqual(w[0].files.map(\.path), sorted, "matched: \(known)")
+        }
+        // Loose files: an episode of season 0 belongs to its show.
+        let loose = files.map { f in var x = f; x.showPath = ""; return x }
+        let m = Dictionary(uniqueKeysWithValues: loose.indices.map { (Works.fileKey(loose[$0]), Match(key: "tmdb|1", isShow: true, season: numbers[$0].0, episode: numbers[$0].1)) })
+        XCTAssertEqual(Works.group(loose, matches: m).map { $0.files.map(\.path) }, [sorted])
+    }
+
     func testVersionsOfAFilm() {
         let files = [file("/m/Dune.2160p.mkv"), file("/m/Dune.1080p.mkv"), file("/m/Heat.mkv")]
         let m = [Works.fileKey(files[0]): Match(key: "tmdb|2", isShow: false), Works.fileKey(files[1]): Match(key: "tmdb|2", isShow: false)]

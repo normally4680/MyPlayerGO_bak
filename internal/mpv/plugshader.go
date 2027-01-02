@@ -24,8 +24,9 @@ import (
  *
  * One that is broken doesn't stop the film: libplacebo says so in the log,
  * leaves that hook out and plays on. The log is read over a connection of
- * its own, opened with the first plugin shader. When it reports a shader,
- * each plugin shader is tried by itself (findBroken), and the ones that fail
+ * its own, opened with the first plugin shader (or NScale's, nscale.go). When
+ * it reports a shader, each plugin shader is tried by itself (findBroken), and
+ * the ones that fail
  * are taken out and reported (OnShadersFailed). So nothing is blamed for an
  * error it didn't make, Anime4K's or our own shaders' included.
  *
@@ -243,6 +244,9 @@ func (c *Controller) hearShaders() {
 				close(ready)
 			}
 			if m.Event == "log-message" && shaderFailure(m.Prefix, m.Text) {
+				c.mu.Lock()
+				c.shaderErrors++
+				c.mu.Unlock()
 				c.shaderFailed(cc)
 			}
 		}

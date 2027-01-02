@@ -1,6 +1,7 @@
 {
 "sources.title": ["媒体来源", "Sources", "媒體來源"],
 "sources.add": ["添加媒体来源", "Add Source", "新增媒體來源"],
+"browser.backTo": ["返回到", "Back To", "返回到"],
 "sources.nearby": ["附近的服务器", "Nearby", "附近的伺服器"],
 "sources.fileServers": ["文件服务器", "File Servers", "檔案伺服器"],
 "sources.onPhone": ["这台设备", "This Device", "這部裝置"],
@@ -39,9 +40,21 @@
 "sources.saveAnyway": ["仍然保存", "Save Anyway", "仍然儲存"],
 "sources.more": ["更多选项", "More Options", "更多選項"],
 "sources.plexScan": ["用手机扫描登录 Plex", "Scan to Sign In to Plex", "用手機掃描登入 Plex"],
+"sources.quick": ["快速连接", "Quick Connect", "快速連線"],
+"sources.quickEnter": ["在 Jellyfin 的「快速连接」里输入", "Enter it in Jellyfin under Quick Connect", "在 Jellyfin 的「快速連線」裡輸入"],
+"sources.quickOff": ["服务器没有开启快速连接", "Quick Connect is off on this server", "伺服器沒有開啟快速連線"],
 "sources.plexByHand": ["手动填写", "Enter by Hand", "手動填寫"],
 "sources.viewPosters": ["海报墙", "Poster Wall", "海報牆"],
 "sources.newCode": ["换一个二维码", "New Code", "更換 QR Code"],
   "speed.rate": ["带宽", "Bandwidth", "頻寬"],
-  "speed.peak": ["峰值", "Peak", "峰值"]
+  "speed.peak": ["峰值", "Peak", "峰值"],
+  "tv.phone.title": ["用手机设置", "Set Up with Your Phone", "用手機設定"],
+  "tv.phone.testing": ["正在连接 {name}…", "Connecting to {name}…", "正在連線 {name}…"],
+  "tv.phone.added": ["已添加 {name}", "{name} added", "已新增 {name}"],
+  "tv.phone.signedIn": ["已登录 {name}", "Signed in as {name}", "已登入 {name}"],
+  "tv.phone.here": ["手机已连接", "Phone connected", "手機已連線"],
+  "tv.none": ["没有找到", "Nothing found", "沒有找到"],
+  "tv.password.set": ["已设置", "Set", "已設定"],
+  "tv.password.none": ["未设置", "Not set", "未設定"],
+  "tv.password.lost": ["忘记后无法找回", "It can't be recovered", "忘記後無法找回"]
 }

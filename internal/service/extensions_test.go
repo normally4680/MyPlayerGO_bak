@@ -22,6 +22,7 @@ import (
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/extcat"
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/i18n"
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/mpv"
+	"github.com/WhiteBr1ck/MyPlayerGO/internal/nscale"
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/shaders"
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/store"
 )
@@ -288,6 +289,59 @@ func TestSyncExtensionsFollowsDisk(t *testing.T) {
 	a.syncExtensions()
 	if enhanceOn(a.store.Snapshot().Extensions).Anime4KInstalled {
 		t.Fatal("files gone: not installed")
+	}
+}
+
+// 影视放大 comes with an update of the extension: until then everything else
+// works as before, and the update switches it on.
+func TestNScaleComesWithAnUpdate(t *testing.T) {
+	a := newTestAPI(t)
+	dir := mpv.Anime4KDir(a.store.DataDir)
+	_ = os.MkdirAll(dir, 0o755)
+	for _, f := range mpv.Anime4KFiles() {
+		_ = os.WriteFile(filepath.Join(dir, f), []byte("x"), 0o644)
+	}
+	_ = extcat.WriteMarker(dir, extcat.Marker{ID: extEnhance, Version: "1.0"})
+	// As a state from before has it: the part isn't there at all.
+	_ = a.store.Update(func(st *store.State) {
+		for i := range st.Extensions {
+			if st.Extensions[i].ID == extEnhance {
+				st.Extensions[i].Enhance.NScale = false
+			}
+		}
+	})
+	a.syncExtensions()
+	want := mpv.Enhance{Anime4K: "a", NScale: "fast"}
+	parts := func() store.EnhanceFeatures { return enhanceOn(a.store.Snapshot().Extensions) }
+	if f := parts(); !f.Anime4KInstalled || f.NScale || f.NScaleInstalled {
+		t.Fatalf("1.0: %+v", f)
+	}
+	if g := gateEnhance(want, a.store.Snapshot().Extensions, a.store.DataDir); g.Anime4K != "a" || g.NScale != "" {
+		t.Fatalf("1.0: %+v", g)
+	}
+	for _, f := range nscale.Files() {
+		at := filepath.Join(mpv.NScaleDir(a.store.DataDir), filepath.FromSlash(f))
+		_ = os.MkdirAll(filepath.Dir(at), 0o755)
+		_ = os.WriteFile(at, []byte("x"), 0o644)
+	}
+	a.syncExtensions()
+	if f := parts(); !f.NScale || !f.NScaleInstalled {
+		t.Fatalf("1.1: %+v", f)
+	}
+	if g := gateEnhance(want, a.store.Snapshot().Extensions, a.store.DataDir); g.NScale != "fast" {
+		t.Fatalf("1.1: %+v", g)
+	}
+	// Switched off by the user, it stays off.
+	_ = a.store.Update(func(st *store.State) {
+		for i := range st.Extensions {
+			if st.Extensions[i].ID == extEnhance {
+				st.Extensions[i].Enhance.NScale = false
+			}
+		}
+	})
+	a.syncExtensions()
+	if g := gateEnhance(want, a.store.Snapshot().Extensions, a.store.DataDir); g.NScale != "" {
+		t.Fatalf("switched off: %+v", g)
 	}
 }
 

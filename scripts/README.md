@@ -128,7 +128,8 @@ gh release create "v$v" --repo WhiteBr1ck/MyPlayerGO --target main --title "v$v"
 | 扩展 | id | zip | 内容 | 目录 | 分类 |
 | --- | --- | --- | --- | --- | --- |
 | 蓝光菜单 | `ext-bdj-menu` | `bdj-menu-<版本>.zip` | libbluray 的 jar 和 Temurin 17 JRE（约 45 MB） | `bdj` | 交互 |
-| 画面增强 | `ext-enhance` | `enhance-<版本>.zip` | Anime4K 着色器和 LICENSE.txt；装上后 Anime4K、SDR 转 HDR、HDR 转 SDR 调整、RTX 才可用 | `anime4k` | 画质 |
+| 画面增强 | `ext-enhance` | `enhance-<版本>.zip` | Anime4K 着色器和 LICENSE.txt；从 `1.1` 起还有 CB1 NScale 的着色器（`nscale\`，未改动，附 LICENSE、NOTICE.md、PORTING.md）。装上后 Anime4K、影视放大、SDR 转 HDR、HDR 转 SDR 调整、RTX 才可用 | `anime4k` | 画质 |
+| VR 全景播放 | `ext-vr-player` | `vr-player-<版本>.zip` | 由 `internal/shaders` 生成的 `vr-projection.glsl`（改编自 mpv360）、ABI 标记 `vr-projection.json` 和 LICENSE.txt | `vr-player` | 交互 |
 | 字幕翻译 | `ext-subtitle-translate` | `subtitle-translate-<版本>.zip` | `translate.json`：微软翻译的地址和给 AI 模型的提示词（微软改地址时只更新扩展就行） | `subtitle-translate` | 交互 |
 | 网盘 | `ext-cloud-drives` | `cloud-drives-<版本>.zip`（每个平台一个） | 官方的 OpenList 程序，未改动，附许可证和源码地址（AGPL-3.0） | `cloud-drives` | 交互 |
 | 字幕自动对轴 | `ext-subtitle-sync` | `subtitle-sync-<版本>.zip`（每个平台一个） | 官方的 LAPSE 程序，未改动，附许可证和源码地址（GPL-3.0）；Windows 版另带微软 C++ 运行库 | `subtitle-sync` | 交互 |
@@ -140,6 +141,8 @@ gh release create "v$v" --repo WhiteBr1ck/MyPlayerGO --target main --title "v$v"
 扩展的版本号是两位：`1.0`、`1.1`、`2.0`，从 `1.0` 开始，界面上显示为 `v1.0`。用旧的三位编号装过的扩展算作 `1.0`。
 
 HDR 分析的着色器和应用代码互相依赖：`internal/shaders/hdr_analysis.go` 里的 `HDRAnalysisABI` 是两边约定的版本号，打包时写进 `hdr-analysis.json` 和清单的 `abi` 字段。应用只加载 ABI 和自己一致的着色器；不一致时显示「需要更新」，并且只接受清单里 ABI 一致的版本。改了着色器的参数或应用依赖的行为就把 `HDRAnalysisABI` 加一，重新打包 HDR 分析（`-Only ext-hdr-falsecolor`，配合 `-SetVersion` 换版本号），和新版应用一起发布。
+
+VR 全景播放同理，约定的版本号是 `internal/shaders/vr.go` 里的 `VrABI`（`-Only ext-vr-player`）。
 
 所有扩展放在同一个仓库里**一个固定的 Release**：标签 `extensions`，勾选 pre-release。这样它不会成为 `releases/latest`，自动更新只看应用自己的版本（客户端也会忽略标签不是版本号的 Release 和 pre-release）。这个 Release 的附件：
 
@@ -159,11 +162,21 @@ HDR 分析的着色器和应用代码互相依赖：`internal/shaders/hdr_analys
 ./scripts/build-extensions.ps1
 ```
 
-生成 `dist\extensions\extensions.json` 和各个 zip。蓝光菜单默认取自 `dist\MyPlayerGO-Portable\data\extensions\bdj`，没有时取旧的 `runtime\bdj`（也可以 `-BdjSource <文件夹>`，文件夹里要有 `libbluray-j2se-*.jar` 和 `jre\`）；画面增强的 Anime4K 着色器取自便携版已下载的副本，没有时从官方 Release 下载并校验；HDR 分析的着色器由 extpack 当场生成。在便携版里卸载蓝光菜单会删掉这些文件，所以先构建一次，把 zip 留好。
+生成 `dist\extensions\extensions.json` 和各个 zip。蓝光菜单默认取自 `dist\MyPlayerGO-Portable\data\extensions\bdj`，没有时取旧的 `runtime\bdj`（也可以 `-BdjSource <文件夹>`，文件夹里要有 `libbluray-j2se-*.jar` 和 `jre\`）；画面增强的 Anime4K 和 CB1 NScale 着色器取自便携版已下载的副本，没有时从官方地址下载，都会校验（也可以 `-NScaleSource <CB1-NScale 的克隆>`）；HDR 分析的着色器由 extpack 当场生成。在便携版里卸载蓝光菜单会删掉这些文件，所以先构建一次，把 zip 留好。
 
 - `-Only ext-bdj-menu`：只重新打包某个扩展，其他条目保留清单里原来的内容
 - `-SetVersion ext-bdj-menu=1.1`：以新版本号发布（换了 JRE 或 jar 时），不需要发布新版应用
 - `-MinApp 0.0.4`：需要更新版本的应用才能使用时填写
+
+### 影视放大（CB1 NScale）
+
+着色器的许可证是 CC BY-ND 4.0，只能原样分发，所以扩展里放的是官方文件，extpack 逐个校验 SHA-256（`internal/nscale`）。官方文件只适合固定的几种尺寸，应用在用户电脑上按影片和窗口的大小改写其中和尺寸有关的几行，网络的系数和计算不变，结果和作者自己的 `nscale_geometry.py` 逐字节相同。播放时再去掉「窗口多大才运行」的条件（`Plan.Text`），让各种窗口大小共用一份：mpv 读过的着色器到播放器关闭才释放，每个尺寸一份会占满内存。检查方法：
+
+```powershell
+$env:MPG_NSCALE_DIR = '<CB1-NScale 的克隆>'; go test ./internal/nscale
+```
+
+作者发布新版本时，更新 `internal/nscale` 里的校验值、来源的提交和 `testdata/hashes.txt`，以新的扩展版本号和新版应用一起发布：应用只用校验值对得上的文件。
 
 ### NVIDIA AI 插帧
 

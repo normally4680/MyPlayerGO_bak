@@ -9,19 +9,18 @@ import (
 // VrExtensionID is VR 全景播放's extension id.
 const VrExtensionID = "ext-vr-player"
 
-// VrExtension is the built-in VR panoramic playback switch (off by default).
+// VrExtension is VR 全景播放 (a download: the projection's shader).
 func VrExtension() ExtensionItem {
 	return ExtensionItem{
 		ID:        VrExtensionID,
 		Name:      "VR 全景播放",
 		Category:  "interact",
 		Version:   "1.0",
-		Size:      "内置",
 		Author:    "MyPlayerGO / mpv360",
-		Installed: true,
-		Enabled:   false,
+		Installed: false,
+		Enabled:   true,
 		Tag:       "180° / 360°",
-		Kind:      "builtin",
+		Kind:      "download",
 	}
 }
 
@@ -32,6 +31,10 @@ type VrSavedMode struct {
 	Stereo     string  `json:"stereo,omitempty"`
 	Eye        string  `json:"eye,omitempty"`
 	FisheyeFov float64 `json:"fisheyeFov,omitempty"`
+	// While shown flat: what it was before.
+	LastGeometry string `json:"lastGeometry,omitempty"`
+	LastStereo   string `json:"lastStereo,omitempty"`
+	LastEye      string `json:"lastEye,omitempty"`
 	// At is when it was chosen (Unix ms): the oldest make room.
 	At int64 `json:"at,omitempty"`
 }
@@ -68,10 +71,7 @@ func (s *State) SetVrMemory(key string, m *VrSavedMode) {
 }
 
 func ensureVrExtension(st *State) {
-	if idx := slices.IndexFunc(st.Extensions, func(e ExtensionItem) bool { return e.ID == VrExtensionID }); idx >= 0 {
-		st.Extensions[idx].Installed = true
-		st.Extensions[idx].Kind = "builtin"
-	} else {
+	if !slices.ContainsFunc(st.Extensions, func(e ExtensionItem) bool { return e.ID == VrExtensionID }) {
 		st.Extensions = append(st.Extensions, VrExtension())
 	}
 }

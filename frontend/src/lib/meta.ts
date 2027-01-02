@@ -166,13 +166,16 @@ export async function findBackdrops(items: MediaItem[], max: number): Promise<vo
   emit();
 }
 
+/** Whether a match is one episode. Season 0 (or none sent) is the specials. */
+export const isEpisodeMeta = (m: MetaView) => m.kind === 'tv' && Boolean(m.episode);
+
 /** A file with its match laid over it: artwork, title, year. The file's own
  * artwork (a poster next to it, a server's) stays first. With 显示刮削后的片名
  * off the file keeps its own name. */
 export function withMeta(item: MediaItem, m: MetaView | null): MediaItem {
   const own = ownTitle(item);
   if (!m) return own === item.title ? item : { ...item, title: own, originalTitle: own };
-  const ep = m.kind === 'tv' && m.season && m.episode ? `S${String(m.season).padStart(2, '0')}E${String(m.episode).padStart(2, '0')}` : '';
+  const ep = isEpisodeMeta(m) ? `S${String(m.season ?? 0).padStart(2, '0')}E${String(m.episode).padStart(2, '0')}` : '';
   return {
     ...item,
     title: (showScraped && m.title) || own,
@@ -330,14 +333,14 @@ export function useNfoStatus(): NfoStatus | null {
  * fileTitle: the file's own title, shown instead of the scraped one when
  * 显示刮削后的片名 is off. */
 export function metaToDetail(m: MetaView, fileTitle?: string): ItemDetail {
-  const ep = m.kind === 'tv' && m.season && m.episode;
+  const ep = isEpisodeMeta(m);
   const own = !showScraped && fileTitle ? fileTitle : '';
   return {
     id: String(m.id),
     type: m.kind === 'tv' ? (ep ? 'Episode' : 'Series') : 'Movie',
     name: own || (ep && m.episodeTitle ? m.episodeTitle : m.title),
     seriesName: ep && !own ? m.title : undefined,
-    episodeLabel: ep ? `S${String(m.season).padStart(2, '0')}E${String(m.episode).padStart(2, '0')}` : undefined,
+    episodeLabel: ep ? `S${String(m.season ?? 0).padStart(2, '0')}E${String(m.episode).padStart(2, '0')}` : undefined,
     originalTitle: own ? '' : m.originalTitle,
     overview: (ep && m.episodeOverview) || m.overview,
     tagline: m.tagline,

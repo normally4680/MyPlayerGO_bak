@@ -269,9 +269,6 @@ func (it *itunes) details(ctx context.Context, kind string, id int) (Meta, error
 
 // episode finds the season's collection, then the episode by track number.
 func (it *itunes) episode(ctx context.Context, id, season, episode int) (epInfo, error) {
-	if season <= 0 {
-		season = 1
-	}
 	key := "itunes-seasons-" + strconv.Itoa(id)
 	v, ok := it.memo.Load(key)
 	if !ok {

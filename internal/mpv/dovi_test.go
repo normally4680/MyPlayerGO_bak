@@ -147,6 +147,76 @@ func TestScanDoviProfile7(t *testing.T) {
 	}
 }
 
+// buildProfile8RPU multiplies the brightness by one and a fraction.
+func buildProfile8RPU(fraction uint64) []byte {
+	var w bitWriter
+	w.bits(2, 6)
+	w.bits(18, 11)
+	w.bits(1, 4)
+	w.bits(0, 4)
+	w.flag(true)
+	w.flag(false)
+	w.bits(0, 2)
+	w.ue(23)
+	w.bits(1, 2)
+	w.flag(false)
+	w.ue(2)
+	w.ue(2)
+	w.ue(4)
+	w.flag(false)
+	w.bits(0, 3)
+	w.flag(false) // elResample
+	w.flag(true)  // disableResidual => Profile 8
+	w.flag(false)
+	w.flag(false)
+	for range 3 {
+		w.ue(0)
+	}
+	for range 3 {
+		w.ue(0)
+		w.bits(0, 10)
+		w.bits(1023, 10)
+	}
+	w.ue(0)
+	w.ue(0)
+	for range 3 {
+		w.ue(0) // polynomial
+		w.ue(0) // order 1: two coefficients
+		w.flag(false)
+		w.se(0)
+		w.bits(0, 23)
+		w.se(1)
+		w.bits(fraction, 23)
+	}
+	return w.bytes()
+}
+
+// Profile 8 stands on HDR10 when its curve leaves the brightness alone.
+func TestScanDoviBase(t *testing.T) {
+	scan := func(rpu []byte) DoviInfo {
+		var b bytes.Buffer
+		for range 3 {
+			b.Write([]byte{0x00, 0x00, 0x01, 0x7C, 0x01, 0x19})
+			b.Write(rpu)
+			b.Write(make([]byte, 64))
+		}
+		info, err := ScanDovi(&b, 1<<20)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return info
+	}
+	if i := scan(buildProfile8RPU(0)); i.Profile != 8 || !i.PQBase {
+		t.Errorf("straight: %+v", i)
+	}
+	if i := scan(buildProfile8RPU(0x155555)); i.Profile != 8 || i.PQBase {
+		t.Errorf("bent: %+v", i)
+	}
+	if i := scan(buildProfile7RPU(true)); i.Profile != 7 || !i.PQBase {
+		t.Errorf("profile 7: %+v", i)
+	}
+}
+
 func TestParseEDLFirstTarget(t *testing.T) {
 	u := "http://127.0.0.1:54321/stream/smb/s1?path=foo%2F00075.m2ts"
 	edl := "edl://!no_chapters;%58%" + u + ",start=0.000000,length=3600.000000;%58%" + u + ",start=3600,length=100"

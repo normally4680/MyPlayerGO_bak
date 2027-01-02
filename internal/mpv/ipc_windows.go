@@ -87,6 +87,8 @@ func gpuAPIArgs() []string {
 
 func hwdecArg(mode string) string { return mode }
 
+func hwdecCodecArgs() []string { return nil }
+
 func shaderRoot(portableRoot, _ string) string { return portableRoot }
 
 func locateLibmpv(portableRoot string) string { return "" }

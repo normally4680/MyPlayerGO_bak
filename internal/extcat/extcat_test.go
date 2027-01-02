@@ -89,9 +89,12 @@ func TestBuiltin(t *testing.T) {
 			t.Errorf("mirrors of %s: %v", e.URL, us)
 		}
 	}
+	// Packages that come out with the next version: out of here once they are
+	// published and the snapshot is new (scripts/update-extension-snapshot.ps1).
+	next := map[string]bool{}
 	for _, p := range Packages {
-		if m.FindFor(p.ID, DefaultWindowsPlatform) == nil {
-			t.Errorf("%s is missing", p.ID)
+		if there := m.FindFor(p.ID, DefaultWindowsPlatform) != nil; there == next[p.ID] {
+			t.Errorf("%s: in the snapshot %v, yet to come %v", p.ID, there, next[p.ID])
 		}
 	}
 	if us := MirrorURLs("https://github.com/WhiteBr1ck/MyPlayerGO/releases/download/v0.1.0/x.exe"); us != nil {

@@ -13,7 +13,7 @@ func TestDanmakuNames(t *testing.T) {
 	}{
 		{dmFilm{title: "觉醒年代", season: 1, episode: 3}, "觉醒年代", "觉醒年代 S01E03"},
 		{dmFilm{title: "庆余年", season: 2, episode: 3}, "庆余年 第2季", "庆余年 S02E03"},
-		{dmFilm{title: "三体", episode: 3}, "三体", "三体 S01E03"},
+		{dmFilm{title: "三体", episode: 3}, "三体", "三体 S00E03"}, // a special
 		{dmFilm{title: "流浪地球2", year: 2023}, "流浪地球2", "流浪地球2 (2023)"},
 		{dmFilm{name: "home video.mkv"}, "home video", "home video"},
 	} {

@@ -33,7 +33,7 @@ const Row: React.FC<{ it: PlaylistItem; no?: number; audio: boolean; on: boolean
   const ep = meta?.kind === 'tv' && meta.episode ? meta : null;
   const own = !audio && !it.remoteId && !showsScrapedTitle() ? fileName(it.path.replace(/[\\/]+$/, '')) : '';
   const title = own || (ep ? ep.episodeTitle || ep.title : (meta?.title ?? it.title));
-  const sub = ep ? `S${String(ep.season ?? 1).padStart(2, '0')}E${String(ep.episode).padStart(2, '0')}` : it.sub;
+  const sub = ep ? `S${String(ep.season ?? 0).padStart(2, '0')}E${String(ep.episode).padStart(2, '0')}` : it.sub;
   // "01 Song" says its own number.
   const track = audio && !it.remoteId ? /^(\d{1,3})[\s._-]+(?=\S)/.exec(title) : null;
   const image = IMAGE.test(it.path.split('?')[0]);

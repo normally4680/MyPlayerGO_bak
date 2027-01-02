@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -138,6 +139,11 @@ func (a *AppAPI) HostPlay(req mpv.PlayRequest) error {
 		if req, err = a.resolveStrm(resolved); err != nil {
 			return err
 		}
+		// The engine asks over HTTP(S) alone: rtsp:// and the like would
+		// only say that the file may be damaged.
+		if scheme, _, ok := strings.Cut(req.Path, "://"); ok && req.Path != resolved.Path && !slices.Contains([]string{"http", "https", "file"}, strings.ToLower(scheme)) {
+			return &vfs.UserError{Message: i18n.T("vfs.err.strmNoVideo"), Detail: i18n.T("vfs.err.strmUnsupported")}
+		}
 	} else if ok && !req.LocalCopy {
 		if vfs.IsMediaServer(srv.Protocol) {
 			// An image or a disc folder of a media server: its stream.
@@ -201,7 +207,9 @@ func (a *AppAPI) hostMedia(req mpv.PlayRequest) HostMedia {
 		return m
 	}
 	srv, ok := a.serverByID(req.ServerID)
-	if !ok {
+	// A .strm of a share plays from the address in it (resolveStrm), not
+	// from the share.
+	if !ok || !vfs.IsMediaServer(srv.Protocol) && vfs.IsStrmFile(req.DisplayPath) {
 		m.setAgent(req)
 		return m
 	}

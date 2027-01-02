@@ -55,8 +55,9 @@ final class SessionTests: EngineTestCase {
             engine.play()
             await pause(0.5)
             let from = engine.currentPosition
+            let begun = Date()
             await pause(1.5)
-            XCTAssertEqual((engine.currentPosition - from) / 1.5, 1.5, accuracy: 0.25)
+            XCTAssertEqual((engine.currentPosition - from) / Date().timeIntervalSince(begun), 1.5, accuracy: 0.25)
 
             engine.isMuted = true
             XCTAssertEqual(engine.engine.volume, 0)

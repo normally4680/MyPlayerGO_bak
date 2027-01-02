@@ -6,7 +6,8 @@ import Foundation
 ///   -lab [SMB,…]      adds the servers of ios/testlab (all, or the ones named)
 ///                     IPTV adds the lab's channels
 ///                     网盘 has the drives opened at the lab's look-alike of 夸克 and UC, Quark adds one signed in to
-///   -home             shows the lab's folders of films and series on the home page, and the media servers' libraries
+///   -home [/path]     shows the lab's folders of films and series (or that one) on the home page, and the media servers' libraries
+///   -played           the files of the lab's folder 测试 were played, which nobody has a picture of
 ///   -guide            the first run's guide comes as in a release build; with any
 ///                     other argument alone it stays away
 ///   -show <server>/<name>   opens the page of that film, series or library of a media server;
@@ -28,6 +29,8 @@ enum DebugSetup {
         try? FileManager.default.removeItem(at: URL.cachesDirectory.appending(path: "library"))
         if let id = Bundle.main.bundleIdentifier { UserDefaults.standard.removePersistentDomain(forName: id) }
     }
+
+    private static var played: [API.HistoryEntry] = []
 
     static func servers() async throws {
         let args = CommandLine.arguments
@@ -59,17 +62,34 @@ enum DebugSetup {
             case "FTP": (s.port, s.scheme) = (12021, "ftp")
             case "Jellyfin": (s.port, s.scheme) = (18096, "http")
             case "Emby": (s.port, s.scheme) = (18196, "http")
+            // Emby with a film in two parts (lab.sh start parts).
+            case "Parts": (s.protocol, s.port, s.scheme) = ("Emby", 18198, "http")
             case "Plex": (s.port, s.scheme, s.password) = (13240, "http", "lab-plex-token")
             case "Feiniu": (s.protocol, s.port, s.scheme) = (ServerKind.feiniu, 18666, "http")
             // Nobody answers there.
             case "Nobody": (s.protocol, s.port, s.path) = ("SMB", 1, "/media")
             default: continue
             }
-            if args.contains("-home"), ["SMB", "NFS"].contains(p) { s.libraryPaths = ["/电影", "/剧集", "/动漫"] }
+            if args.contains("-home"), ["SMB", "NFS"].contains(p) {
+                let own = args.firstIndex(of: "-home").flatMap { $0 + 1 < args.count && args[$0 + 1].hasPrefix("/") ? args[$0 + 1] : nil }
+                s.libraryPaths = own.map { [$0] } ?? ["/电影", "/剧集", "/动漫"]
+            }
             s = try await Backend.shared.upsertServer(s)
             if args.contains("-home"), ["Jellyfin", "Emby", "Plex", "Feiniu"].contains(p), let h = try? await Backend.shared.msHome(s.id) {
                 s.libraryPaths = h.views.filter { $0.collectionType != "homevideos" }.map { "/" + $0.id }
                 _ = try await Backend.shared.upsertServer(s)
+            }
+            if args.contains("-played") {
+                for f in ["HDR", "格式", "画面", "损坏"] {
+                    guard let l = try? await Backend.shared.listDirectory(s.id, path: "/测试/" + f) else { continue }
+                    for i in l.entries.compactMap(\.media) where i.isRealFile && !i.isAudio {
+                        var h = API.HistoryEntry()
+                        (h.mediaId, h.title, h.path, h.serverId, h.container, h.isRealFile) = (i.id, i.title, i.path, i.serverId, i.container, true)
+                        (h.durationSec, h.positionSec, h.playedAt) = (60, Double(6 + played.count * 3 % 48), Int(Date.now.timeIntervalSince1970 * 1000) - played.count * 60_000)
+                        played.append(h)
+                    }
+                }
+                try await Backend.shared.saveHistory(played)
             }
         }
     }

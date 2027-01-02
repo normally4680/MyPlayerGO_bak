@@ -257,10 +257,12 @@ public final class AetherPlaybackEngine: PlaybackEngine {
             keyframes.reset()
             composesBothLayers = false
             servicesWereReset = false
+            #if !os(tvOS)
             // A paused film is still there when the app comes back, however long that takes:
             // by itself the engine lets go of it after 15 s. What a suspension took from it
             // `checkAfterReturn` finds out. A channel has moved on meanwhile.
             engine.retainsVideoPipelineWhenBackgrounded = !loaded.isLive
+            #endif
             if position > 0 { holdPosition(position) } else { releasePosition() }
             LogTap.shared.dualLayerTaken = false
             _ = try await engine.load(source: loaded.makeEngineSource(),
@@ -352,9 +354,10 @@ public final class AetherPlaybackEngine: PlaybackEngine {
         return o
     }
 
-    public func stop() {
+    public func stop(keepsDisplay: Bool) {
         ticket += 1
-        engine.stop()
+        // The sound is let go of either way.
+        engine.stop(resetDisplayCriteria: !keepsDisplay, finalTeardown: true)
         clear()
     }
 

@@ -16,7 +16,7 @@ import (
 )
 
 /*
- * 画质增强: Anime4K upscaling (GLSL shaders, a downloaded extension), SDR→HDR expansion
+ * 画质增强: Anime4K and CB1 NScale upscaling (GLSL shaders, a downloaded extension), SDR→HDR expansion
  * and HDR→SDR fine-tuning (libplacebo's own options, no extra shaders),
  * and the GPU vendors' video processors (NVIDIA RTX Video Super
  * Resolution / RTX Video HDR, Intel VSR) through mpv's d3d11vpp filter.
@@ -58,6 +58,10 @@ type Enhance struct {
 	NvidiaVSR bool `json:"nvidiaVsr"`
 	NvidiaHDR bool `json:"nvidiaHdr"`
 	IntelVSR  bool `json:"intelVsr"`
+	// NScale enlarges live-action films with CB1 NScale (nscale.go): "" (off),
+	// "fast" or "full". One of it, Anime4K and the video processors' super
+	// resolution enlarges the picture.
+	NScale string `json:"nscale"`
 	// Interp makes frames between the film's own: "" (off), "motion"
 	// (mpv's motion-compensated interpolation in step with the display, any
 	// GPU), "amd" (AMD's driver, twice the film's rate), "nvidia" (NVIDIA
@@ -75,6 +79,11 @@ const InterpToDisplay = 1
 
 // Normalized drops unknown choices and clamps the numbers.
 func (e Enhance) Normalized() Enhance {
+	if nscaleModels[e.NScale] == "" {
+		e.NScale = ""
+	} else {
+		e.Anime4K, e.NvidiaVSR, e.IntelVSR = "", false, false
+	}
 	switch e.Anime4K {
 	case "a", "b", "c", "aa", "bb", "ca":
 	default:
@@ -252,15 +261,25 @@ func (c *Controller) dataDir() string {
 	return filepath.Join(c.portableRoot, "data")
 }
 
-// EnhanceShaders are the Anime4K shaders the current setup wants, in
+// EnhanceShaders are the Anime4K or NScale shaders the current setup wants, in
 // order (none when it is off). The controller's shader list may put them
 // at its start so a list change doesn't drop them for a moment.
 func (c *Controller) EnhanceShaders() []string {
 	r := c.enhRun()
 	r.mu.Lock()
-	e := r.want
-	r.mu.Unlock()
-	return c.anime4kPaths(e)
+	defer r.mu.Unlock()
+	return c.enhancePaths(r)
+}
+
+// enhancePaths: one of the two is on. r.mu is held.
+func (c *Controller) enhancePaths(r *enhRun) []string {
+	if c.VrEnabled() {
+		return nil
+	}
+	if r.want.NScale != "" {
+		return r.nscale.paths()
+	}
+	return c.anime4kPaths(r.want)
 }
 
 func (c *Controller) anime4kPaths(e Enhance) []string {
@@ -285,16 +304,18 @@ func (c *Controller) anime4kPaths(e Enhance) []string {
 
 // isAnime4KPath tells the Anime4K entries of a glsl-shaders list: those in
 // the extension's folder dir (a plugin's file may have the same name).
+// NScale's are told by the folder of the fitted ones.
 func isAnime4KPath(dir, p string) bool {
 	return strings.EqualFold(filepath.Dir(filepath.Clean(p)), filepath.Clean(dir))
 }
 
-// withAnime4K is list with its Anime4K entries (those in dir) replaced by
-// want (put in front); same says list already holds exactly want, in order.
-func withAnime4K(dir string, list, want []string) (out []string, same bool) {
+// withEnhance is list with its Anime4K and NScale entries (those in dirs)
+// replaced by want (put in front); same says list already holds exactly want,
+// in order.
+func withEnhance(dirs, list, want []string) (out []string, same bool) {
 	var have, rest []string
 	for _, p := range list {
-		if isAnime4KPath(dir, p) {
+		if slices.ContainsFunc(dirs, func(dir string) bool { return isAnime4KPath(dir, p) }) {
 			have = append(have, p)
 		} else {
 			rest = append(rest, p)
@@ -578,9 +599,10 @@ type enhRun struct {
 	// cc is the connection the state below belongs to (a new mpv process
 	// starts from nothing).
 	cc *cmdConn
-	// a4k is the Anime4K list sent, shaderSeen the controller's shader
-	// list key when it was checked.
+	// a4k is the Anime4K or NScale list sent, shaderSeen the controller's
+	// shader list key when it was checked.
 	a4k        string
+	nscale     nscaleRun
 	shaderSeen string
 	// sent are the properties set (name → value); toneSeen and hdrSeen the
 	// controller's tone key and HDR look when they were last set.
@@ -684,6 +706,7 @@ func (c *Controller) syncEnhance(r *enhRun, force bool) bool {
 		// A new mpv: it has none of it.
 		r.cc = cc
 		r.a4k, r.shaderSeen, r.vpp, r.vppNext = "", "", "", ""
+		r.nscale.clear()
 		r.interp, r.passed, r.interpBad = "", false, ""
 		r.sent = map[string]string{}
 		r.toneSeen, r.hdrSeen = "", ""
@@ -699,15 +722,16 @@ func (c *Controller) syncEnhance(r *enhRun, force bool) bool {
 		return err
 	}
 
-	// Anime4K: put back whenever the controller sent its own list.
-	want := c.anime4kPaths(r.want)
+	// Anime4K or NScale: put back whenever the controller sent its own list.
+	c.syncNScale(r, cc, force)
+	want := c.enhancePaths(r)
 	wantKey := strings.Join(want, "|")
 	if force || wantKey != r.a4k || shaderKey != r.shaderSeen {
 		var cur []string
 		c.shMu.Lock()
 		if raw, err := cc.call(time.Second, "get_property", "glsl-shaders"); err == nil {
 			_ = json.Unmarshal(raw, &cur)
-			if list, same := withAnime4K(c.anime4kDir(), cur, want); same || call("set_property", "glsl-shaders", list) == nil {
+			if list, same := withEnhance([]string{c.anime4kDir(), c.nscaleCache()}, cur, want); same || call("set_property", "glsl-shaders", list) == nil {
 				r.a4k = wantKey
 				r.shaderSeen = shaderKey
 			}

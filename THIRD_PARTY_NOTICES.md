@@ -17,6 +17,7 @@ The Windows mpv has the changes in `build/mpv/patches` and `build/mpv/windows/pa
 
 The GNU GPL and LGPL require that the corresponding source code of these binaries be available. It is at the source addresses above; for the exact mpv build, use the mpv-winbuild-cmake revision of the date shown by `mpv --version`.
 Downloaded on request (not bundled): Anime4K GLSL shaders v4.0.1, MIT License, https://github.com/bloc97/Anime4K (the app writes their license beside them).
+CB1 NScale - Developed by CroqueMr (https://github.com/CroqueMr/CB1-NScale, Copyright © 2026 CroqueMr), in the same extension: the inference shaders with their learned coefficients, version 1.0, unchanged, CC BY-ND 4.0 (https://creativecommons.org/licenses/by-nd/4.0/) with the author's additional permission for equivalent technical ports; `LICENSE`, `NOTICE.md` and `PORTING.md` are in its folder. On the user's computer MyPlayerGO fits their picture sizes to the film and the window (`internal/nscale`, a technical port); the coefficients and the computation stay as they are. CroqueMr doesn't endorse MyPlayerGO.
 网盘, also downloaded on request, is the official OpenList program (GNU AGPL v3.0, https://github.com/OpenListTeam/OpenList), unchanged, which MyPlayerGO runs as a program of its own; its license and the address of its source are in its folder.
 字幕自动对轴, also downloaded on request, is the official LAPSE program (GNU GPL v3.0, https://github.com/Schwponaco-org/lapse), unchanged, which MyPlayerGO runs as a program of its own, with ONNX Runtime (MIT), the Silero VAD model (MIT) and, on Windows, the Microsoft C++ runtime; its license and the address of its source are in its folder.
 实时生成字幕, also downloaded on request, holds the SenseVoice speech model (FunASR Model Open Source License Agreement, https://github.com/FunAudioLLM/SenseVoice), sherpa-onnx (Apache License 2.0, https://github.com/k2-fsa/sherpa-onnx), ONNX Runtime (MIT) and the Silero VAD model (MIT), unchanged; their licenses are in its folder.
@@ -73,6 +74,7 @@ The iOS app compiles in the Go modules above (of mygo only the names and signatu
 | FriBidi 1.0.18 | LGPL-2.1-or-later | https://github.com/fribidi/fribidi |
 | Kubai Icons | MIT | https://www.npmjs.com/package/kubai-icons-react |
 | 115driver 1.3.5 (the cipher in `internal/clouddrive/m115.go` is a port of its) | MIT | https://github.com/SheltonZhu/115driver |
+| TweetNaCl.js 1.0.3 (`internal/phonelink/page/nacl.js`) | Unlicense | https://github.com/dchest/tweetnacl-js |
 | OpenList 4.2.10 (see below) | AGPL-3.0 | https://github.com/OpenListTeam/OpenList |
 
 The iOS app opens cloud drives itself, with the package `internal/clouddrive`. It was written after reading the drivers of OpenList, whose steps, addresses and constants it follows; the head of each file names the driver. The package is therefore licensed under the GNU Affero General Public License, version 3 (`internal/clouddrive/LICENSE`), except `m115.go`, which is under the MIT license. Section 13 of the GNU GPL, version 3, allows the two to be combined. The programs for Windows, macOS and Linux don't contain this package.
@@ -779,7 +781,7 @@ SOFTWARE.
 
 - Upstream: https://github.com/kasper93/mpv360
 - License: MIT
-- Used for: The built-in VR panoramic projection GLSL shader (`internal/shaders/vr.go`, adapted for `vo=gpu-next` dynamic parameters and output-resolution sampling).
+- Used for: The projection shader of the VR 全景播放 extension, not in the installer (`internal/shaders/vr.go`, adapted for `vo=gpu-next` dynamic parameters and output-resolution sampling).
 
 ```text
 MIT License

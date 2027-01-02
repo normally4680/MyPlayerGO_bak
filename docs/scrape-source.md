@@ -61,7 +61,7 @@
 
 ### `/episode?id=<id>&season=1&episode=2&lang=<语言>`
 
-剧集才需要，没有就返回 `404`。
+剧集才需要，没有就返回 `404`。特别篇的 `season` 是 `0`。
 
 ```json
 { "title": "……", "overview": "……", "still": "pics/s1e2.jpg", "runtime": 41 }

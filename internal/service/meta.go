@@ -84,6 +84,9 @@ type metaService struct {
 	store *scrape.Store
 	sc    *scrape.Scraper
 	nfo   *nfoQueue // nfosave.go
+
+	// reasked are the files tagScan had matched again since the app started.
+	reasked sync.Map
 }
 
 var (

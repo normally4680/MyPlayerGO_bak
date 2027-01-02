@@ -3,6 +3,7 @@ import { Switch } from '../ui/Primitives';
 import { FlatSlider } from './Scrubber';
 import { PanelHead } from './PlayerPanels';
 import { DEFAULT_VR_FOV, EMPTY_VR_MODE, VR_MAX_FOV, VR_MAX_ROLL, VR_MIN_FOV, vrSupportedStereos } from './vrView';
+import { vrSwitched } from './vrInput';
 import type { PlayerController } from './usePlayer';
 import type { VrEye, VrGeometry, VrMode, VrSampling, VrStereo } from '../../types/app';
 import { useT } from '../../i18n';
@@ -107,7 +108,7 @@ export const VrCard: React.FC<{
         <Switch
           size="sm"
           checked={vr.enabled}
-          onChange={(on) => apply(on ? { enabled: true, geometry: vr.geometry === 'flat' ? '180' : vr.geometry, stereo: vr.geometry === 'flat' ? 'sbs' : vr.stereo } : { enabled: false, geometry: 'flat' })}
+          onChange={(on) => ctl.setVrMode(vrSwitched(vr, on), true)}
           ariaLabel={tr('player.cards.vr')}
         />
       </PanelHead>

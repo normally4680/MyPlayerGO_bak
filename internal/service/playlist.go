@@ -28,6 +28,10 @@ import (
 
 // PlaylistItem is one file of the list, with what it takes to play it.
 type PlaylistItem struct {
+	MovieID      string   `json:"-"`
+	MoreParts    bool     `json:"-"`
+	PendingParts []string `json:"-"`
+
 	Title    string  `json:"title"`
 	Sub      string  `json:"sub,omitempty"`
 	ThumbURL string  `json:"thumbUrl,omitempty"`
@@ -144,6 +148,13 @@ func (p *playlist) take(dir int) (PlaylistItem, bool) {
 
 func (p *playlist) hasNext() bool { return len(p.next) > 0 || p.step(1) >= 0 }
 
+// The next disc belongs to the same movie even if auto-next is off.
+func (p *playlist) continuesMovie() bool {
+	i := p.step(1)
+	return p.queued == nil && i >= 0 && p.items[p.at].MoreParts &&
+		p.items[p.at].MovieID != "" && p.items[p.at].MovieID == p.items[i].MovieID
+}
+
 func (a *AppAPI) playlistState() PlaylistState {
 	s := a.store.Snapshot().Settings
 	p := playing
@@ -225,7 +236,7 @@ func (a *AppAPI) applyLoop() {
 	}
 	s := a.store.Snapshot().Settings
 	playing.mu.Lock()
-	audio, more := playing.audio, playing.hasNext()
+	audio, more, nextDisc := playing.audio, playing.hasNext(), playing.continuesMovie()
 	playing.mu.Unlock()
 	action := s.EndAction
 	if audio {
@@ -233,7 +244,7 @@ func (a *AppAPI) applyLoop() {
 		if s.MusicRepeat == "one" {
 			action = "loop"
 		}
-	} else if s.AutoNext && more {
+	} else if nextDisc || s.AutoNext && more {
 		action = "pause"
 	}
 	_ = a.mpv.SetEndAction(action)
@@ -260,6 +271,8 @@ func (a *AppAPI) playlistFor(req mpv.PlayRequest, given []PlaylistItem) {
 			items = nil
 		} else if len(items) == 0 {
 			title, items = a.playlistOf(req, audio)
+		} else if items[0].MovieID != "" {
+			title = items[0].Sub
 		} else {
 			title = a.folderTitle(req)
 			for i := range items {
@@ -483,6 +496,7 @@ func (a *AppAPI) playListed(it PlaylistItem) {
 		}
 	}
 	req := mpv.PlayRequest{Path: it.Path, Title: it.PlayTitle, ServerID: it.ServerID, MediaID: it.MediaID, ReportItemID: it.RemoteID, LogoURL: it.LogoURL,
+		MovieID: it.MovieID, MoreParts: it.MoreParts, PendingParts: it.PendingParts,
 		HasBlurayMenu: it.HasBlurayMenu, StartSec: a.resumePoint(it)}
 	if req.Title == "" {
 		req.Title = it.Title
@@ -555,7 +569,7 @@ func (a *AppAPI) playlistClosed() {
 func (a *AppAPI) playlistEnded(audio bool) bool {
 	s := a.store.Snapshot().Settings
 	playing.mu.Lock()
-	put := len(playing.next) > 0
+	put := len(playing.next) > 0 || playing.continuesMovie()
 	playing.mu.Unlock()
 	if !put && (audio && s.MusicEnd == "stop" || !audio && !s.AutoNext) {
 		return false

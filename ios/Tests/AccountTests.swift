@@ -214,6 +214,12 @@ final class LiveIndexTests: XCTestCase {
         XCTAssertNil(c.onAir(at: Date(ms: 2500)).now)
     }
 
+    func testTheClockTicksWhenProgrammesChange() {
+        for (second, wait) in [(0.0, 30.0), (29, 30), (45, 15.05), (59.9, 0.15)] {
+            XCTAssertEqual(LiveTime.untilTick(Date(timeIntervalSince1970: 1_800_000_000 + second)), wait, accuracy: 0.01)
+        }
+    }
+
     func testAHugeListIsQuick() {
         let all = (0..<20000).map { channel($0, "频道 \($0)", "组 \($0 % 200)", now: "节目 \($0)", stop: 9000) }
         let t = Date.now, i = LiveIndex(all), made = -t.timeIntervalSinceNow, u = Date.now

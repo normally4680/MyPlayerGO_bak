@@ -1,11 +1,13 @@
 import { isStrmPath } from '../strm';
 import { chapterMarks, followsDrag } from '../../components/player/scrubMath';
-import { VR_ESCAPE_GRACE_MS, splitKeywords, vrActionAllowed, vrEscapeAction, vrFreeLookShouldExitOnFullscreen, vrInteractive, vrWantsMouseSpec, vrWantsPointerDown, vrWantsWheel } from '../../components/player/vrInput';
-import type { PluginInfo } from '../../types/app';
+import { VR_ESCAPE_GRACE_MS, splitKeywords, vrActionAllowed, vrEscapeAction, vrFreeLookShouldExitOnFullscreen, vrInteractive, vrSwitched, vrWantsMouseSpec, vrWantsPointerDown, vrWantsWheel } from '../../components/player/vrInput';
+import { wasDrag } from '../../components/player/clickDrag';
+import { heldOnly } from '../../components/player/keyRepeat';
+import type { PluginInfo, VrMode } from '../../types/app';
 import { accentInUse, LOOK_VARS, lookVars, pluginText, themeInUse } from '../pluginLook';
 import type { CalendarEpisode, CalendarItem, CalendarSource, HistoryEntry, MediaItem, MetaView } from '../../types/app';
 import { dateText, monthDays, moveTime, timeText, withDate, withTime } from '../../components/ticket/timeEdit';
-import { nextUp } from '../nextUp';
+import { bySeason, isSpecialFile, nextUp } from '../nextUp';
 import { heroFiles, notFirst, pickHero, playedTimes, shuffled, stillThere } from '../heroPicks';
 import { shouldAsk } from '../metaMiss';
 import { shelfUnits } from '../shelf';
@@ -48,6 +50,12 @@ export function run(): number {
   eq('an episode finished: the one after it', paths(heroFiles(show, once, far({ '/s/1.mkv': 1 })))[0], '/s/2.mkv');
   eq('all of them finished: from the start', paths(heroFiles(show, once, far({ '/s/1.mkv': 1, '/s/2.mkv': 1, '/s/3.mkv': 1 })))[0], '/s/1.mkv');
   eq('two left half way: the one played last', nextUp([0.4, 1, 0.3, 0], (i) => [9, 20, 5, 0][i]), 0);
+  eq('the specials come last', [0, 2, 1, 0, 10].sort(bySeason), [1, 2, 10, 0, 0]);
+  const sp = (i: number) => i >= 3;
+  eq('a special watched: the show goes on where it was', [nextUp([1, 0, 0, 1], () => 1, sp), nextUp([0, 0, 0, 1], () => 1, sp), nextUp([1, 1, 1, 1, 0], () => 1, sp), nextUp([1, 1, 1, 1], () => 1, sp), nextUp([1, 0], () => 1, () => true)], [1, 0, 4, 0, 1]);
+  eq('specials by name', ['/a/Show.S00E01.mkv', '/a/Specials/01.mkv', '/a/Season 0/01.mkv', '/a/Show.S01E01.mkv', '/a/Season 10/01.mkv', '/Specials/Film/a.mkv', '/a/Bones00E1.mkv'].map(isSpecialFile), [true, true, true, false, false, false, false]);
+  const mixed = shelfUnits([file('/m/S.S00E01.mkv', { showPath: '/m' }), file('/m/S.S01E01.mkv', { showPath: '/m' })])[0];
+  eq('a card starts with the first season', mixed.show!.episodes.map((e) => e.path), ['/m/S.S01E01.mkv', '/m/S.S00E01.mkv']);
   eq('a glance is not a start', nextUp([1, 0.01, 0], () => 1), 1);
   eq('a show being watched: where one is', paths(heroFiles(show, playedTimes([{ path: '/s/3.mkv', playedAt: 7 }, { path: '/s/1.mkv', playedAt: 3 }] as HistoryEntry[]), far({ '/s/3.mkv': 0.5, '/s/1.mkv': 0.5 })))[0], '/s/3.mkv');
   const works: Record<string, string> = { '/1': 'a', '/2': 'a', '/3': '', '/4': 'b', '/5': 'c' };
@@ -165,6 +173,17 @@ export function run(): number {
   eq('only what it gives', [vars['--bg-window'], vars['--bg-raised'], vars['--bg-canvas'], vars['--bg-sunken'], vars['--field-bg-focus']], ['#e3eae1', '#fcfefb', undefined, undefined, '#fcfefb']);
   eq('nothing for the other appearance', [lookVars(moss.dark, 'dark'), lookVars(undefined, 'light')], [{}, {}]);
   eq('only known variables', Object.keys(vars).every((k) => (LOOK_VARS as readonly string[]).includes(k)), true);
+
+  eq('a key held down', [heldOnly(true, 'playPause', ' '), heldOnly(false, 'playPause', ' '), heldOnly(true, 'volumeUp', 'ArrowUp'), heldOnly(true, undefined, 'x'), heldOnly(true, undefined, 'MediaPlayPause')], [true, false, false, false, true]);
+  eq('a click, a drag, a click forwarded by the host', [wasDrag({ x: 100, y: 100 }, 103, 102), wasDrag({ x: 100, y: 100 }, 104, 104), wasDrag(null, 500, 500)], [false, true, false]);
+
+  // VR off and on again: as the film was, whichever way it went flat
+  const flat: VrMode = { enabled: false, geometry: 'flat', stereo: 'sbs', eye: 'left', fov: 100, fisheyeFov: 180, sampling: 'linear' };
+  const last = { geometry: '360' as const, stereo: 'tb' as const, eye: 'right' as const };
+  const shape = (m: VrMode) => [m.enabled, m.geometry, m.stereo, m.eye];
+  eq('VR off', shape(vrSwitched({ ...flat, ...last, enabled: true }, false)), [false, 'flat', 'tb', 'right']);
+  eq('VR on again', shape(vrSwitched({ ...flat, last }, true)), [true, '360', 'tb', 'right']);
+  eq('VR on, nothing known', [undefined, { geometry: '' as const, stereo: '' as const, eye: '' as const }].map((l) => shape(vrSwitched({ ...flat, last: l }, true))), [[true, '180', 'sbs', 'left'], [true, '180', 'sbs', 'left']]);
 
   // VR chrome input guards: plain 2D video passthrough, Escape grace, and fullscreen exit during free-look
   const flatVideo = { vrExtOn: true, vrEnabled: false, audio: false, image: false, discMenuActive: false };

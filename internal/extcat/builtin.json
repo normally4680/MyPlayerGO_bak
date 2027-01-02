@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generated": "2026-12-25T18:40:00Z",
+  "generated": "2026-12-31T15:41:20Z",
   "extensions": [
     {
       "id": "ext-anime4k",
@@ -85,11 +85,12 @@
     },
     {
       "id": "ext-enhance",
-      "version": "1.0",
+      "version": "1.1",
       "category": "quality",
-      "size": 275682,
-      "sha256": "8c8633e44fc2b15f1e268809e6ffb7a5aa478d0a1adea5fe97bd583a7dd75b41",
-      "url": "enhance-1.0.zip"
+      "size": 662144,
+      "sha256": "36ea552d2035de8f7b5c3d79bed123083d3f5d490c8a123068b8e52a48e6d1b3",
+      "url": "enhance-1.1.zip",
+      "minApp": "0.2.6"
     },
     {
       "id": "ext-hdr-falsecolor",
@@ -192,6 +193,16 @@
       "size": 610,
       "sha256": "dfd48794b717175b9913d788440973b6caccc3a8b397b6db55c5a1eda6b9603a",
       "url": "subtitle-translate-1.0.zip"
+    },
+    {
+      "id": "ext-vr-player",
+      "version": "1.0",
+      "category": "interact",
+      "size": 3728,
+      "sha256": "81a66979d382ab6bd3b2c5ad327c814aaf08261608b1c3858d8e163cdea6a9c5",
+      "url": "vr-player-1.0.zip",
+      "minApp": "0.2.6",
+      "abi": 1
     },
     {
       "id": "ext-xess-interp",

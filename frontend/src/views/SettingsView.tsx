@@ -1314,7 +1314,7 @@ const SubTransSheet: React.FC<{ open: boolean; onClose: () => void; onUninstall:
   );
 };
 
-const NO_FEATURES: EnhanceFeatures = { anime4k: true, anime4kInstalled: false, sdrToHdr: true, hdrToSdr: true, interp: true, rtx: true };
+const NO_FEATURES: EnhanceFeatures = { anime4k: true, anime4kInstalled: false, nscale: true, nscaleInstalled: false, sdrToHdr: true, hdrToSdr: true, interp: true, rtx: true };
 
 /** 画面增强: one row per part, and 卸载. */
 const EnhanceSheet: React.FC<{ open: boolean; onClose: () => void; onUninstall: () => void; ext?: ExtensionItem; noRtx: boolean }> = ({ open, onClose, onUninstall, ext, noRtx }) => {
@@ -1329,6 +1329,7 @@ const EnhanceSheet: React.FC<{ open: boolean; onClose: () => void; onUninstall: 
   return (
     <ExtSheet open={open} onClose={onClose} ext={ext} subtitle={ext?.enabled === false ? tr('settings.lab.enhance.disabledSub') : tr('settings.lab.enhance.enabledSub')}>
       <SettingRow icon="sparkles" label={tr('settings.lab.ext.anime4kName')} description={tr('settings.lab.enhance.a4kInstalledDesc')} control={toggle('anime4k', tr('settings.lab.ext.anime4kName'))} />
+      {f.nscaleInstalled && <SettingRow icon="fullscreen" label={tr('settings.lab.enhance.nscaleName')} description={tr('settings.lab.enhance.nscaleDesc')} control={toggle('nscale', tr('settings.lab.enhance.nscaleName'))} />}
       <SettingRow icon="film" label={tr('player.enhance.groupInterp')} description={tr('settings.lab.enhance.interpDesc')} control={toggle('interp', tr('player.enhance.groupInterp'))} />
       {!noHdrOutput() && <SettingRow icon="sun" label={tr('settings.lab.ext.sdr2hdrName')} description={tr('settings.lab.enhance.sdr2hdrDesc')} control={toggle('sdrToHdr', tr('settings.lab.ext.sdr2hdrName'))} />}
       <SettingRow icon="sliders" label={tr('settings.lab.ext.hdr2sdrName')} description={tr('settings.lab.enhance.hdr2sdrDesc')} last={notWindows() && !ext?.installed} control={toggle('hdrToSdr', tr('settings.lab.ext.hdr2sdrName'))} />
@@ -1563,7 +1564,7 @@ const ExtensionList: React.FC<{ list: ExtensionItem[] }> = ({ list }) => {
   const offer = (id: string) => cat?.items.find((i) => i.id === id);
   const hasSheet = (e: ExtensionItem) => e.id === BDJ_ID || e.id === ENHANCE_ID || e.id === SUBTRANS_ID || e.id === NV_INTERP_ID || e.id === VR_ID;
   // Every extension can be switched off without removing it.
-  const hasSwitch = (e: ExtensionItem) => e.kind === 'download' || e.id === VR_ID;
+  const hasSwitch = (e: ExtensionItem) => e.kind === 'download';
   const available = list.filter((e) => e.kind === 'download' && !e.installed);
   const installed = list.filter((e) => !(e.kind === 'download' && !e.installed));
   // A column shows when a row of the group needs it.
@@ -1705,7 +1706,7 @@ const ExtensionList: React.FC<{ list: ExtensionItem[] }> = ({ list }) => {
       <SubTransSheet open={dialog === SUBTRANS_ID} onClose={() => setDialog(null)} onUninstall={() => askUninstall(SUBTRANS_ID)} ext={extensions.find((e) => e.id === SUBTRANS_ID)} />
       <EnhanceSheet open={dialog === ENHANCE_ID} onClose={() => setDialog(null)} onUninstall={() => askUninstall(ENHANCE_ID)} ext={extensions.find((e) => e.id === ENHANCE_ID)} noRtx={noRtx} />
       <NvidiaInterpSheet open={dialog === NV_INTERP_ID} onClose={() => setDialog(null)} onUninstall={() => askUninstall(NV_INTERP_ID)} ext={extensions.find((e) => e.id === NV_INTERP_ID)} status={nvidia} />
-      <VrSettingsSheet open={dialog === VR_ID} onClose={() => setDialog(null)} ext={extensions.find((e) => e.id === VR_ID)} />
+      <VrSettingsSheet open={dialog === VR_ID} onClose={() => setDialog(null)} onUninstall={() => askUninstall(VR_ID)} ext={extensions.find((e) => e.id === VR_ID)} />
     </>
   );
 };
@@ -2318,9 +2319,9 @@ export const SettingsView: React.FC = () => {
                 icon="audio-lines"
                 label={tr('settings.playback.prefAudioLabel')}
                 description={tr('settings.playback.prefAudioDesc')}
-                last
                 control={<LangOrder label={tr('settings.playback.prefAudioLabel')} allowOrig value={settings.audioLangs} onChange={(audioLangs) => updateSettings({ audioLangs })} />}
               />
+              <SettingRow icon="history" label={tr('settings.playback.audioChoiceLabel')} description={tr('settings.playback.audioChoiceHint')} last control={<Switch checked={!settings.audioChoiceOff} onChange={(on) => updateSettings({ audioChoiceOff: !on })} ariaLabel={tr('settings.playback.audioChoiceLabel')} />} />
             </SettingGroup>
             {isDesktop && <AudioOutSettings />}
             <SettingGroup title={tr('settings.playback.groupSeek')}>

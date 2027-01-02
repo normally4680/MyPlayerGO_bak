@@ -10,7 +10,7 @@ import type { Anime4KMode, EnhanceCaps, EnhanceFeatureKey, EnhanceSettings, Exte
 import { ENHANCE_ID, ExtDownload, enhanceCapsOnce, extList, extState, useExtensions } from './playerExt';
 
 /*
- * 画质增强: Anime4K upscaling, SDR 转 HDR, HDR 转 SDR fine-tuning and the
+ * 画质增强: Anime4K and CB1 NScale upscaling, SDR 转 HDR, HDR 转 SDR fine-tuning and the
  * GPU's own video processing (NVIDIA RTX). The setup is kept in
  * localStorage (every player window of this app sees it, and the storage
  * event keeps them in step) and pushed to mpv, which keeps it through new
@@ -31,6 +31,7 @@ export const DEFAULT_ENHANCE: EnhanceSettings = {
   nvidiaVsr: false,
   nvidiaHdr: false,
   intelVsr: false,
+  nscale: '',
   interp: '',
   interpRate: 2,
 };
@@ -92,6 +93,7 @@ export function enhanceActive(e: EnhanceSettings): boolean {
   const on = (key: EnhanceFeatureKey) => partOn(extList(), key);
   return Boolean(
     (on('anime4k') && e.anime4k) ||
+    (on('nscale') && e.nscale) ||
     (!noHdrOutput() && on('sdrToHdr') && e.sdrToHdr) ||
     (on('hdrToSdr') && (e.hdrCurve || e.hdrContrast || e.hdrHighlights || e.hdrSaturation)) ||
     (ownInterp(e.interp) ? extOn(extList(), ownInterp(e.interp)) : on('interp') && e.interp) ||
@@ -136,7 +138,25 @@ const SIM_CAPS: EnhanceCaps = {
 function partOn(list: ExtensionItem[] | null, key: EnhanceFeatureKey): boolean {
   if (!list) return true;
   const x = list.find((i) => i.id === ENHANCE_ID);
-  return Boolean(x?.enabled && x.installed && x.enhance?.[key]);
+  return Boolean(x?.enabled && x.installed && x.enhance?.[key] && (key !== 'nscale' || x.enhance.nscaleInstalled));
+}
+
+/** 画面增强 is on but from before 影视放大, and a version with it is out. */
+function useNScaleUpdate(ext: ExtensionItem | undefined): boolean {
+  const old = Boolean(isMyGoDesktop() && ext?.installed && ext.enabled && ext.enhance && !ext.enhance.nscaleInstalled);
+  const [newer, setNewer] = useState(false);
+  useEffect(() => {
+    if (!old) return;
+    let live = true;
+    void desktopBridge
+      .extensionCatalog()
+      .then((c) => live && setNewer(c.items.some((i) => i.id === ENHANCE_ID && i.newer)))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [old]);
+  return old && newer;
 }
 
 /** NVIDIA AI 插帧 and XeSS 插帧 are extensions of their own: they work without 画面增强. */
@@ -255,6 +275,9 @@ function joinMode(base: BaseMode, twice: boolean): Anime4KMode {
   return twice ? DOUBLED[base] : base;
 }
 
+/** One thing enlarges the picture: choosing it turns the others off. */
+const NO_UPSCALING: Partial<EnhanceSettings> = { anime4k: '', anime4kHq: false, nscale: '', nvidiaVsr: false, intelVsr: false };
+
 const PEAKS = [0, 400, 600, 1000];
 
 const CURVES: { value: EnhanceSettings['hdrCurve']; labelKey?: MessageKey; label?: string; hintKey: MessageKey }[] = [
@@ -329,7 +352,16 @@ export const EnhancePanel: React.FC<{ ctl: Pick<PlayerController, 'snap'>; maxH:
   // Not downloaded: the panel offers the extension instead.
   const missing = extState(ext.list, ENHANCE_ID) === 'missing';
 
-  const setA4k = (b: BaseMode, t: boolean) => patchEnhance({ anime4k: joinMode(b, t), anime4kHq: b ? e.anime4kHq : false });
+  const setA4k = (b: BaseMode, t: boolean) => patchEnhance({ anime4k: joinMode(b, t), anime4kHq: b ? e.anime4kHq : false, ...(b ? { nscale: '' } : {}) });
+  const nscaleUpdate = useNScaleUpdate(enh);
+  const nscaleHints: { of: EnhanceSettings['nscale']; text: string; tone?: 'warn' }[] = [
+    { of: '', text: tr('player.enhance.modeOffHint') },
+    ...(['fast', 'full'] as const).map((of) =>
+      s.nscaleOff && e.nscale === of
+        ? { of, text: tr(s.nscaleOff === 'film' ? 'player.enhance.nscaleFilm' : s.nscaleOff === 'slow' ? 'player.enhance.nscaleSlow' : 'player.enhance.nscaleFailed'), tone: 'warn' as const }
+        : { of, text: tr(of === 'fast' ? 'player.enhance.tierFastHint' : 'player.enhance.nscaleFullHint') },
+    ),
+  ];
   const a4kCur = A4K_BASE.find((m) => m.value === base);
   const curveCur = CURVES.find((c) => c.value === e.hdrCurve);
   const hlCur = HIGHLIGHTS.find((h) => h.value === e.hdrHighlights);
@@ -368,7 +400,7 @@ export const EnhancePanel: React.FC<{ ctl: Pick<PlayerController, 'snap'>; maxH:
             <ExtDownload id={ENHANCE_ID} text={tr('player.enhance.needDownload')} />
           </Plate>
         )}
-        {!missing && !(noHdrOutput() ? (['anime4k', 'interp', 'hdrToSdr'] as EnhanceFeatureKey[]) : notWindows() ? (['anime4k', 'interp', 'sdrToHdr', 'hdrToSdr'] as EnhanceFeatureKey[]) : (['anime4k', 'interp', 'sdrToHdr', 'hdrToSdr', 'rtx'] as EnhanceFeatureKey[])).some(shown) && (
+        {!missing && !(noHdrOutput() ? (['anime4k', 'nscale', 'interp', 'hdrToSdr'] as EnhanceFeatureKey[]) : notWindows() ? (['anime4k', 'nscale', 'interp', 'sdrToHdr', 'hdrToSdr'] as EnhanceFeatureKey[]) : (['anime4k', 'nscale', 'interp', 'sdrToHdr', 'hdrToSdr', 'rtx'] as EnhanceFeatureKey[])).some(shown) && (
           <Plate>
             <Hint>{enh && !enh.enabled ? tr('player.enhance.disabledHint') : tr('player.enhance.allPartsOffHint')}</Hint>
           </Plate>
@@ -395,6 +427,32 @@ export const EnhancePanel: React.FC<{ ctl: Pick<PlayerController, 'snap'>; maxH:
                     />
                   </Choice>
                   <Hint>{e.anime4kHq ? tr('player.enhance.tierHqHint') : tr('player.enhance.tierFastHint')}</Hint>
+                </>
+              )}
+            </Plate>
+          </Group>
+        )}
+
+        {(shown('nscale') || nscaleUpdate) && (
+          <Group title={tr('player.enhance.groupNScale')}>
+            <Plate>
+              {nscaleUpdate ? (
+                <ExtDownload id={ENHANCE_ID} text={tr('player.enhance.nscaleNeedUpdate')} update />
+              ) : (
+                <>
+                  <Segmented<EnhanceSettings['nscale']>
+                    darkSurface
+                    stretch
+                    size="sm"
+                    value={e.nscale}
+                    onChange={(nscale) => patchEnhance(nscale ? { ...NO_UPSCALING, nscale } : { nscale })}
+                    options={[
+                      { value: '', label: tr('player.enhance.modeOff') },
+                      { value: 'fast', label: tr('player.enhance.nscaleFast') },
+                      { value: 'full', label: tr('player.enhance.tierHq') },
+                    ]}
+                  />
+                  <HintOf at={Math.max(0, nscaleHints.findIndex((h) => h.of === e.nscale))} hints={nscaleHints} />
                 </>
               )}
             </Plate>
@@ -511,7 +569,7 @@ export const EnhancePanel: React.FC<{ ctl: Pick<PlayerController, 'snap'>; maxH:
                 hint={caps?.nvidiaVsr ? tr('player.enhance.rtxVsrHint') : hwNote}
                 checked={e.nvidiaVsr}
                 disabled={!caps?.nvidiaVsr}
-                onChange={(nvidiaVsr) => patchEnhance({ nvidiaVsr })}
+                onChange={(nvidiaVsr) => patchEnhance({ nvidiaVsr, ...(nvidiaVsr ? { nscale: '' } : {}) })}
               />
               <ToggleRow
                 label="RTX HDR"

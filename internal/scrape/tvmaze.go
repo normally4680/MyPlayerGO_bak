@@ -145,9 +145,6 @@ func (t *tvmaze) details(ctx context.Context, kind string, id int) (Meta, error)
 }
 
 func (t *tvmaze) episode(ctx context.Context, id, season, episode int) (epInfo, error) {
-	if season <= 0 {
-		season = 1
-	}
 	q := url.Values{"season": {strconv.Itoa(season)}, "number": {strconv.Itoa(episode)}}
 	var e struct {
 		Name    string    `json:"name"`

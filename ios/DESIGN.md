@@ -8,13 +8,14 @@ Rules for everybody who works on `ios/`. The owner settled them; they are not up
 | --- | --- |
 | `ios/backend` | Go module of its own: the desktop app's services (`internal/service`, `internal/vfs` …) as a C archive. `mygo/` stands in for mygo. |
 | `ios/Packages/PlayerEngine` | Swift package: the `PlaybackEngine` protocol and its AetherEngine implementation. The only place that imports AetherEngine. |
-| `ios/Shared` | What the app is made of: `Core/` bridge, models, stores, playback; `Design/` colours, icons, movements, pictures; `Player/` subtitles; `Resources/` texts, icons. It doesn't know the app: downloads and files of the device it is told of when the app starts. |
+| `ios/Shared` | What the iOS app and the Apple TV app are both made of: `Core/` bridge, models, stores, playback; `Design/` colours, icons, movements, pictures; `Player/` subtitles; `Resources/` texts, icons. It knows neither app: what only one has (downloads, files of the device) it is told when the app starts. |
 | `ios/App` | The iPhone and iPad app: `Core/` downloads, folders and files of the device; `Design/` its shared views; `Features/<Name>/` one folder per area. |
-| `ios/Tests`, `ios/UITests` | Unit tests, XCUITest flows. |
+| `ios/TV` | The Apple TV app: `Data/` what is kept, `Shell/` tabs and pages, `Design/` its shared views, `Features/<Name>/`, `Player/` with the remote. |
+| `ios/Tests`, `ios/UITests`, `ios/TVTests`, `ios/TVUITests` | Unit tests, XCUITest flows; on the TV with the remote. |
 | `ios/scripts` | Building, dependencies, IPA, install. |
 | `ios/patches` | Patches of the dependencies, kept apart (AetherEngine is LGPL). |
 
-Xcode's synchronized folders are used: a new file in `ios/App` or `ios/Shared` belongs to the app without touching the project.
+Xcode's synchronized folders are used: a new file in `ios/App`, `ios/TV` (or `ios/Shared`, for both) belongs to the app without touching the project.
 
 Swift 6 toolchain, Swift 5 language mode with `@MainActor` as default isolation in the app, `@Observable` stores, async/await, SwiftUI first (UIKit where SwiftUI can't). Minimum iOS 26. iPhone first, iPad along with it.
 
@@ -52,6 +53,27 @@ Swift 6 toolchain, Swift 5 language mode with `@MainActor` as default isolation 
 - The player on a table: the film above the fold, all controls and cards below it, and they stay. Like a book: the film goes across, controls and cards in the half beside the bars, subtitles in the other. The same controls in every pose.
 - The turning button is only where the app can turn the picture: not on the inner screen, not beside another app.
 - One "…" beside the side bar: a page's own actions go into the system's overflow menu (`MoreItem`).
+
+## Apple TV
+
+tvOS 26 or later. Apple's own TV app is the model, the system's settings for the settings.
+
+- Always dark. The page is its picture: `StageArt` from edge to edge, lettering and facts at the leading edge, rows of cards below. Words are labels, values, states and errors: nothing explains itself.
+- `Measure`: 80 at the sides, 40 between cards, 56 between rows; type only from `Font.tv…`.
+- Cards are `TVCard` with `TVArtwork`, rows are `Rail`. The focus is the system's (`.borderless` with `hoverEffect(.highlight)`, menus and buttons of glass); only the rows of the settings draw their white pill themselves, as the system's look.
+- `TV/Shell/Screens.swift` says what each tab and page shows; every page opens through `Router`, never through `navigationDestination(item:)`: links on such a page do nothing.
+- `DetailPage`: the first screen is a poster on a wall, the next row looks in; one step up from the first row brings all of the first screen back, with the focus on 播放. An episode's card opens its page, 播放 plays.
+- With the focus nowhere 返回 leaves the app: a page that is empty or still loading keeps something that has it.
+- A page has something with the focus at once, and coming back the focus is where it was. No dead ends: from every place 返回 leads on, and every button does something.
+- Every button is of Liquid Glass: `.buttonStyle(.glass)` stands on the root and on covers (`tvLook`); only cards and long lists differ.
+- Nothing changes by itself while one moves through a list.
+- 继续观看 plays at once; posters open the page.
+
+What has to hold:
+
+- Everything is reached with the ring and its middle; swipes only make it quicker. What has the focus is the system's to show (`.card`, lists, menus of glass): white is never forced on the words of a button, they turn dark under the focus.
+- An app may write only to Caches, and the system may empty that whenever the app isn't running. Whatever nobody can make again belongs to `TV/Data/Keeper.swift`, which keeps it in the 500 KB of preferences; a new file of the backend that matters goes on its list. When it gets too much, the history is shortened and the sync's ledger left out: a sync would take the missing entries for deleted ones.
+- In the player 返回 goes one step back at a time: the search, the controls, the film.
 
 ## Motion
 

@@ -1,4 +1,4 @@
-# MyPlayerGO for iPhone and iPad
+# MyPlayerGO for iPhone, iPad and Apple TV
 
 SwiftUI app, iOS 26 or later. The desktop app's Go services run inside it (`ios/backend`), films are played by [AetherEngine](https://github.com/superuser404notfound/AetherEngine) behind a protocol of our own (`ios/Packages/PlayerEngine`). How it looks and behaves: [DESIGN.md](DESIGN.md). What is done and open, and why it is built this way: [PROGRESS.md](PROGRESS.md).
 
@@ -31,8 +31,9 @@ SwiftUI app, iOS 26 or later. The desktop app's Go services run inside it (`ios/
 |---|---|
 | `scripts/sim.sh create\|build\|run\|shot\|test <simulator>` | everything for the simulator |
 | `scripts/build-ipa.sh` | an unsigned IPA, checked: `ios/build/MyPlayerGO-<version>-ios-arm64-unsigned.ipa` |
+| `scripts/build-ipa.sh tv` | the same of the Apple TV app (scheme `MyPlayerGOTV`): `…-tvos-arm64-unsigned.ipa` |
 | `scripts/copy-films.sh` | films into the app on the phone, over the cable |
-| `scripts/build-go.sh iphoneos\|iphonesimulator` | the Go services as a C archive (Xcode runs it by itself) |
+| `scripts/build-go.sh iphoneos\|iphonesimulator\|appletvos\|appletvsimulator` | the Go services as a C archive (Xcode runs it by itself) |
 | `scripts/build-libass.sh` | libass as a framework (needs meson and ninja; kept in `ios/build/libass` or `$MPG_LIBASS_DIR`) |
 | `scripts/gen-api.sh` | the typed Swift calls from the Go code, after a change of it |
 | `node --experimental-strip-types ios/tools/gen-strings.mjs` | the desktop app's texts |
@@ -44,3 +45,5 @@ Needs Go 1.27, Xcode 27 with the iOS 27 SDK. The package versions are pinned in 
 `MPG_DUAL_LAYER=1` in the environment builds the experimental composition of both layers of Dolby Vision Profile 7 FEL. It is off in every normal build.
 
 Debug builds take `-fresh` (empty data), `-lab SMB,Jellyfin` (the test servers), `-home`, `-gallery` (the design kit). With any of them the 欢迎引导 of a first start stays away; `-fresh -guide` shows it.
+
+What the Apple TV app does and what it leaves out: [PROGRESS.md](PROGRESS.md#apple-tv). Its debug builds take `-fresh` and `-lab` as well, and `-alone`: servers of the network aren't looked for.

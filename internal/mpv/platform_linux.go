@@ -59,6 +59,8 @@ func hwdecArg(mode string) string {
 	return "auto" // Vulkan, VA-API or NVDEC, whichever the card has
 }
 
+func hwdecCodecArgs() []string { return nil }
+
 // shaderRoot: the program folder is read-only (a package, an AppImage).
 func shaderRoot(portableRoot, dataDir string) string {
 	if dataDir != "" {

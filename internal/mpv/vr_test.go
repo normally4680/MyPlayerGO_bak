@@ -2,9 +2,11 @@ package mpv
 
 import (
 	"encoding/json"
+	"fmt"
 	"math"
 	"net"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -298,13 +300,30 @@ func TestVrCameraCoalescingAndReset(t *testing.T) {
 	expect("vrYaw=0.01000")
 }
 
-func TestVrShaderOnDemand(t *testing.T) {
+// putVrExt puts the extension's files where a controller without a store
+// looks for them.
+func putVrExt(t *testing.T, root string, abi int) string {
+	t.Helper()
+	dir := VrDir(filepath.Join(root, "data"))
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for n, b := range map[string]string{shaders.VrFile: shaders.VrProjectionGLSL(), shaders.VrStamp: fmt.Sprintf(`{"abi":%d}`, abi)} {
+		if err := os.WriteFile(filepath.Join(dir, n), []byte(b), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+// The projection comes from the extension: without it, or with one of another
+// ABI, a film stays flat and plays on; with it VR goes on and off again.
+func TestVrShaderFromExtension(t *testing.T) {
 	root := t.TempDir()
 	paths, err := shaders.EnsureRuntimeAssets(root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	path := paths.VrProjection
 	client, server := net.Pipe()
 	defer client.Close()
 	defer server.Close()
@@ -320,61 +339,32 @@ func TestVrShaderOnDemand(t *testing.T) {
 		}
 	}()
 	c := &Controller{cmdc: newCmdConn(client), shaderPaths: paths, portableRoot: root}
-	if err := c.syncShaders(); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(path); !os.IsNotExist(err) {
-		t.Fatalf("expected no VR shader during flat playback, stat: %v", err)
-	}
-
-	// A failed write must leave flat playback usable and allow a retry.
-	if err := os.Mkdir(path, 0o755); err != nil {
-		t.Fatal(err)
-	}
 	on := VrMode{Enabled: true, Geometry: "360"}
-	if err := c.SetVrMode(on); err == nil || c.VrEnabled() {
-		t.Fatalf("expected failed activation and rollback, got %v", err)
-	}
-	if err := os.Remove(path); err != nil {
-		t.Fatal(err)
-	}
-	activate := func() string {
+	refused := func(what string) {
 		t.Helper()
-		if err := c.SetVrMode(on); err != nil {
-			t.Fatal(err)
+		if err := c.SetVrMode(on); err == nil || c.VrEnabled() || strings.Contains(c.shaderList, shaders.VrFile) {
+			t.Fatalf("%s: %v, on %v, %s", what, err, c.VrEnabled(), c.shaderList)
 		}
-		b, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := c.SetVrMode(DefaultVrMode(100)); err != nil {
-			t.Fatal(err)
-		}
-		return string(b)
 	}
-	want := activate()
-	if !strings.Contains(want, "//!DESC MyPlayerGO VR") {
-		t.Fatal("missing projection shader")
+	refused("no extension")
+	dir := putVrExt(t, root, shaders.VrABI+1)
+	if s := VrExtState(dir); s != "outdated" {
+		t.Fatalf("another ABI: %q", s)
 	}
-	stamp := time.Unix(1700000000, 0)
-	if err := os.Chtimes(path, stamp, stamp); err != nil {
-		t.Fatal(err)
+	refused("another ABI")
+	putVrExt(t, root, shaders.VrABI)
+	if err := c.SetVrMode(on); err != nil || !c.VrEnabled() || !strings.Contains(c.shaderList, filepath.Join(dir, shaders.VrFile)) {
+		t.Fatalf("%v, %s", err, c.shaderList)
 	}
-	activate()
-	if info, err := os.Stat(path); err != nil || !info.ModTime().Equal(stamp) {
-		t.Fatalf("unchanged shader was not reused: %v, %v", info, err)
-	}
-	if err := os.WriteFile(path, []byte("old shader"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if activate() != want {
-		t.Fatal("stale shader was not replaced")
+	if err := c.SetVrMode(DefaultVrMode(100)); err != nil || strings.Contains(c.shaderList, shaders.VrFile) {
+		t.Fatalf("off: %v, %s", err, c.shaderList)
 	}
 }
 
 func TestVrActivationFailure(t *testing.T) {
 	c := &Controller{cmdc: &cmdConn{turn: make(chan struct{}, 1)}, aspectMode: "fit"}
-	c.shaderPaths.VrProjection = "vr-projection.glsl"
+	c.portableRoot = t.TempDir()
+	putVrExt(t, c.portableRoot, shaders.VrABI)
 	if err := c.SetVrMode(VrMode{Enabled: true, Geometry: "360"}); err == nil {
 		t.Fatal("expected IPC failure")
 	}
@@ -426,6 +416,7 @@ func TestVrSwitchToFlatRestoresAspectAndShaders(t *testing.T) {
 	}
 
 	c := &Controller{cmdc: newCmdConn(client), shaderPaths: paths, portableRoot: root, aspectMode: "16:9"}
+	putVrExt(t, root, shaders.VrABI)
 	if err := c.SetVrMode(VrMode{Enabled: true, Geometry: "180", Stereo: "sbs"}); err != nil {
 		t.Fatal(err)
 	}
@@ -514,6 +505,7 @@ func TestVrConcurrentManualToggleDuringLoadReset(t *testing.T) {
 	}()
 
 	c := &Controller{cmdc: newCmdConn(client), shaderPaths: paths, portableRoot: root, aspectMode: "fit"}
+	putVrExt(t, root, shaders.VrABI)
 	if err := c.SetVrMode(VrMode{Enabled: true, Geometry: "180", Stereo: "sbs"}); err != nil {
 		t.Fatal(err)
 	}

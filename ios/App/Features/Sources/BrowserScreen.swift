@@ -206,7 +206,7 @@ struct BrowserScreen: View {
         Button { play(m) } label: { Label(L("common.play"), icon: .play) }
         Button { play(m, fromStart: true) } label: { Label(L("sources.playFromStart"), icon: .rotateCcw) }
         if !m.isAudio { InfoButton(.file(m)) }
-        speedButton(MetaStore.fileName(m.path), m.path, isFile: true)
+        if !m.isPointer { speedButton(MetaStore.fileName(m.path), m.path, isFile: true) }
         watchedButton(m)
         let isFavorite = model.isFavorite(m.id)
         Button { perform { try await model.setFavorite(m.id, !isFavorite) } } label: { Label(L("nav.favorites"), icon: .heart, style: isFavorite ? .solid : .line) }
@@ -292,7 +292,7 @@ private struct FileLine: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(verbatim: entry.name).foregroundStyle(.ink1).lineLimit(2)
                 HStack(spacing: 10) {
-                    Text(Int64(entry.size), format: .byteCount(style: .file)).monospacedDigit()
+                    if entry.size > 0 { Text(Int64(entry.size), format: .byteCount(style: .file)).monospacedDigit() }
                     if length > 0 { Text(verbatim: Clock.short(Int(length))).monospacedDigit() }
                     if progress > 0, progress < 0.97 { ProgressView(value: progress).tint(.ink2).frame(width: 60) }
                 }

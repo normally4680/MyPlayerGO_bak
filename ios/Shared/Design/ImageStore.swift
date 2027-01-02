@@ -324,14 +324,20 @@ struct RemoteImage: View {
 /// Where there is no picture: a flat colour and an icon.
 struct Placeholder: View {
     var icon: IconName = .film
+    #if os(tvOS)
+    /// The light behind the page comes through.
+    private static let ground = Color.white.opacity(0.08), mark = Color.white.opacity(0.3)
+    #else
+    private static let ground = Color.sunken, mark = Color.ink4
+    #endif
     var body: some View {
-        Rectangle().fill(.sunken).overlay {
+        Rectangle().fill(Self.ground).overlay {
             GeometryReader { g in
                 let side = min(56, max(16, min(g.size.width, g.size.height) * 0.3))
                 Image(icon.asset())
                     .symbolRenderingMode(.hierarchical)
                     .font(.system(size: side / 1.24))
-                    .foregroundStyle(.ink4)
+                    .foregroundStyle(Self.mark)
                     .position(x: g.size.width / 2, y: g.size.height / 2)
             }
         }

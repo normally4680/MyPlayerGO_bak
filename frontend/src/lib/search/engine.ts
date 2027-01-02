@@ -154,7 +154,7 @@ export function badgesOf(f: Facts | undefined): string[] {
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
-export const epCode = (s?: number, e?: number) => (s && e ? `S${pad(s)}E${pad(e)}` : '');
+export const epCode = (s?: number, e?: number) => (s !== undefined && e ? `S${pad(s)}E${pad(e)}` : '');
 
 /* ---------- Library ---------- */
 
@@ -181,7 +181,7 @@ export function buildLibrary(media: MediaItem[], metas: Map<string, SMeta>, show
     const key = metaKeyOf(item.serverId, item.path);
     keys.add(key);
     const m = metas.get(key);
-    const sk = m && m.kind === 'tv' && m.season && m.episode ? workKey(m) : '';
+    const sk = m && m.kind === 'tv' && m.episode ? workKey(m) : '';
     if (m && sk) {
       const g = series.get(sk);
       if (g) {
@@ -292,7 +292,7 @@ export function buildLibrary(media: MediaItem[], metas: Map<string, SMeta>, show
       addPeople(m, m.title);
       docs.push({
         prep: prepare({ fields: [...titleFields(m, item.title, m.title), { text: m.episodeTitle, w: 0.9, py: true, fuzzy: true }, ...peopleFields(m), { text: baseName(item.path), w: 0.3, fuzzy: true }], year: m.year, season: m.season, episode: m.episode }),
-        hit: { key: `lib:${item.id}`, group: 'episodes', title: `${m.title} ${epCode(m.season, m.episode)}`, sub: m.episodeTitle || undefined, side: m.year ? String(m.year) : undefined, art: m.stillUrl || m.posterUrl || item.posterUrl, shape: 'wide', icon: 'film', badges: badgesOf(facts), item },
+        hit: { key: `lib:${item.id}`, group: 'episodes', title: `${m.title} ${epCode(m.season ?? 0, m.episode)}`, sub: m.episodeTitle || undefined, side: m.year ? String(m.year) : undefined, art: m.stillUrl || m.posterUrl || item.posterUrl, shape: 'wide', icon: 'film', badges: badgesOf(facts), item },
         facts,
       });
       continue;
@@ -331,7 +331,7 @@ export function buildLibrary(media: MediaItem[], metas: Map<string, SMeta>, show
           season: em.season,
           episode: em.episode,
         }),
-        hit: { key: `lib:${it.id}`, group: 'episodes', title: `${m.title} ${epCode(em.season, em.episode)}`, sub: em.episodeTitle || undefined, art: em.stillUrl || m.posterUrl, shape: 'wide', icon: 'film', badges: badgesOf(ef), item: it },
+        hit: { key: `lib:${it.id}`, group: 'episodes', title: `${m.title} ${epCode(em.season ?? 0, em.episode)}`, sub: em.episodeTitle || undefined, art: em.stillUrl || m.posterUrl, shape: 'wide', icon: 'film', badges: badgesOf(ef), item: it },
         facts: ef,
       });
     }

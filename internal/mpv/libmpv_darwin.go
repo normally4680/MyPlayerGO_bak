@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 	"unsafe"
 
@@ -53,6 +54,24 @@ var (
 
 func gpuAPIArgs() []string {
 	return []string{"--gpu-api=vulkan", "--gpu-context=macvk"}
+}
+
+// intelHwdecCodecs is mpv's default hwdec-codecs (video/decode/vd_lavc.c)
+// without vp9. On Intel Macs VideoToolbox may never come back from a VP9 frame
+// (FFmpeg #9599, IINA #4486): no error, so mpv doesn't fall back to software.
+const intelHwdecCodecs = "h264,vc1,hevc,vp8,av1,prores,prores_raw,ffv1,dpx,apv"
+
+func hwdecCodecArgs() []string {
+	// Under Rosetta the decoder is Apple silicon's.
+	translated, err := syscall.SysctlUint32("sysctl.proc_translated")
+	return hwdecCodecArgsFor(runtime.GOARCH, err == nil && translated == 1)
+}
+
+func hwdecCodecArgsFor(arch string, rosetta bool) []string {
+	if arch != "amd64" || rosetta {
+		return nil
+	}
+	return []string{"--hwdec-codecs=" + intelHwdecCodecs}
 }
 
 func hwdecArg(mode string) string {
